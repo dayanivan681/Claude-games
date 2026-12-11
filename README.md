@@ -2,6 +2,30 @@
 
 La página principal (`index.html`) enlaza a los juegos. Cada juego es una PWA independiente: se instala en la pantalla de inicio y funciona sin conexión.
 
+## Gremlins a Bordo (`gremlins/`)
+
+Roguelite de supervivencia para iPhone (PWA offline, se adapta a cualquier pantalla: cerrada, abierta/tablet y horizontal). Vuelo 404: los gremlins se escaparon de la bodega y tú tienes que llegar a la cabina de mando.
+
+- **5 zonas con jefe** (Clase Económica, Cocina, Bodega, Ala, Cabina), cada una con su peligro: turbulencia, carritos desbocados, oscuridad, viento y alarmas.
+- **12 armas, 11 objetos pasivos y 12 evoluciones** (arma al máximo + su pasivo + cofre).
+- **4 tripulantes** desbloqueables, **Hangar** con mejoras permanentes (Millas), **Turbulencia 0–10**, modo **Vuelo Sin Fin** y **Bitácora** de logros.
+- Guardado automático al salir de la app, modo ahorro de batería (30 fps), música y efectos sintetizados, vibración.
+
+**Instalar para el avión:** abre `https://<usuario>.github.io/Claude-games/gremlins/` en Safari *con internet*, Compartir → **Agregar a inicio**, y ábrelo una vez desde el ícono. Después funciona en modo avión.
+
+| Archivo | Rol |
+|---|---|
+| `gremlins/js/data.js` | Números y reglas: zonas, enemigos, jefes, armas, pasivos, personajes, Hangar. |
+| `gremlins/js/texts.js` | Todos los textos del juego (historia, nombres, descripciones, logros). |
+| `gremlins/js/game.js` | Simulación: oleadas, armas, proyectiles, enemigos, jefes, peligros, recogidas. |
+| `gremlins/js/render.js` | Dibujo en canvas: pisos por zona, entidades, efectos, portada y viñetas. |
+| `gremlins/js/art.js` | Sprites generados por código al arrancar. |
+| `gremlins/js/audio.js` | Efectos y música sintetizados (Web Audio). |
+| `gremlins/js/ui.js` | Menús, HUD, guardado, logros, joystick y bucle principal. |
+| `gremlins/tools/icon_gremlin.py` | Script de Blender que renderiza el gremlin 3D del ícono (`make_icons.py` arma los íconos). |
+
+Pruebas automáticas: `?bot&speed=8` juega solo; `?zone=3&zt=160` empieza en la zona 4 cerca del jefe.
+
 ## Bomblast (`bomberman/`)
 
 Juego estilo Bomberman para iPhone, hecho como PWA (se instala en la pantalla de inicio y funciona sin conexión).
