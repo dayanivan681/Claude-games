@@ -100,9 +100,9 @@ const UI = {
   show(id) {
     for (const s of $$('.screen')) s.classList.toggle('on', s.id === id);
     shownAt = performance.now();
-    joy.id = null; input.x = input.y = 0;
+    input.x = input.y = 0;
   },
-  guard() { return performance.now() - shownAt < 380; },
+  guard() { return performance.now() - shownAt < 260; },
   toast(txt) {
     const t = document.createElement('div'); t.className = 'toast'; t.textContent = txt; $('#toasts').appendChild(t);
     Sound.play.chest(); setTimeout(() => t.remove(), 3200);
@@ -192,7 +192,7 @@ const UI = {
     UI.show('zone'); UI.side(); Sound.music(z.id);
     render(0);
   },
-  play() { UI.show(null); mode = 'play'; lastT = performance.now(); acc = 0; },
+  play() { UI.show(null); mode = 'play'; lastT = performance.now(); acc = 0; joyApply(); },
 
   route(el) {
     el.innerHTML = '';
@@ -450,7 +450,8 @@ const JR = 56;
 function stageXY(e) { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
 cv.addEventListener('pointerdown', e => {
   Sound.init();
-  if (mode !== 'play' || joy.id !== null) return;
+  if (mode !== 'play') return;
+  if (joy.id !== null && joy.id !== e.pointerId && cv.hasPointerCapture(joy.id)) return;   // a second finger never steals the stick
   const [x, y] = stageXY(e); joy.id = e.pointerId; joy.bx = x; joy.by = y; joy.x = x; joy.y = y;
   try { cv.setPointerCapture(e.pointerId); } catch (er) { /* ignore */ }
 });
@@ -459,10 +460,18 @@ cv.addEventListener('pointermove', e => {
   const [x, y] = stageXY(e); let dx = x - joy.bx, dy = y - joy.by; const d = Math.hypot(dx, dy);
   if (d > JR) { joy.bx = x - dx / d * JR; joy.by = y - dy / d * JR; dx = x - joy.bx; dy = y - joy.by; }
   joy.x = x; joy.y = y;
-  const m = Math.hypot(dx, dy); const f = m < 6 ? 0 : Math.min(1, m / (JR * 0.8));
-  input.x = m ? dx / m * f : 0; input.y = m ? dy / m * f : 0;
+  joyApply();
 });
+function joyApply() {
+  if (joy.id === null || mode !== 'play') return;
+  const dx = joy.x - joy.bx, dy = joy.y - joy.by, m = Math.hypot(dx, dy);
+  const f = m < 4 ? 0 : Math.min(1, 0.25 + 0.75 * (m - 4) / (JR * 0.6));   // small dead zone, full speed at 60 % of the ring
+  input.x = m ? dx / m * f : 0; input.y = m ? dy / m * f : 0;
+}
 const joyEnd = e => { if (e.pointerId !== joy.id) return; joy.id = null; input.x = input.y = 0; };
+// iOS: never let a drag during play scroll, zoom or rubber-band the page
+for (const t of ['touchstart', 'touchmove']) document.addEventListener(t, e => { if (mode === 'play' && e.target === cv) e.preventDefault(); }, { passive: false });
+document.addEventListener('gesturestart', e => e.preventDefault());
 cv.addEventListener('pointerup', joyEnd); cv.addEventListener('pointercancel', joyEnd);
 const keys = {};
 addEventListener('keydown', e => {
@@ -522,13 +531,13 @@ function loop(ts) {
     if (BOT) botThink();
     acc += dt * BOT_SPEED; let n = 0;
     const t0 = performance.now();
-    while (acc >= STEP && n < 6 * BOT_SPEED) { update(STEP); acc -= STEP; n++; if (S.pending > 0) break; }
+    while (acc >= STEP && n < 6 * BOT_SPEED) { update(STEP); acc -= STEP; n++; if (S.pending > 0 || mode !== 'play') break; }
     perf.u += performance.now() - t0; perf.n += n;
     if (acc > STEP * 6) acc = 0;
     updateCamera(dt);
     hudTick();
     const t1 = performance.now(); render(dt); drawJoystick(); perf.r += performance.now() - t1; perf.f++;
-    if (S.pending > 0 && S.phase !== 'dead') UI.levelUp();
+    if (S.pending > 0 && S.phase !== 'dead' && mode === 'play') UI.levelUp();
     if (S.time % 30 < STEP * BOT_SPEED * 2) saveRun();
   } else if (mode === 'menu') renderTitle(ts / 1000);
   if (UI._comic) { const c = $('#comic-cv'), g = c.getContext('2d'); const r = c.getBoundingClientRect(); const d = Math.min(2, devicePixelRatio || 1); if (c.width !== Math.round(r.width * d)) { c.width = Math.round(r.width * d); c.height = Math.round(r.height * d); } g.setTransform(d, 0, 0, d, 0, 0); drawPanel(g, UI._comic.kind, UI._comic.i, r.width, r.height, ts / 1000); }

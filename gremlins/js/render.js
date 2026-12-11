@@ -185,12 +185,14 @@ function render(dt) {
     const b = Math.sin(e.anim) * 0.07, sc = e.elite ? 1.6 : 1;
     if (e.elite) { setWorld(); ctx.fillStyle = `rgba(255,210,63,${0.25 + 0.1 * Math.sin(e.t * 6)})`; ctx.beginPath(); ctx.arc(e.x, e.y, e.r * 1.5, 0, TAU); ctx.fill(); }
     const white = e.flash > 0 || (e.fuse !== undefined && Math.sin(e.fuse * 40) > 0);
-    dspr(e.type, e.x, e.y, sc * (1 - b * 0.6) * e.flip, sc * (1 + b), e.ai === 'swarm' ? Math.atan2(e.vy, e.vx) + 0.6 : 0, white);
+    const fr = Math.sin(e.anim) > 0 && Art.S[e.type + '_1'] ? e.type + '_1' : e.type;
+    dspr(fr, e.x, e.y, sc * (1 - b * 0.4) * e.flip, sc * (1 + b * 0.6), e.ai === 'swarm' ? Math.atan2(e.vy, e.vx) + 0.6 : 0, white);
   }
   if (boss) {
     const b = Math.sin(boss.anim) * 0.04, z = boss.z || 0;
     const crouch = boss.st === 'crouch' ? 0.85 : 1;
-    dspr(boss.type, boss.x, boss.y - z, (1 - b) * boss.flip * (2 - crouch), (1 + b) * crouch, boss.st === 'dash' ? Math.sin(S.time * 30) * 0.08 : 0, boss.flash > 0);
+    const bf = boss.st !== 'crouch' && Math.sin(boss.anim * 1.5) > 0 && Art.S[boss.type + '_1'] ? boss.type + '_1' : boss.type;
+    dspr(bf, boss.x, boss.y - z, (1 - b) * boss.flip * (2 - crouch), (1 + b) * crouch, boss.st === 'dash' ? Math.sin(S.time * 30) * 0.08 : 0, boss.flash > 0);
   }
 
   // player
@@ -255,7 +257,7 @@ function render(dt) {
   ctx.globalAlpha = 1;
   // damage numbers
   ctx.font = 'bold 12px system-ui, sans-serif'; ctx.textAlign = 'center';
-  for (const n of NUM) { ctx.globalAlpha = Math.min(1, n.life * 3); ctx.fillStyle = '#1b1030'; ctx.fillText(n.v, n.x + 1, n.y + 1); ctx.fillStyle = n.color; ctx.fillText(n.v, n.x, n.y); }
+  for (const n of NUM) { if (n.big) ctx.font = 'bold 17px system-ui, sans-serif'; ctx.globalAlpha = Math.min(1, n.life * 3); ctx.fillStyle = '#1b1030'; ctx.fillText(n.v, n.x + 1.2, n.y + 1.2); ctx.fillStyle = n.color; ctx.fillText(n.v, n.x, n.y); if (n.big) ctx.font = 'bold 12px system-ui, sans-serif'; }
   ctx.globalAlpha = 1;
 
   // overlays in screen space

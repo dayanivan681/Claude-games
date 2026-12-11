@@ -1,6 +1,6 @@
 // Offline cache for the flight. Cache first, so the game opens instantly with no network, on a plane's
 // captive-portal wifi too; the cache is refreshed in the background whenever a real connection answers.
-const CACHE = 'gremlins-v2';
+const CACHE = 'gremlins-v3';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './js/texts.js', './js/data.js', './js/art.js', './js/audio.js', './js/game.js', './js/render.js', './js/ui.js',
   './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-512-maskable.png'];
 

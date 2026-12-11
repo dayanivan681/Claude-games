@@ -245,8 +245,13 @@ const FIRE = {
     Sound.play.foam();
   },
   helice(w, s) {
-    const life = w.evo ? s.cd + s.dur + 0.1 : s.dur;
-    for (let i = 0; i < s.amount; i++) proj({ kind: 'orbit', spr: 'blade', a: i / s.amount * TAU, rad: 64 * s.area, sp: s.speed, x: P.x, y: P.y, r: 13 * s.area, sc: s.area, dmg: s.dmg, kb: s.kb, life, rehit: 0.4, hm: new Map(), spin: 14 });
+    const cur = PR.filter(q => q.wid === 'helice' && !q.dead);
+    if (w.evo) {
+      if (cur.length === s.amount && cur[0].life > 1e6 && cur[0].dmg === s.dmg && cur[0].rad === 64 * s.area) return;
+      for (const q of cur) q.dead = true;
+    }
+    const life = w.evo ? 1e9 : s.dur, a0 = cur.length ? cur[0].a : 0;
+    for (let i = 0; i < s.amount; i++) proj({ kind: 'orbit', wid: 'helice', spr: 'blade', a: a0 + i / s.amount * TAU, rad: 64 * s.area, sp: s.speed, x: P.x, y: P.y, r: 13 * s.area, sc: s.area, dmg: s.dmg, kb: s.kb, life, rehit: 0.4, hm: new Map(), spin: 14 });
     w.t += w.evo ? 0 : s.dur;
   },
   cinturon(w, s) {
@@ -263,7 +268,7 @@ const FIRE = {
   avion(w, s) {
     for (let i = 0; i < s.amount; i++) {
       const a = faceAng() + rand(-0.7, 0.7) + (i - (s.amount - 1) / 2) * 0.4;
-      proj({ kind: 'homing', spr: 'plane', x: P.x, y: P.y, a, sp: s.speed * rand(0.9, 1.1), turn: 5, life: s.dur, r: 8 * s.area + 1, sc: s.area * (w.evo ? 1.2 : 1), dmg: s.dmg, kb: s.kb, pierce: s.pierce || 0, once: new Set(), tgt: null });
+      proj({ kind: 'homing', spr: 'plane', x: P.x, y: P.y, a, sp: s.speed * rand(0.9, 1.1), turn: 10, life: s.dur, r: 10 * s.area + 1, sc: s.area * (w.evo ? 1.2 : 1), dmg: s.dmg, kb: s.kb, pierce: s.pierce || 0, once: new Set(), tgt: null });
     }
   },
   almohada(w, s) {
@@ -296,7 +301,7 @@ function tryHit(p, e) {
   const ox = p.kox !== undefined ? p.kox : p.x, oy = p.koy !== undefined ? p.koy : p.y;
   hurtEnemy(e, p.dmg, e.x - ox, e.y - oy, p.kb);
   if (p.stun && !e.boss) e.stun = Math.max(e.stun, p.stun);
-  if (p.heal && p.healed < p.heal) { p.healed = (p.healed || 0) + 1; P.hp = Math.min(P.maxHp, P.hp + 0.5); }
+  if (p.heal && (p.healed || 0) < p.heal) { p.healed = (p.healed || 0) + 1; P.hp = Math.min(P.maxHp, P.hp + 0.5); }
   if (p.pierce !== Infinity) { p.pierce--; if (p.pierce < 0) { p.dead = true; return true; } }
   return false;
 }
@@ -680,10 +685,10 @@ function updatePickups(dt) {
 function collect(it) {
   switch (it.type) {
     case 'coin': it.dead = true; S.coins += 1; Sound.play.coin(); break;
-    case 'food': it.dead = true; P.hp = Math.min(P.maxHp, P.hp + 30); num(P.x, P.y - 30, 30, '#5ef08a'); Sound.play.heal(); break;
-    case 'vacuum': it.dead = true; for (const g of GEMS) g.fly = true; for (const c of ITEMS) if (c.type === 'coin') c.fly = true; Sound.play.chest(); break;
+    case 'food': it.dead = true; P.hp = Math.min(P.maxHp, P.hp + 30); say(P.x, P.y - 34, '+30 vida', '#5ef08a'); Sound.play.heal(); break;
+    case 'vacuum': it.dead = true; say(P.x, P.y - 34, '¡Imán!', '#7fe0ff'); for (const g of GEMS) g.fly = true; for (const c of ITEMS) if (c.type === 'coin') c.fly = true; Sound.play.chest(); break;
     case 'bombitem':
-      it.dead = true; S.flash = 1; Sound.play.boom(); shake(10); haptic('heavy');
+      it.dead = true; S.flash = 1; Sound.play.boom(); shake(10); haptic('heavy'); say(P.x, P.y - 34, '¡Despresurización!', '#ffd23f');
       for (const e of E) if (!e.dead && inView(e.x, e.y, 0)) { if (e.boss) hurtEnemy(e, e.maxHp * 0.06, 0, 0, 0); else hurtEnemy(e, 9999, e.x - P.x, e.y - P.y, 10); }
       break;
     case 'chest': it.dead = true; S.chests = S.chests.filter(c => c !== it); UI.openChest(it.size || 1); break;
@@ -700,12 +705,12 @@ function gainXp(v) {
 function hazards(dt) {
   const z = zoneDef.hazard;
   S.push.x *= Math.exp(-3 * dt); S.push.y *= Math.exp(-3 * dt);
-  if (S.gust) { S.gust.t -= dt; S.push.x += S.gust.x * dt * 4; S.push.y += S.gust.y * dt * 4; if (S.gust.t <= 0) S.gust = null; }
+  if (S.gust) { S.gust.t -= dt; const k = Math.min(1, dt * 4); S.push.x += (S.gust.x * 0.5 - S.push.x) * k; S.push.y += (S.gust.y * 0.5 - S.push.y) * k; if (S.gust.t <= 0) S.gust = null; }
   if (S.flash > 0) S.flash -= dt * 2; if (S.hurtFlash > 0) S.hurtFlash -= dt * 4;
   if (S.phase === 'door') return;
   S.hazT += dt;
   if (z === 'turbulencia') {
-    if (S.hazT > 38 && !S.turbEv) { S.hazT = 0; const a = rand(0, TAU); S.turbEv = { t: 3.2, x: Math.cos(a) * 75, y: Math.sin(a) * 75 }; UI.banner('', '¡Turbulencia! Abróchense los cinturones', 'small'); Sound.play.ding(); haptic('medium'); }
+    if (S.hazT > 38 && !S.turbEv) { S.hazT = 0; const a = rand(0, TAU); S.turbEv = { t: 3.2, x: Math.cos(a) * 42, y: Math.sin(a) * 42 }; UI.banner('', '¡Turbulencia! Abróchense los cinturones', 'small'); Sound.play.ding(); haptic('medium'); }
     if (S.turbEv) { S.turbEv.t -= dt; S.push.x = S.turbEv.x * (0.6 + 0.4 * Math.sin(S.time * 9)); S.push.y = S.turbEv.y; cam.shake = Math.max(cam.shake, 2.5); if (S.turbEv.t <= 0) S.turbEv = null; }
   } else if (z === 'carritos') {
     if (S.hazT > 13) {
@@ -714,12 +719,14 @@ function hazards(dt) {
       Sound.play.alarm();
     }
   } else if (z === 'viento') {
-    S.wind = -55 + Math.sin(S.time * 0.4) * 30;
+    S.wind = -22 + Math.sin(S.time * 0.4) * 12;
     S.push.x += (S.wind - S.push.x) * Math.min(1, dt * 2);
     if (S.hazT > 11) { S.hazT = 0; S.flash = 0.8; Sound.play.thunder(); }
   } else if (z === 'alarma') {
     if (S.hazT > 12) { S.hazT = 0; Sound.play.alarm(); }
   }
+  const pm = Math.hypot(S.push.x, S.push.y), cap = P.speed * 0.4;   // never stronger than 40% of the player's own speed
+  if (pm > cap) { S.push.x *= cap / pm; S.push.y *= cap / pm; }
   for (const h of HZ) {
     h.t += dt;
     if (h.k === 'lane') {
@@ -744,6 +751,7 @@ function num(x, y, v, color) {
   if (!numOn || NUM.length > 45) return;
   NUM.push({ x: x + rand(-6, 6), y, v: Math.max(1, Math.round(v)), color, life: 0.6 });
 }
+function say(x, y, text, color) { NUM.push({ x, y, v: text, color, life: 1.1, big: true }); }
 function shake(a) { cam.shake = Math.max(cam.shake, a); }
 
 function updateFX(dt) {

@@ -3,7 +3,7 @@
 // Blender renders in img/ (when present) replace the heroes and bosses.
 
 const Art = (() => {
-  const RES = 2.5;          // canvas px per world unit
+  const RES = 3.2;          // canvas px per world unit (crisp on 3x phone screens)
   const S = {};
   const INK = '#1b1030';
 
@@ -17,6 +17,8 @@ const Art = (() => {
     S[id] = finish(c, w, h, ay);
     return S[id];
   }
+  // walking sprite: frame 0 as id, frame 1 as id + '_1'
+  function anim(id, w, h, ay, draw) { make(id, w, h, ay, g => draw(g, 0)); make(id + '_1', w, h, ay, g => draw(g, 1)); }
   function finish(c, w, h, ay) {
     const wc = document.createElement('canvas'); wc.width = c.width; wc.height = c.height;
     const wg = wc.getContext('2d'); wg.drawImage(c, 0, 0); wg.globalCompositeOperation = 'source-in'; wg.fillStyle = '#fff'; wg.fillRect(0, 0, wc.width, wc.height);
@@ -59,49 +61,100 @@ const Art = (() => {
     if (stroke) { g.strokeStyle = stroke; g.lineWidth = lw; g.stroke(); }
   }
 
-  // A gremlin: round body, big leaf ears, huge eyes, toothy grin.
+  // A gremlin: round spotted body, big veined leaf ears, slit-pupil eyes under heavy lids,
+  // jagged grin, clawed hands and feet. o.f = walk frame (0/1): one foot lifts, arms swing.
   function gremlin(g, o) {
-    const s = o.s || 1, body = o.body || '#62c24e', belly = o.belly || lighten(body, 0.45);
+    const s = o.s || 1, body = o.body || '#62c24e', belly = o.belly || lighten(body, 0.45), dark = darken(body, 0.3);
+    const f = o.f || 0, eu = o.earUp || 0, wd = o.wide || 1, bw = 12.5 * wd, bh = 12.5, claw = o.claw || '#fff6dc';
+    const earIn = o.earIn || '#f29bb0', pupil = o.pupil || '#d81e3c';
     g.save(); g.scale(s, s);
-    if (o.behind) o.behind(g);
-    // feet
-    ell(g, -5.5, 11, 4.5, 3, darken(body, 0.3), INK, 1.4);
-    ell(g, 5.5, 11, 4.5, 3, darken(body, 0.3), INK, 1.4);
-    // ears
+    if (o.behind) o.behind(g, f);
+    // feet with toe claws
     for (const sd of [-1, 1]) {
-      g.beginPath(); g.moveTo(sd * 7, -7);
-      g.quadraticCurveTo(sd * 21, -9 - (o.earUp || 0), sd * 27, -17 - (o.earUp || 0));
-      g.quadraticCurveTo(sd * 17, -1, sd * 8, 1); g.closePath();
-      g.fillStyle = body; g.fill(); g.strokeStyle = INK; g.lineWidth = 1.6; g.stroke();
-      g.beginPath(); g.moveTo(sd * 9, -5); g.quadraticCurveTo(sd * 19, -7 - (o.earUp || 0), sd * 23, -14 - (o.earUp || 0)); g.quadraticCurveTo(sd * 16, -2, sd * 9, -1); g.closePath();
-      g.fillStyle = o.earIn || '#f29bb0'; g.fill();
+      const lift = f ? (sd < 0 ? -2.4 : 0.4) : (sd < 0 ? 0.4 : -0.6), fx = sd * (5.6 + (f ? 0.8 : 0)), fy = 11 + lift;
+      ell(g, fx, fy, 4.7, 3.1, dark, INK, 1.4);
+      ell(g, fx - 1, fy - 1, 2.2, 1, lighten(dark, 0.25), null);
+      for (let k = -1; k <= 1; k++) poly(g, [fx + k * 2.3 - 0.9, fy + 2.2, fx + k * 2.3 + 0.9, fy + 2.2, fx + k * 2.5, fy + 4], claw, INK, 0.6);
     }
-    // arms
-    ell(g, -11.5, 3, 3.2, 4.2, body, INK, 1.4, 0.5);
-    ell(g, 11.5, 3, 3.2, 4.2, body, INK, 1.4, -0.5);
-    // body
-    const bw = 12.5 * (o.wide || 1), bh = 12.5;
+    // ears: leaf shape, inner skin with veins, fur tuft on the tip
+    for (const sd of [-1, 1]) {
+      const tx = sd * 27, ty = -17 - eu;
+      g.beginPath(); g.moveTo(sd * 7, -7);
+      g.quadraticCurveTo(sd * 21, -9 - eu, tx, ty); g.quadraticCurveTo(sd * 17, -1, sd * 8, 1); g.closePath();
+      g.fillStyle = body; g.fill(); g.strokeStyle = INK; g.lineWidth = 1.6; g.stroke();
+      g.beginPath(); g.moveTo(sd * 9, -5); g.quadraticCurveTo(sd * 19, -7 - eu, sd * 23, -14 - eu); g.quadraticCurveTo(sd * 16, -2, sd * 9, -1); g.closePath();
+      const eg = g.createLinearGradient(sd * 9, -3, sd * 23, -14 - eu); eg.addColorStop(0, darken(earIn, 0.2)); eg.addColorStop(1, lighten(earIn, 0.25));
+      g.fillStyle = eg; g.fill();
+      g.strokeStyle = darken(earIn, 0.3); g.lineWidth = 0.6; g.beginPath();
+      g.moveTo(sd * 10.5, -3); g.quadraticCurveTo(sd * 16, -5 - eu * 0.5, sd * 21, -11.5 - eu * 0.85);
+      g.moveTo(sd * 14, -3.6); g.lineTo(sd * 17.5, -2.6); g.moveTo(sd * 17, -6 - eu * 0.6); g.lineTo(sd * 18.5, -9 - eu * 0.7);
+      g.stroke();
+      g.strokeStyle = INK; g.lineWidth = 0.9; g.beginPath();
+      g.moveTo(tx, ty); g.lineTo(tx + sd * 2.6, ty - 2.4); g.moveTo(tx - sd * 1.2, ty + 0.6); g.lineTo(tx + sd * 0.8, ty - 3.2); g.moveTo(tx - sd * 2.6, ty + 1.6); g.lineTo(tx - sd * 1.6, ty - 1.6);
+      g.stroke();
+    }
+    // arms with claws (swing with the walk frame)
+    for (const sd of [-1, 1]) {
+      const ax = sd * 11.6, ay = 3 + (f ? (sd > 0 ? -1.6 : 1.3) : (sd > 0 ? 0.6 : -0.4));
+      ell(g, ax, ay, 3.3, 4.5, body, INK, 1.4, -sd * 0.5);
+      const hx = ax + sd * 1.8, hy = ay + 3.6;
+      for (let k = -1; k <= 1; k++) poly(g, [hx + k * 1.5 - 0.65, hy, hx + k * 1.5 + 0.65, hy, hx + k * 1.7 + sd * 0.4, hy + 2.4], claw, INK, 0.55);
+    }
+    // body: shaded, spotted, furry belly, rim light
     g.beginPath(); g.ellipse(0, 0, bw, bh, 0, 0, Math.PI * 2);
     g.fillStyle = shade(g, 0, 0, bh, body, lighten(body, 0.4)); g.fill();
-    g.strokeStyle = INK; g.lineWidth = 1.8; g.stroke();
+    g.save(); g.clip();
+    g.fillStyle = darken(body, 0.17);
+    for (const [x, y, r] of o.spots || [[-8, -8, 2.3], [8.6, -8.6, 1.6], [-10, 3, 1.9], [10.4, 1.4, 1.4], [-5.6, -11, 1.1]]) { g.beginPath(); g.ellipse(x * wd, y, r, r * 0.8, 0.4, 0, Math.PI * 2); g.fill(); }
+    g.fillStyle = 'rgba(20,10,40,0.2)'; g.beginPath(); g.ellipse(0, bh * 0.95, bw * 1.1, bh * 0.45, 0, 0, Math.PI * 2); g.fill();
     ell(g, 0, 5.5, bw * 0.62, 6, belly, null);
-    if (o.pattern) o.pattern(g);
-    // eyes
-    const ey = -3.5, ex = 4.8, er = o.eyeR || 4.4;
-    for (const sd of [-1, 1]) {
-      ell(g, sd * ex, ey, er, er * 1.08, o.eye || '#fff4b0', INK, 1.3);
-      ell(g, sd * ex + sd * 0.6, ey + 0.6, er * 0.5, er * 0.62, o.pupil || '#d81e3c', null);
-      ell(g, sd * ex - 1, ey - 1.6, er * 0.25, er * 0.25, '#ffffff', null);
+    g.strokeStyle = darken(belly, 0.2); g.lineWidth = 0.6; g.beginPath();
+    for (const [x, y] of [[-4.5, 3.5], [0, 2.6], [4.5, 3.5], [-2.4, 7], [2.4, 7], [0, 10]]) { g.moveTo(x * wd - 1, y); g.lineTo(x * wd, y + 1.1); g.lineTo(x * wd + 1, y); }
+    g.stroke();
+    g.restore();
+    g.beginPath(); g.ellipse(0, 0, bw, bh, 0, 0, Math.PI * 2); g.strokeStyle = INK; g.lineWidth = 1.8; g.stroke();
+    g.beginPath(); g.ellipse(0, 0, bw * 0.84, bh * 0.84, 0, 3.55, 4.55); g.strokeStyle = 'rgba(255,255,255,0.4)'; g.lineWidth = 1.3; g.stroke();
+    // spiky head tuft
+    if (o.tuft !== false) {
+      const tc = o.tuftCol || dark;
+      poly(g, [-4, -11.2, -3.6, -16.5, -1.6, -12.6, 0.2, -18.2, 1.8, -12.4, 4.2, -15.8, 4, -11.2], tc, INK, 1.1);
     }
-    // brows
-    g.strokeStyle = INK; g.lineWidth = 1.8;
-    g.beginPath(); g.moveTo(-ex - 4, ey - 5.5 + (o.brow || 0)); g.lineTo(-ex + 3, ey - 4); g.moveTo(ex + 4, ey - 5.5 + (o.brow || 0)); g.lineTo(ex - 3, ey - 4); g.stroke();
-    // grin with teeth
-    g.beginPath(); g.moveTo(-6, 4.5); g.quadraticCurveTo(0, 10, 6, 4.5); g.quadraticCurveTo(0, 6.5, -6, 4.5);
-    g.fillStyle = '#5a1020'; g.fill(); g.strokeStyle = INK; g.lineWidth = 1.3; g.stroke();
-    g.fillStyle = '#fff';
-    poly(g, [-4, 5.2, -2.6, 5.4, -3.3, 7], '#fff', null); poly(g, [2.6, 5.4, 4, 5.2, 3.3, 7], '#fff', null);
-    if (o.front) o.front(g);
+    if (o.pattern) o.pattern(g, f);
+    // eyes: iris + slit pupil, double highlight, angry lid
+    const ey = -3.5, ex = 4.8, er = o.eyeR || 4.4, lid = o.lid === undefined ? 0.32 : o.lid;
+    for (const sd of [-1, 1]) {
+      const cx = sd * ex;
+      ell(g, cx, ey, er, er * 1.08, o.eye || '#fff4b0', INK, 1.3);
+      const px = cx + sd * 0.6, py = ey + 0.6;
+      const ig = g.createRadialGradient(px, py, 0.2, px, py, er * 0.66); ig.addColorStop(0, lighten(pupil, 0.35)); ig.addColorStop(1, darken(pupil, 0.25));
+      g.beginPath(); g.ellipse(px, py, er * 0.55, er * 0.66, 0, 0, Math.PI * 2); g.fillStyle = ig; g.fill();
+      ell(g, px, py, er * 0.14, er * 0.46, INK, null);
+      ell(g, cx - 1.1, ey - 1.6, er * 0.24, er * 0.24, '#ffffff', null);
+      ell(g, cx + 1.2, ey + 1.5, er * 0.1, er * 0.1, '#ffffff', null);
+      if (lid > 0) {
+        g.save(); g.beginPath(); g.ellipse(cx, ey, er, er * 1.08, 0, 0, Math.PI * 2); g.clip();
+        g.translate(cx, ey); g.rotate(-sd * 0.32);
+        g.fillStyle = darken(body, 0.08); g.fillRect(-er * 1.6, -er * 2, er * 3.2, er * (2 - 1 + lid * 2) - er * 0.05);
+        g.strokeStyle = INK; g.lineWidth = 1.1; g.beginPath(); g.moveTo(-er * 1.4, -er + lid * 2 * er - er * 0.05); g.lineTo(er * 1.4, -er + lid * 2 * er - er * 0.05); g.stroke();
+        g.restore();
+      }
+    }
+    // bushy brows
+    g.strokeStyle = INK; g.lineWidth = 2.1;
+    g.beginPath(); g.moveTo(-ex - 4.2, ey - 5.6 + (o.brow || 0)); g.lineTo(-ex + 3, ey - 4); g.moveTo(ex + 4.2, ey - 5.6 + (o.brow || 0)); g.lineTo(ex - 3, ey - 4); g.stroke();
+    // nose: bump + nostrils
+    g.strokeStyle = darken(body, 0.35); g.lineWidth = 0.8; g.beginPath(); g.moveTo(-1.8, 1.4); g.quadraticCurveTo(0, -0.4, 1.8, 1.4); g.stroke();
+    ell(g, -1.2, 1.9, 0.55, 0.42, INK, null); ell(g, 1.2, 1.9, 0.55, 0.42, INK, null);
+    // wide grin: tongue, jagged upper teeth, lower fangs, cheek creases
+    g.beginPath(); g.moveTo(-7, 4.2); g.quadraticCurveTo(0, 11.5, 7, 4.2); g.quadraticCurveTo(0, 6.4, -7, 4.2);
+    g.fillStyle = '#4a0c1c'; g.fill();
+    g.save(); g.clip(); ell(g, 1.4, 9.4, 3.4, 2.2, '#e8587a', null); g.restore();
+    g.strokeStyle = INK; g.lineWidth = 1.3; g.stroke();
+    const up = x => 4.2 + 1.1 * (1 - (x / 7) ** 2), lo = x => 4.2 + 3.65 * (1 - (x / 7) ** 2);
+    for (const x of [-5, -2.5, 0, 2.5, 5]) { const y = up(x); poly(g, [x - 1.15, y - 0.3, x + 1.15, y - 0.3, x, y + (Math.abs(x) > 4 ? 2.6 : 1.7)], '#fffbe8', INK, 0.5); }
+    for (const x of [-3.6, 3.6]) { const y = lo(x); poly(g, [x - 0.95, y + 0.3, x + 0.95, y + 0.3, x, y - 1.8], '#fffbe8', INK, 0.5); }
+    g.strokeStyle = INK; g.lineWidth = 0.8; g.beginPath(); g.moveTo(-7.6, 3); g.quadraticCurveTo(-8.6, 4.4, -7.6, 5.6); g.moveTo(7.6, 3); g.quadraticCurveTo(8.6, 4.4, 7.6, 5.6); g.stroke();
+    if (o.front) o.front(g, f);
     g.restore();
   }
 
@@ -205,40 +258,58 @@ const Art = (() => {
       hand: g => { g.save(); g.translate(15, 0); g.rotate(-0.4); paperPlane(g, 0.7); g.restore(); },
     }));
 
-    // ---------- enemies
-    make('comun', 60, 38, 0.6, g => gremlin(g, {}));
-    make('veloz', 60, 38, 0.6, g => gremlin(g, { s: 0.85, body: '#ef7a2a', wide: 0.85, eye: '#ffffff', pupil: '#1b1030', brow: 2, earUp: 4,
-      front: g => { rrect(g, -10, -9, 20, 3, 1.5, '#1b1030', null); } }));
-    make('gordo', 88, 58, 0.6, g => gremlin(g, { s: 1.45, body: '#7a9a3a', wide: 1.25, eyeR: 3.4, pupil: '#ff3b1f',
-      pattern: g => { rrect(g, 3, -9, 7, 3, 1.2, '#ffe0b0', INK, 0.8); g.strokeStyle = '#c9a070'; g.lineWidth = 0.6; g.beginPath(); g.moveTo(5, -9); g.lineTo(5, -6); g.moveTo(8, -9); g.lineTo(8, -6); g.stroke(); } }));
-    make('murcielago', 64, 40, 0.55, g => gremlin(g, { s: 0.9, body: '#6a4ab0', eye: '#ffe14a', pupil: '#ff2a6a',
-      behind: g => { for (const sd of [-1, 1]) poly(g, [sd * 8, -2, sd * 30, -14, sd * 26, -4, sd * 33, 2, sd * 22, 4, sd * 24, 10, sd * 10, 6], '#3d2a70', INK, 1.4); } }));
-    make('tirador', 60, 42, 0.62, g => gremlin(g, { body: '#2fa8a0',
-      front: g => { g.beginPath(); g.moveTo(-12, -10); g.quadraticCurveTo(0, -20, 12, -10); g.closePath(); g.fillStyle = '#e8263c'; g.fill(); g.strokeStyle = INK; g.lineWidth = 1.4; g.stroke(); rrect(g, -2, -12, 16, 3, 1.4, '#e8263c', INK, 1.2);
-        g.save(); g.translate(13, 4); g.rotate(0.3); rrect(g, -1.6, -6, 3.2, 10, 1, '#c9d3e6', INK, 1); rrect(g, -3.5, -7, 7, 3, 1, '#9aa6be', INK, 1); g.restore(); } }));
-    make('bomba', 60, 44, 0.6, g => {
+    // ---------- enemies (two walk frames each)
+    anim('comun', 60, 40, 0.6, (g, f) => gremlin(g, { f,
+      pattern: g => { rrect(g, -6.5, 8.6, 13, 3, 1.2, '#2a4ea8', INK, 0.8); g.fillStyle = '#ffd23f'; g.fillRect(-1.6, 9.2, 3.2, 1.8); } }));
+    anim('veloz', 60, 40, 0.6, (g, f) => gremlin(g, { f, s: 0.85, body: '#ef7a2a', wide: 0.85, eye: '#ffffff', pupil: '#1b1030', brow: 2, earUp: 4, lid: 0.42, tuft: false,
+      behind: (g, f) => { poly(g, [-11, -9, -20, -13 + f * 3, -19, -7 + f * 2], '#e8263c', INK, 1); poly(g, [-11, -8, -18, -4 - f * 2, -14, -3], '#e8263c', INK, 1); },
+      front: g => { rrect(g, -11, -10.5, 22, 3.6, 1.6, '#e8263c', INK, 1); g.fillStyle = '#ffffff'; g.fillRect(-10, -9.4, 20, 1); } }));
+    anim('gordo', 90, 60, 0.6, (g, f) => gremlin(g, { f, s: 1.45, body: '#7a9a3a', wide: 1.25, eyeR: 3.4, pupil: '#ff3b1f', lid: 0.45,
+      spots: [[-8, -8, 2.6], [9, -7, 2], [-10.5, 2, 2.2], [10, 3, 1.8], [-3, -10.5, 1.2], [4, -10, 1]],
+      pattern: g => {
+        rrect(g, 3, -9, 7, 3, 1.2, '#ffe0b0', INK, 0.8); g.strokeStyle = '#c9a070'; g.lineWidth = 0.6; g.beginPath(); g.moveTo(5, -9); g.lineTo(5, -6); g.moveTo(8, -9); g.lineTo(8, -6); g.stroke();
+        g.beginPath(); g.moveTo(-8, 1.5); g.lineTo(8, 1.5); g.lineTo(5.5, 11); g.lineTo(-5.5, 11); g.closePath(); g.fillStyle = '#ffffff'; g.fill(); g.strokeStyle = INK; g.lineWidth = 0.9; g.stroke();
+        g.strokeStyle = '#e8263c'; g.lineWidth = 0.7; g.beginPath(); for (let x = -5; x <= 5; x += 2.5) { g.moveTo(x, 2.5); g.lineTo(x * 0.75, 10.5); } g.stroke();
+        ell(g, 2, 7, 1.5, 1, '#f2b05a', null); ell(g, -2.5, 5, 1, 0.8, '#e8263c', null);
+      },
+      front: (g, f) => { g.save(); g.translate(16, 4 + (f ? -1.6 : 0.6)); g.rotate(-0.5); rrect(g, -0.8, -2, 1.6, 9, 0.6, '#c9d3e6', INK, 0.7); for (const x of [-1.6, 0, 1.6]) rrect(g, x - 0.4, -6, 0.8, 4.5, 0.3, '#c9d3e6', INK, 0.5); g.restore(); } }));
+    anim('murcielago', 66, 42, 0.55, (g, f) => gremlin(g, { f, s: 0.9, body: '#6a4ab0', eye: '#ffe14a', pupil: '#ff2a6a', earUp: 3, lid: 0.4,
+      behind: (g, f) => { for (const sd of [-1, 1]) { const w = f ? -5 : 0;
+        poly(g, [sd * 8, -2, sd * 30, -14 + w, sd * 26, -4 + w * 0.6, sd * 33, 2 + w * 0.4, sd * 22, 4, sd * 24, 10, sd * 10, 6], '#3d2a70', INK, 1.4);
+        g.strokeStyle = '#7a5ac0'; g.lineWidth = 0.8; g.beginPath(); g.moveTo(sd * 9, 0); g.lineTo(sd * 30, -14 + w); g.moveTo(sd * 9, 1); g.lineTo(sd * 33, 2 + w * 0.4); g.moveTo(sd * 9, 2); g.lineTo(sd * 24, 10); g.stroke(); } } }));
+    anim('tirador', 60, 44, 0.62, (g, f) => gremlin(g, { f, body: '#2fa8a0', tuft: false,
+      front: (g, f) => { g.beginPath(); g.moveTo(-12, -10); g.quadraticCurveTo(0, -20, 12, -10); g.closePath(); g.fillStyle = '#e8263c'; g.fill(); g.strokeStyle = INK; g.lineWidth = 1.4; g.stroke(); rrect(g, -2, -12, 16, 3, 1.4, '#e8263c', INK, 1.2);
+        g.fillStyle = '#ffffff'; g.beginPath(); g.arc(0, -13.5, 2, 0, Math.PI * 2); g.fill(); g.fillStyle = '#e8263c'; g.font = 'bold 3px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('404', 0, -13.4);
+        g.save(); g.translate(13, 4 + (f ? -1.6 : 0.6)); g.rotate(0.3); rrect(g, -1.6, -6, 3.2, 10, 1, '#c9d3e6', INK, 1); rrect(g, -3.5, -7, 7, 3, 1, '#9aa6be', INK, 1); ell(g, 0, -8.6, 1.6, 1.2, '#d8a860', INK, 0.6); g.restore(); } }));
+    anim('bomba', 60, 46, 0.6, (g, f) => {
       g.beginPath(); g.moveTo(2, -12); g.quadraticCurveTo(8, -20, 4, -24); g.strokeStyle = '#8a6a40'; g.lineWidth = 2; g.stroke();
-      ell(g, 4, -24, 3, 3, '#ffd23f', null); ell(g, 4, -24, 1.5, 1.5, '#fff', null);
-      gremlin(g, { body: '#3a3550', belly: '#4a4566', eye: '#ffef6a', pupil: '#ff3b1f', earIn: '#ff8a1f' });
+      ell(g, 4, -24, 3.4 + f, 3.4 + f, '#ff8a1f', null); ell(g, 4, -24, 2, 2, '#ffd23f', null); ell(g, 4, -24, 1, 1, '#fff', null);
+      gremlin(g, { f, body: '#3a3550', belly: '#4a4566', eye: '#ffef6a', pupil: '#ff3b1f', earIn: '#ff8a1f', tuft: false, lid: 0.45,
+        pattern: g => { g.strokeStyle = '#ff8a1f'; g.lineWidth = 0.9; g.beginPath(); g.moveTo(-9, -2); g.lineTo(-7, 0); g.lineTo(-9.5, 2); g.lineTo(-7.5, 4.5); g.moveTo(8, -6); g.lineTo(10, -4); g.lineTo(8.6, -2); g.stroke();
+          ell(g, -6, 9, 2.6, 2.6, '#1b1030', '#ff8a1f', 0.6); g.fillStyle = '#ffd23f'; g.font = 'bold 3px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('!', -6, 9.2); } });
     });
     make('tornillo', 26, 26, 0.5, g => {
       g.save(); g.rotate(-0.6);
       rrect(g, -3, -2, 14, 4, 1, '#b8c2d6', INK, 1.2);
       g.strokeStyle = INK; g.lineWidth = 0.8; for (let x = -1; x < 10; x += 2.5) { g.beginPath(); g.moveTo(x, -2); g.lineTo(x + 1.5, 2); g.stroke(); }
-      ell(g, -4, 0, 5.5, 5.5, '#d6deee', INK, 1.3); g.restore();
-      ell(g, -4.6, -1.2, 1.6, 1.6, '#fff', INK, 0.8); ell(g, -1.4, 1, 1.6, 1.6, '#fff', INK, 0.8);
-      ell(g, -4.3, -1, 0.7, 0.7, '#d81e3c', null); ell(g, -1.1, 1.2, 0.7, 0.7, '#d81e3c', null);
+      ell(g, -4, 0, 5.5, 5.5, '#d6deee', INK, 1.3); g.strokeStyle = '#8a94aa'; g.lineWidth = 1; g.beginPath(); g.moveTo(-6.5, 2.5); g.lineTo(-1.5, -2.5); g.stroke(); g.restore();
+      ell(g, -4.6, -1.2, 1.7, 1.7, '#fff', INK, 0.8); ell(g, -1.4, 1, 1.7, 1.7, '#fff', INK, 0.8);
+      ell(g, -4.3, -1, 0.8, 0.8, '#d81e3c', null); ell(g, -1.1, 1.2, 0.8, 0.8, '#d81e3c', null);
+      g.strokeStyle = INK; g.lineWidth = 0.7; g.beginPath(); g.moveTo(-5.4, 2.6); g.lineTo(-3.2, 3.6); g.stroke();
     });
-    make('divisor', 72, 46, 0.6, g => gremlin(g, { s: 1.15, body: '#3fb07a',
+    anim('divisor', 72, 48, 0.6, (g, f) => gremlin(g, { f, s: 1.15, body: '#3fb07a', spots: [],
       pattern: g => { g.save(); g.beginPath(); g.ellipse(0, 0, 12.5, 12.5, 0, 0, Math.PI * 2); g.clip(); g.fillStyle = 'rgba(60,110,230,0.6)'; g.fillRect(0, -14, 14, 28); g.restore();
         g.strokeStyle = INK; g.lineWidth = 1.2; g.beginPath(); g.moveTo(0, -12); g.lineTo(0, 12); g.stroke();
         g.lineWidth = 0.9; for (let y = -10; y < 11; y += 3) { g.beginPath(); g.moveTo(-1.6, y); g.lineTo(1.6, y); g.stroke(); } } }));
-    make('mini', 44, 28, 0.6, g => gremlin(g, { s: 0.65, body: '#5a9ef0', eye: '#ffffff', pupil: '#d81e3c' }));
-    make('chispa', 64, 44, 0.6, g => gremlin(g, { body: '#f2d22a', belly: '#fff3a0', pupil: '#2a6aff', eye: '#ffffff', earIn: '#ff8a1f',
-      front: g => { poly(g, [-3, -12, 0, -20, -1, -15, 4, -22, 2, -14, 5, -15, 1, -10], '#ffffff', INK, 1); } }));
-    make('ladron', 64, 44, 0.6, g => gremlin(g, { body: '#8a8fa8', pupil: '#ffd23f', eye: '#1b1030',
-      behind: g => { ell(g, -12, 4, 8, 9, '#c9a46a', INK, 1.4); g.strokeStyle = INK; g.lineWidth = 1.2; g.beginPath(); g.moveTo(-16, -3); g.lineTo(-8, -3); g.stroke(); g.fillStyle = '#7a5a2a'; g.font = 'bold 7px sans-serif'; g.textAlign = 'center'; g.fillText('$', -12, 7); },
-      front: g => { rrect(g, -11, -7.5, 22, 6.5, 3, 'rgba(27,16,48,0.85)', null); ell(g, -4.8, -3.8, 2.2, 2.2, '#fff', null); ell(g, 4.8, -3.8, 2.2, 2.2, '#fff', null); ell(g, -4.8, -3.6, 1, 1, '#ffd23f', null); ell(g, 4.8, -3.6, 1, 1, '#ffd23f', null); } }));
+    anim('mini', 44, 30, 0.6, (g, f) => gremlin(g, { f, s: 0.65, body: '#5a9ef0', eye: '#ffffff', pupil: '#d81e3c', eyeR: 5, lid: 0.12, spots: [[-8, -8, 2], [9, -7, 1.4]] }));
+    anim('chispa', 64, 46, 0.6, (g, f) => gremlin(g, { f, body: '#f2d22a', belly: '#fff3a0', pupil: '#2a6aff', eye: '#ffffff', earIn: '#ff8a1f', tuftCol: '#ffffff', lid: 0.2,
+      front: (g, f) => { poly(g, [-3, -12, 0, -20, -1, -15, 4, -22, 2, -14, 5, -15, 1, -10], '#ffffff', INK, 1);
+        g.strokeStyle = '#7fe0ff'; g.lineWidth = 1; g.beginPath(); const o = f ? 1 : -1;
+        g.moveTo(-15, -4 * o); g.lineTo(-18, -1 * o); g.lineTo(-16, 1 * o); g.lineTo(-20, 4 * o); g.moveTo(15, 2 * o); g.lineTo(18, -1 * o); g.lineTo(16.5, -3 * o); g.lineTo(20, -6 * o); g.stroke(); } }));
+    anim('ladron', 64, 46, 0.6, (g, f) => gremlin(g, { f, body: '#8a8fa8', pupil: '#ffd23f', eye: '#1b1030', lid: 0,
+      behind: (g, f) => { ell(g, -12, 4 + (f ? -1 : 0), 8, 9, '#c9a46a', INK, 1.4); g.strokeStyle = INK; g.lineWidth = 1.2; g.beginPath(); g.moveTo(-16, -3); g.lineTo(-8, -3); g.stroke(); g.fillStyle = '#7a5a2a'; g.font = 'bold 7px sans-serif'; g.textAlign = 'center'; g.fillText('$', -12, 7); },
+      front: g => { rrect(g, -11, -7.5, 22, 6.5, 3, 'rgba(27,16,48,0.88)', null); ell(g, -4.8, -3.8, 2.2, 2.2, '#fff', null); ell(g, 4.8, -3.8, 2.2, 2.2, '#fff', null); ell(g, -4.8, -3.6, 1, 1, '#ffd23f', null); ell(g, 4.8, -3.6, 1, 1, '#ffd23f', null);
+        poly(g, [10, -6, 15, -8, 14, -4], 'rgba(27,16,48,0.88)', null); poly(g, [10, -3, 15, -2, 13, 0], 'rgba(27,16,48,0.88)', null); } }));
 
     // ---------- bosses (s ~ 3)
     make('reclinable', 150, 130, 0.62, g => {
@@ -247,8 +318,8 @@ const Art = (() => {
       gremlin(g, { s: 2.6 });
       rrect(g, -46, 26, 92, 14, 6, '#22408c', INK, 2.2);
     });
-    make('chef', 140, 140, 0.62, g => gremlin(g, { s: 2.7, body: '#5aa84a',
-      pattern: g => { rrect(g, -8, 1, 16, 11, 3, '#ffffff', INK, 1); },
+    anim('chef', 140, 140, 0.62, (g, f) => gremlin(g, { f, s: 2.7, body: '#5aa84a', tuft: false,
+      pattern: g => { poly(g, [-9, 8, 9, 8, 0, 13], '#e8263c', INK, 0.9); ell(g, 0, 8.6, 2, 1.6, '#c81e30', INK, 0.7); },
       front: g => { g.beginPath(); g.moveTo(-8, -12); g.lineTo(8, -12); g.lineTo(9, -18); g.arc(6, -21, 4.2, 0.4, -2.6, true); g.arc(0, -24, 5.5, 0.3, -2.9, true); g.arc(-6, -21, 4.2, 0.2, -2.8, true); g.closePath();
         g.fillStyle = '#ffffff'; g.fill(); g.strokeStyle = INK; g.lineWidth = 1.2; g.stroke();
         g.beginPath(); g.moveTo(0, 2.5); g.quadraticCurveTo(-5, 0.5, -9, 3.5); g.quadraticCurveTo(-5, 2.5, 0, 4); g.quadraticCurveTo(5, 2.5, 9, 3.5); g.quadraticCurveTo(5, 0.5, 0, 2.5); g.fillStyle = '#3a2018'; g.fill(); } }));
@@ -263,13 +334,13 @@ const Art = (() => {
       for (const sd of [-1, 1]) { ell(g, sd * 20, -26, 10, 9, '#fff4b0', INK, 1.8); ell(g, sd * 20 + sd * 2, -25, 5, 5.5, '#d81e3c', null); ell(g, sd * 18, -28, 2, 2, '#fff', null); }
       g.strokeStyle = INK; g.lineWidth = 3; g.beginPath(); g.moveTo(-32, -40); g.lineTo(-10, -33); g.moveTo(32, -40); g.lineTo(10, -33); g.stroke();
     });
-    make('turbo', 150, 140, 0.62, g => gremlin(g, { s: 2.7, body: '#d8452a', eye: '#ffffff', pupil: '#1b1030', earUp: 3,
+    anim('turbo', 150, 140, 0.62, (g, f) => gremlin(g, { f, s: 2.7, body: '#d8452a', eye: '#ffffff', pupil: '#1b1030', earUp: 3, tuft: false,
       front: g => {
         rrect(g, -12, -9, 24, 4, 2, '#5a3a1a', INK, 0.9); ell(g, -5, -7, 4, 3.4, '#7fd6ff', INK, 1); ell(g, 5, -7, 4, 3.4, '#7fd6ff', INK, 1);
         rrect(g, -1, -20, 2, 7, 0.8, '#c9d3e6', INK, 0.8);
         ell(g, -6, -21, 6, 1.6, '#c9d3e6', INK, 0.9); ell(g, 6, -21, 6, 1.6, '#c9d3e6', INK, 0.9); ell(g, 0, -21, 1.8, 1.8, '#ffd23f', INK, 0.8);
       } }));
-    make('rey', 160, 150, 0.62, g => gremlin(g, { s: 3, body: '#4fb04a', pupil: '#ff2a2a', eye: '#ffe86a',
+    anim('rey', 160, 150, 0.62, (g, f) => gremlin(g, { f, s: 3, body: '#4fb04a', pupil: '#ff2a2a', eye: '#ffe86a', tuft: false,
       behind: g => { poly(g, [-10, -6, 10, -6, 18, 14, -18, 14], '#7a2aa8', INK, 1.3); },
       front: g => {
         poly(g, [-9, -11, -9, -19, -5, -15, 0, -21, 5, -15, 9, -19, 9, -11], '#ffd23f', INK, 1.1);
