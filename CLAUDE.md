@@ -1,6 +1,6 @@
 # Claude-games
 
-Games playground: `bomberman/` (Bomblast).
+Games playground: `bomberman/` (Bomblast), `gremlins/` (Gremlins a Bordo).
 
 ## Art and Blender
 Whenever a task involves Blender, 3D assets, character animation, scenes, renders or sprites, follow the
