@@ -519,6 +519,12 @@ function loop(ts) {
 }
 
 // ---------- wiring
+// in-page confirmation: the first tap arms the button, a second tap within 3 s confirms
+function sure(btn, fn) {
+  if (btn.dataset.armed) { delete btn.dataset.armed; btn.textContent = btn.dataset.label; fn(); return; }
+  btn.dataset.label = btn.textContent; btn.dataset.armed = '1'; btn.textContent = '¿Seguro? Toca otra vez';
+  setTimeout(() => { if (btn.dataset.armed) { delete btn.dataset.armed; btn.textContent = btn.dataset.label; } }, 3000);
+}
 function bind(id, fn) { $(id).addEventListener('click', e => { Sound.init(); if (UI.guard()) return; Sound.play.click(); fn(e); }); }
 function boot() {
   Save.load();
@@ -540,13 +546,13 @@ function boot() {
   bind('#btn-skip', () => { S.skips--; S.coins += 5; UI.afterLevel(); });
   bind('#btn-pause', () => UI.pause());
   bind('#pause-go', () => UI.play());
-  bind('#pause-quit', () => { if (confirm('¿Abandonar el vuelo? Te quedas con las millas ganadas.')) UI.gameOver(false); });
+  bind('#pause-quit', e => sure(e.currentTarget, () => UI.gameOver(false)));
   bind('#over-again', () => UI.chars());
   bind('#over-shop', () => UI.shop());
   bind('#over-menu', () => UI.title());
   bind('#comic-next', () => UI.comicNext(false));
   bind('#comic-skip', () => UI.comicNext(true));
-  bind('#set-reset', () => { if (confirm('¿Borrar todo el progreso? No se puede deshacer.')) { localStorage.removeItem(Save.key); Save.clearRun(); Save.load(); applySettings(); UI.title(); } });
+  bind('#set-reset', e => sure(e.currentTarget, () => { try { localStorage.removeItem(Save.key); } catch (er) { /* ignore */ } Save.clearRun(); Save.load(); applySettings(); UI.title(); }));
 
   addEventListener('resize', layout);
   if (window.visualViewport) visualViewport.addEventListener('resize', layout);
