@@ -104,6 +104,12 @@ h1, h2 { margin: 0; }
 .logo p { margin: 14px 0 0; color: var(--muted); font-size: 14px; }
 .menu { display: grid; gap: 10px; }
 .wallet { text-align: center; color: var(--gold); font-weight: 800; }
+.offline { text-align: center; color: var(--green); font-weight: 700; font-size: 14px; }
+.steps { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; counter-reset: s; }
+.steps li { counter-increment: s; position: relative; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px 12px 56px; }
+.steps li::before { content: counter(s); position: absolute; left: 14px; top: 12px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--gold); color: #2a1a00; font-weight: 800; }
+.steps b { display: block; font-size: 17px; }
+.steps span { color: #d6dcf5; font-size: 14px; line-height: 1.35; }
 
 .cards { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); }
 .card { display: flex; gap: 12px; align-items: center; text-align: left; background: var(--card); border: 2px solid rgba(255,255,255,.12); border-radius: 18px; padding: 12px; }
@@ -208,7 +214,22 @@ h1, h2 { margin: 0; }
         <button class="btn small" id="btn-settings">⚙️ Ajustes</button>
       </div>
       <div class="wallet">🪙 <span id="title-millas">0</span> millas</div>
+      <button class="btn small" id="btn-install" hidden>📲 Instalar en tu iPhone</button>
+      <div class="offline" id="offline-ok" hidden>✅ Listo para jugar sin internet</div>
     </div>
+  </div>
+</section>
+
+<section class="screen" id="install">
+  <div class="panel">
+    <button class="back">‹ Volver</button>
+    <div class="hd"><h2>Instálalo en tu iPhone</h2><p>Así lo tienes en tu pantalla de inicio y funciona en modo avión.</p></div>
+    <ol class="steps">
+      <li><b>Toca Compartir</b><span>El cuadro con la flecha hacia arriba ⬆️ en la barra de Safari (en algunas versiones está dentro del menú ···).</span></li>
+      <li><b>Agregar a inicio</b><span>Baja en la lista y toca “Agregar a inicio” ➕. Deja activado “Abrir como app web” si aparece.</span></li>
+      <li><b>Ábrelo desde el ícono</b><span>Con internet, abre Gremlins una vez desde tu pantalla de inicio y espera el aviso “✅ Listo para jugar sin internet”.</span></li>
+      <li><b>¡Listo para el vuelo!</b><span>Ya funciona en modo avión. Tu progreso se guarda dentro de la app instalada.</span></li>
+    </ol>
   </div>
 </section>
 

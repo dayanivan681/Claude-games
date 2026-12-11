@@ -11,7 +11,7 @@ Roguelite de supervivencia para iPhone (PWA offline, se adapta a cualquier panta
 - **4 tripulantes** desbloqueables, **Hangar** con mejoras permanentes (Millas), **Turbulencia 0–10**, modo **Vuelo Sin Fin** y **Bitácora** de logros.
 - Guardado automático al salir de la app, modo ahorro de batería (30 fps), música y efectos sintetizados, vibración.
 
-**Instalar para el avión:** abre `https://<usuario>.github.io/Claude-games/gremlins/` en Safari *con internet*, Compartir → **Agregar a inicio**, y ábrelo una vez desde el ícono. Después funciona en modo avión.
+**Instalar para el avión:** abre `https://<usuario>.github.io/Claude-games/gremlins/` en Safari *con internet*, Compartir → **Agregar a inicio**, y ábrelo una vez desde el ícono hasta ver “✅ Listo para jugar sin internet”. Después funciona en modo avión (la caché sirve primero, también con el wifi de pago del avión sin conectar). El juego trae su propia guía en el botón “📲 Instalar en tu iPhone”.
 
 | Archivo | Rol |
 |---|---|

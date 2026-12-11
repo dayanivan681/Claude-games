@@ -118,6 +118,8 @@ const UI = {
     const run = Save.run();
     $('#btn-continue').hidden = !run;
     $('#title-millas').textContent = Save.d.millas;
+    $('#btn-install').hidden = !canInstall();
+    checkOffline();
     UI.show('title'); Sound.music('title');
   },
 
@@ -381,6 +383,20 @@ function setRun(on) {
   if (was !== on) layout();
 }
 function toMenu() { mode = 'menu'; S = null; P = null; setRun(false); }
+// install hint: Safari on iPhone/iPad, top-level page (not the Claude artifact frame), not yet opened from the home screen
+const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+function canInstall() {
+  let top = true; try { top = window.top === window; } catch (e) { top = false; }
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  return ios && top && !standalone && location.protocol === 'https:';
+}
+// "ready offline" badge: every game file is in the service worker's cache
+const OFFLINE_FILES = ['index.html', 'js/texts.js', 'js/data.js', 'js/art.js', 'js/audio.js', 'js/game.js', 'js/render.js', 'js/ui.js'];
+function checkOffline() {
+  if (!('caches' in window) || !navigator.serviceWorker || !navigator.serviceWorker.controller) return;
+  Promise.all(OFFLINE_FILES.map(f => caches.match(new URL(f, location.href).href, { ignoreSearch: true })))
+    .then(r => { $('#offline-ok').hidden = !r.every(Boolean); }).catch(() => {});
+}
 function applySettings() {
   const s = Save.d.settings;
   Sound.set('music', s.music); Sound.set('sfx', s.sfx); numOn = s.numbers; layout();
@@ -535,6 +551,7 @@ function boot() {
   bind('#btn-shop', () => UI.shop());
   bind('#btn-log', () => UI.log());
   bind('#btn-settings', () => UI.settings());
+  bind('#btn-install', () => UI.show('install'));
   for (const b of $$('.back')) b.addEventListener('click', () => { if (UI.guard()) return; Sound.play.click(); UI.title(); });
   bind('#btn-go', () => UI.start());
   bind('#turb-minus', () => { UI._turb = Math.max(0, (UI._turb || 0) - 1); UI.turbView(); });
@@ -569,7 +586,11 @@ function boot() {
   requestAnimationFrame(loop);
   // Blender renders of heroes and bosses replace the procedural sprites when present
   Art.loadImages(IMG_LIST).then(() => { if (mode === 'menu' && $('#chars').classList.contains('on')) UI.chars(); });
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+    navigator.serviceWorker.addEventListener('controllerchange', () => setTimeout(checkOffline, 1500));
+    navigator.serviceWorker.ready.then(() => setTimeout(checkOffline, 1500)).catch(() => {});
+  }
   if (BOT || params.has('zone')) {
     if (BOT) { Save.d.settings.sfx = false; Save.d.settings.music = false; applySettings(); }
     UI._char = params.get('char') || 'pip'; UI._turb = +params.get('turb') || 0; Save.d.seenIntro = true; UI.start();
