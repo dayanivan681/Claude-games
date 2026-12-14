@@ -23,6 +23,14 @@ index.html contains the same game with service worker registration. sw.js handle
 
 To update gameplay in both versions, apply your changes to both HTML files. Increment the cache version in sw.js when publishing an update. If you change the game title, adjust the page check in sw.js too.
 
+## Arcade scoring
+
+- Stars collected in a row build a combo: every 10 adds x1 to star points, up to x5. Missing a star or taking a hit resets it.
+- Brushing past a storm without touching it is a close call worth 20 points times the combo multiplier.
+- Past gate 30 the storms start rolling up and down, a little more with every gate.
+- The arcade has its own soundtrack. Its tempo follows the plane's speed, and the key rises while a shield is up.
+- The results screen shows the best combo and the number of close calls.
+
 ## Controls
 
 Hold the screen, mouse button or Space to climb. Release to glide. In Campaign, tap the lightning bolt or press B to clear storms. P pauses and M toggles sound.

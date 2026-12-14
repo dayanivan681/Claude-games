@@ -753,7 +753,7 @@ function saveFlight(){
  if(!flight||!['ready','paused','flying'].includes(state)||flight.age<.1)return;
  lastSave=flight.age;
  try{
-  localStorage.setItem(savedFlightKey,JSON.stringify({...flight,fx:[],seed:flight.seed.state(),savedAt:Date.now()}))
+  localStorage.setItem(savedFlightKey,JSON.stringify({...flight,fx:[],pops:[],seed:flight.seed.state(),savedAt:Date.now()}))
  }catch{}
 }
 function restoreFlight(){
@@ -761,7 +761,7 @@ function restoreFlight(){
   const a=JSON.parse(localStorage.getItem(savedFlightKey));
   if(!a||!Number.isFinite(a.age)||!Number.isFinite(a.seed)||!Number.isFinite(a.y)||!Number.isFinite(a.dist)||
     !Array.isArray(a.items)||!Array.isArray(a.hazards)||a.life<1||a.life>3||Date.now()-a.savedAt>86400000)return;
-  a.seed=rng(a.seed);flight=a;lastSave=a.age;change('paused')
+  a.seed=rng(a.seed);a.pops=[];a.combo??=0;a.bestCombo??=0;a.close??=0;flight=a;lastSave=a.age;change('paused')
  }catch{}
 }
 function change(mode){
@@ -773,7 +773,7 @@ function ready(){
  forgetFlight();
  const r=rng(F(Math.random()*0xffffffff));
  flight={seed:r,age:0,dist:0,y:111,v:0,stars:0,points:0,score:0,life:3,charge:0,shield:0,grace:0,
-  oldBest:best,items:[],hazards:[],fx:[],next:0,lastY:111,gate:0,alert:'',ttl:0,bump:0};
+  oldBest:best,items:[],hazards:[],fx:[],pops:[],next:0,lastY:111,gate:0,alert:'',ttl:0,bump:0,combo:0,bestCombo:0,close:0};
  newStretch(0);change('ready');tune([392,523,659])
 }
 function fly(){
@@ -817,7 +817,9 @@ function newStretch(until){
    y=clamp(y,a.lastY-maxShift,a.lastY+maxShift)
   }
   let len=i===0?339:195-27*hard+39*r(),at=x+len;
-  const addStorm=(py,off=0,scale=1)=>a.hazards.push({x:at+off,y:py,s:scale,phase:r()*6,broken:false});
+  // Past gate 30 the weather turns rough: storms roll up and down more and more. The star line stays the safest path.
+  const amp=3+min(11,max(0,i-30)*.35);
+  const addStorm=(py,off=0,scale=1)=>a.hazards.push({x:at+off,y:py,s:scale,phase:r()*6,amp,broken:false});
   let gap=dy-9*hard;
   let upper=max(10,y-gap),lower=min(212,y+gap);
   if(i%5===4){
@@ -844,13 +846,30 @@ function burst(x,y,color,n){
  a.fx.push({x,y,vx:Math.cos(th)*vel,vy:Math.sin(th)*vel,t:.25+Math.random()*.28,color,j})}
 }
 function announce(str){flight.alert=str;flight.ttl=1.25}
+// Floating text next to the plane: dx is the offset from the plane, y is in flight units.
+function pop(dx,y,str,col){flight.pops.push({dx,y,str,col,t:0})}
+// Arcade combo: every 10 stars in a row without missing one or getting hit adds x1, up to x5.
+const comboMult=a=>1+min(4,F((a.combo||0)/10));
+function breakCombo(a,why){
+ if(a.combo>=10){announce(why);tone(330,190,.2,0,.035,'triangle')}
+ a.combo=0
+}
+function closeCall(a){
+ a.close++;const gain=20*comboMult(a);a.points+=gain;
+ pop(14,a.y-14,'CLOSE +'+gain,'#7ff8ff');tone(760,1520,.1,0,.03,'triangle')
+}
 function hitStar(st){
  let a=flight;st.taken=true;
  if(st.heart&&a.life<3){
   a.life++;tune([523,659,784]);burst(st.x,st.y,'#ff4151',14);announce('+1 HEART');return
  }
- a.stars++;a.points+=a.shield>0?10:5;
- burst(st.x,st.y,'#ffed48',8);
+ a.stars++;a.combo++;a.bestCombo=max(a.bestCombo,a.combo);
+ const mult=comboMult(a);
+ a.points+=(a.shield>0?10:5)*mult;
+ burst(st.x,st.y,mult>1?'#ffb2f0':'#ffed48',8);
+ if(a.combo%10===0&&a.combo<=40){
+  a.comboPulse=.5;pop(0,a.y-18,'X'+mult+' COMBO',GOLD);tune([784,988,1175,1568],.05)
+ }
  if(a.shield<=0){
   a.charge++;
   if(a.charge===12){
@@ -872,31 +891,45 @@ function step(dt){
  a.y=clampField(a.y+a.v*dt);
  if((a.y<=0&&a.v<0)||(a.y>=222&&a.v>0))a.v=0;
  newStretch(a.dist+max(0,W/1.2-780));
+ arcadeMusic(a,dt);
  for(let st of a.items){
-  if(st.taken)continue;
+  if(st.taken||st.gone)continue;
   let dx=st.x-a.dist,dy=st.y-a.y;
+  if(dx< -62){st.gone=true;breakCombo(a,'COMBO LOST');continue}
   if(abs(dx)>75)continue;
   if((dx/27)**2+(dy/20)**2<1||(a.shield>0&&dx*dx+dy*dy<61**2))hitStar(st)
  }
  for(let cloud of a.hazards){
   if(cloud.broken)continue;
-  let dx=cloud.x-a.dist,dy=cloud.y+Math.sin(a.age*2.8+cloud.phase)*3-a.y;
-  if(abs(dx)>65)continue;
+  let dx=cloud.x-a.dist,dy=cloud.y+Math.sin(a.age*2.8+cloud.phase)*(cloud.amp||3)-a.y;
+  // A storm that slid past within a whisker (but never touched) is a close call.
+  if(dx< -65){
+   if(!cloud.past){cloud.past=true;if(cloud.near<3&&!cloud.ghost&&a.shield<=0)closeCall(a)}
+   continue
+  }
+  if(dx>65)continue;
   const {sy,sx,obj}=course();
   dy-=obj*2/sy;
-  if((dx*sx/((15+27*cloud.s)*obj))**2+(dy*sy/((8+17*cloud.s)*obj))**2<1){
-   if(a.grace>0&&a.shield<=0)continue;
+  const e=(dx*sx/((15+27*cloud.s)*obj))**2+(dy*sy/((8+17*cloud.s)*obj))**2;
+  cloud.near=min(cloud.near??9,e);
+  if(e<1){
+   if(a.grace>0&&a.shield<=0){cloud.ghost=true;continue}
    cloud.broken=true;
    if(a.shield>0){
     a.points+=10;burst(cloud.x,cloud.y,'#fff6bc',20);tone(261,700,.17)
    }else{
-    a.life--;a.grace=1.84;a.bump=.25;burst(a.dist,a.y,'#ff7254',17);tone(160,38,.32,0,.07,'sawtooth');
-    a.ttl=0;
+    a.life--;a.grace=1.84;a.bump=.25;burst(a.dist,a.y,'#ff7254',17);tone(160,38,.32,0,.07,'sawtooth');buzz();
+    a.ttl=0;breakCombo(a,'COMBO LOST');
     if(a.life===0){a.score=a.points+F(a.age);gameOver();return}
    }
   }
  }
  a.score=a.points+F(a.age);
+ if(!a.passedBest&&a.oldBest>0&&a.score>a.oldBest){
+  a.passedBest=true;announce('NEW BEST!');tune([659,784,1046,1318],.07)
+ }
+ a.comboPulse=max(0,(a.comboPulse||0)-dt);
+ a.pops=a.pops.filter(p=>(p.t+=dt)<1.1);
  a.items=a.items.filter(st=>st.x>a.dist-260&&!st.taken);
  a.hazards=a.hazards.filter(cl=>cl.x>a.dist-260&&!cl.broken);
  a.fx=a.fx.filter(f=>{f.x+=f.vx*dt;f.y+=f.vy*dt;f.vy+=dt*68;f.t-=dt;return f.t>0})
@@ -921,7 +954,7 @@ function flightView(){
  }c.globalAlpha=1;
  if(!patrol){
  for(let cl of a.hazards){
-  let x=sxp(cl.x),y=syp(cl.y+Math.sin(t*2.8+cl.phase)*3);
+  let x=sxp(cl.x),y=syp(cl.y+Math.sin(t*2.8+cl.phase)*(cl.amp||3));
   if(x< -originX-60||x>canvas.width-originX+70)continue;
   centered(storm,x,y+3,cl.s*obj);
   if(Math.sin(t*3+cl.phase)>.78){shine(x-14,y+20,1,'#ffe95a');shine(x+13,y+23,1,'#fffab8')}
@@ -950,6 +983,10 @@ function flightView(){
   if(f.j%4===0)shine(sxp(f.x),syp(f.y),2);
   else box(sxp(f.x),syp(f.y),3,3,f.color)
  }
+ if(state==='flying')for(let p of a.pops??[]){
+  c.globalAlpha=min(1,(1.1-p.t)*4);
+  text(p.str,max(px+p.dx*obj,p.str.length*4.5+4),syp(p.y)-rn(26*p.t),p.col,1+min(.25,p.t*2),1,INK)
+ }
  c.globalAlpha=1;c.restore();
  if(!['flying','ready'].includes(state))return;
  if(patrol){patrolHud(a);return}
@@ -961,16 +998,21 @@ function flightView(){
  let val=a.shield>0?a.shield/5:a.charge/12;
  box(x+6*z,y+21*z,50*z*val,4*z,a.shield>0?WHITE:GOLD);
  centered(star,x+7*z,y+23*z,.6*z);
- let ss=String(a.score).padStart(4,'0');
- text(ss,touchDevice&&W>=400?x+106*z:mid,y+16*z,MILK,min(2*z,65*z/(ss.length*7)),1,INK,'#29466a');
+ let ss=String(a.score).padStart(4,'0'),sx0=touchDevice&&W>=400?x+106*z:mid;
+ text(ss,sx0,y+16*z,MILK,min(2*z,65*z/(ss.length*7)),1,INK,'#29466a');
+ if(state==='flying'&&a.combo>=5){
+  const mult=comboMult(a);
+  text((mult>1?'X'+mult+'  ':'')+a.combo+' COMBO',sx0,y+37*z,mult>1?GOLD:'#a3e6fc',z*(1+(a.comboPulse||0)*.7),1,INK)
+ }
  soundBtn(W-side-49*z,y+15*z);
  if(state==='ready'){
   button('back','Home',W-side-14*z,y+15*z,28,28,startMenu,homeIcon,null,false,z);
   let cy=touchDevice&&portrait?H-bottomPad-48:H*.72;
   let s=min(unit,(W-10)/190);
-  roundbox(mid-94*s,cy-21*s,188*s,45*s,7,'#132342e8');
+  roundbox(mid-94*s,cy-21*s,188*s,57*s,7,'#132342e8');
   text('HOLD TO CLIMB',mid,cy-8*s,'#ffda47',1.64*s,1);
   text(touchDevice?'TOUCH ANYWHERE TO FLY':'RELEASE TO GLIDE',mid,cy+10*s,MILK,s);
+  text('CHAIN STARS FOR A COMBO',mid,cy+24*s,'#a3e6fc',s);
   if(a.age>0)text('READY?',mid,H*.3,MILK,2,1,INK,INK)
  }else{
   button('pause','Pause',W-side-14*z,y+15*z,28,28,pause,pauseIcon,null,false,z);
@@ -1032,18 +1074,19 @@ function pauseMenu(){
  button('sound',muted?'Turn sound on':'Mute sound',x+max(20*z,tapSize/2+3),y+max(126*z,72*z+tapSize+2),30,30,toggleSound,muted?muteIcon:speaker,null,false,z)
 }
 function results(){
- let [x,y,z]=panel(214),a=flight,won=a.score>a.oldBest;
+ let [x,y,z]=panel(230),a=flight,won=a.score>a.oldBest;
  text(won?'NEW BEST!':'FLIGHT OVER',x,y+26*z,'#ffdc4c',2*z,1);
  text(a.score,x,y+62*z,MILK,min(4*z,155*z/(7*String(a.score).length)),1,INK,INK);
  centered(star,x-77*z,y+99*z,z);
  text(a.stars+' STARS',x-37*z,y+99*z,'#a3e6fc',z);
  centered(trophy,x+18*z,y+98*z,z);text('BEST '+best,x+62*z,y+99*z,'#a3e6fc',z);
  let recordLine=F(a.age/60)+':'+String(F(a.age%60)).padStart(2,'0')+' IN THE AIR';
- text(recordLine,x,y+125*z,MILK,z);
+ text(recordLine,x,y+122*z,MILK,z);
+ write('BEST COMBO '+(a.bestCombo||0)+'   CLOSE CALLS '+(a.close||0),x,y+139*z,212*z,TEAL,z);
  let m=a.unlocked?'NEW PLANE COLOR UNLOCKED!':unlocked()<colors.length?'NEXT COLOR AT '+colors[unlocked()][0]+' POINTS':'ALL COLORS UNLOCKED!';
- text(m,x,y+144*z,'#ffdb59',z);
- button('again','Fly again',x+21*z,y+180*z,154,37,ready,null,'FLY AGAIN',true,z);
- button('return','Return to title',x-max(78*z,58*z+tapSize/2),y+180*z,36,37,startMenu,homeIcon,null,false,z);
+ text(m,x,y+158*z,'#ffdb59',z);
+ button('again','Fly again',x+21*z,y+196*z,154,37,ready,null,'FLY AGAIN',true,z);
+ button('return','Return to title',x-max(78*z,58*z+tapSize/2),y+196*z,36,37,startMenu,homeIcon,null,false,z);
 }
 function render(){
  seen={};
@@ -1122,6 +1165,7 @@ navigator.devicePosture?.addEventListener?.('change',()=>{loseFocus();layout()})
 window.addEventListener('pageshow',layout);
 window.addEventListener('orientationchange',()=>{loseFocus();layout()});
 let last=performance.now(),accum=0;
+const STEP=1/120;
 function run(now){
  requestAnimationFrame(run);
  if(document.hidden){last=now;return}
@@ -1129,8 +1173,11 @@ function run(now){
  if(ms<(state==='flying'?15:state==='over'||state==='paused'?65:31))return;
  let dt=clamp(ms*.001,0,.08);last=now;time+=dt;
  if(state==='flying'){
+  // Frame times wobble around the refresh interval (16.4, 16.9 ms...). Snapping to whole steps keeps
+  // exactly two physics steps per 60 Hz frame, so the world scrolls evenly instead of in a 1-2-3 stutter.
+  let n=rn(dt/STEP);if(n&&abs(dt-n*STEP)<STEP*.25)dt=n*STEP;
   accum+=dt;
-  while(accum>=1/120&&state==='flying'){step(1/120);accum-=1/120}
+  while(accum>=STEP-1e-9&&state==='flying'){step(STEP);accum-=STEP}
   if(flight.age-lastSave>=5)saveFlight()
  }else accum=0;
  render()
@@ -1572,7 +1619,7 @@ function burstPower(){
 }
 function damage(a){
  if(a.grace>0||a.shield>0)return;
- a.damage++;a.life--;a.grace=2.04;a.bump=.25;burst(a.dist,a.y,'#ff7254',17);tone(155,39,.32,0,.065,'sawtooth');a.ttl=0;
+ a.damage++;a.life--;a.grace=2.04;a.bump=.25;burst(a.dist,a.y,'#ff7254',17);tone(155,39,.32,0,.065,'sawtooth');buzz();a.ttl=0;
  if(a.life<=0)patrolEnd(false)
 }
 function weatherY(cl,a){
@@ -1606,16 +1653,38 @@ function cross(a,m){
  tune([523,784,1046],.06)
 }
 const song=[[0,4,7,11],[5,9,12,16],[9,12,16,19],[7,11,14,17],[0,4,7,12],[4,7,11,14],[5,9,12,16],[7,11,14,19]];
-function scoreMusic(a){
- let beat=F(a.age*(3.4+a.mission*.13));
- if(beat===a.beat||muted)return;
- a.beat=beat;
- const chord=song[F(beat/8+a.mission)%8],root=220*Math.pow(2,(a.mission%4)/12),note=n=>root*2**(n/12);
+function playBeat(beat,key,bar){
+ const chord=song[F(beat/8+bar)%8],root=220*Math.pow(2,key/12),note=n=>root*2**(n/12);
  if(beat%4===0)tone(note(chord[0]-12),note(chord[0]-12),.59,0,.074,'triangle');
  if(beat%3!==1){
   let f=note(chord[[0,1,2,3,1,0,3,2][beat%8]]);
   tone(f,f,.27,0,.029,'triangle')
  }
+}
+function scoreMusic(a){
+ let beat=F(a.age*(3.4+a.mission*.13));
+ if(beat===a.beat||muted)return;
+ a.beat=beat;playBeat(beat,a.mission%4,a.mission)
+}
+// Arcade soundtrack: the tempo follows the plane's speed, and a shield lifts the tune a fourth.
+function arcadeMusic(a,dt){
+ a.mclock=(a.mclock||0)+dt*(3.2+1.5*min(61,a.age*.88)/61);
+ const beat=F(a.mclock);
+ if(beat===a.beat||muted)return;
+ a.beat=beat;playBeat(beat,a.shield>0?7:2,F(beat/64)*3)
+}
+// Haptic tap: vibrate where supported; on iPhone (iOS 18+) toggling a hidden switch gives a system haptic.
+let hapticEl=null;
+function buzz(){
+ try{
+  if(navigator.vibrate){navigator.vibrate(30);return}
+  if(!applePhone)return;
+  if(!hapticEl){
+   hapticEl=document.createElement('label');hapticEl.setAttribute('aria-hidden','true');hapticEl.style.display='none';
+   const input=document.createElement('input');input.type='checkbox';input.setAttribute('switch','');hapticEl.append(input);document.body.append(hapticEl)
+  }
+  hapticEl.click()
+ }catch{}
 }
 function patrolStep(dt){
  let a=flight,lv=journal.levels;

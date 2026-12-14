@@ -1,5 +1,5 @@
 'use strict';
-const name='harbor-hop-7';
+const name='harbor-hop-8';
 const here=new URL('./',self.location.href);
 const files=['./','./manifest.webmanifest','./icon180.png','./icon192.png','./icon512.png','./Harbor-Hop.html'];
 self.addEventListener('install',event=>event.waitUntil((async()=>{
