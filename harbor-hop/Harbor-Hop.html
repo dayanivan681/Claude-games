@@ -8,6 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Harbor Hop">
 <title>Harbor Hop • Boston Storm Patrol</title>
+<meta name="claude:search" content="Harbor Hop is a pixel-art arcade flying game: hold to climb and release to glide a little red plane flown by a cat over Boston Harbor, collecting stars and dodging angry storm clouds. It has an endless arcade mode with combos and close-call bonuses, and a nine-route Storm Patrol campaign with rescues, deliveries, rings and a storm king boss. A one-button flappy-style side-scroller.">
 <link rel="icon" href="data:,">
 <style>
 *{box-sizing:border-box;-webkit-touch-callout:none;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
@@ -38,6 +39,8 @@ const canvas=document.querySelector('canvas'),main=document.querySelector('main'
 const touchDevice=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0;
 const applePhone=touchDevice&&('standalone' in navigator||CSS.supports('-webkit-touch-callout','none')||/iPhone|iPad/.test(navigator.userAgent));
 const homescreen=navigator.standalone===true||matchMedia('(display-mode:standalone)').matches;
+// Inside a frame (an embedded preview) there is no install and no offline cache to talk about.
+const framed=(()=>{try{return window.top!==window}catch{return true}})();
 let tapSize=0,hud=1,originX=0,viewWidth=0;
 const ctx=canvas.getContext('2d',{alpha:false}), PI=Math.PI;
 let c=ctx,W,H,topPad,side,bottomPad,unit,portrait;
@@ -631,7 +634,7 @@ function home(t){
  }
  
  if(!touchDevice)text('HOLD TO CLIMB   /   RELEASE TO GLIDE',mid,by+35,WHITE,1,0,INK,INK);
- if(touchDevice){
+ if(touchDevice&&!framed){
   const by=rn(mY(.94)),msg=offlineReady?'OFFLINE READY':'KEEP TAB OPEN';
   const mark=offlineReady?'#89ffb0':'#ffde70';
   roundbox(mid-53,by-8,106,16,6,'#13274de8');
@@ -1040,9 +1043,10 @@ function help(){
  row(2,'AVOID STORM CLOUDS','EACH HIT COSTS A HEART',storm,.48);
  row(3,'BURST IN CAMPAIGN',touchDevice?'TAP THE BOLT FOR A SHIELD':'B FOR A SHIELD AND BLAST',bolt,.92);
  let note=touchDevice?'TOUCH ANYWHERE TO FLY':'SPACE TO FLY   P TO PAUSE';
- if(applePhone&&!homescreen&&location.protocol==='https:')note='SHARE / ADD TO HOME SCREEN';
+ if(applePhone&&!homescreen&&!framed&&location.protocol==='https:')note='SHARE / ADD TO HOME SCREEN';
  text(note,x,y+182*z,'#a3e6fc',z);
- if(offlineReady)text('OFFLINE READY',x,y+200*z,'#76f2b3',z,1);
+ if(framed);
+ else if(offlineReady)text('OFFLINE READY',x,y+200*z,'#76f2b3',z,1);
  else text('KEEP THIS TAB OPEN TO PLAY',x,y+200*z,'#ffe775',z);
  button('gotit','Got it',x,y+228*z,111,31,startMenu,null,'GOT IT',false,z)
 }
