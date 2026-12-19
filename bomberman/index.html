@@ -515,7 +515,8 @@ const Sound = (() => {
   function apply() { if (!ac) return; sfxBus.gain.value = settings.sfx ? 0.75 : 0; musBus.gain.value = settings.music ? 0.2 : 0; }
   function osc(type, f0, f1, dur, vol, when = 0, bus = sfxBus, send = false) {
     const t = ac.currentTime + Math.max(0, when), o = ac.createOscillator(), g = ac.createGain();
-    o.type = type; o.frequency.setValueAtTime(f0, t);
+    if (type.startsWith('pulse')) o.setPeriodicWave(WAVES[type] || (WAVES[type] = pulseWave(type === 'pulse12' ? 0.125 : 0.25))); else o.type = type === 'saw' ? 'sawtooth' : type;
+    o.frequency.setValueAtTime(f0, t);
     if (f1 && f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     o.connect(g); g.connect(bus); if (send) g.connect(delay);
@@ -575,7 +576,14 @@ const Sound = (() => {
     src.connect(lp); lp.connect(g);
     if (ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan * 0.4)); g.connect(p); p.connect(sfxBus); }
     else g.connect(sfxBus);
+    const room = ac.createGain(); room.gain.value = chained ? 0.25 : 0.5; g.connect(room); room.connect(revSend);   // a tail of room around it
     src.start(t);
+    if (!chained) {   // and a deep sub thump you feel more than hear
+      const o = ac.createOscillator(), sg = ac.createGain(); o.type = 'sine';
+      o.frequency.setValueAtTime(95 + power * 2, t); o.frequency.exponentialRampToValueAtTime(32, t + 0.42);
+      sg.gain.setValueAtTime(0.0001, t); sg.gain.exponentialRampToValueAtTime(0.7, t + 0.012); sg.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
+      o.connect(sg); sg.connect(sfxBus); o.start(t); o.stop(t + 0.5);
+    }
   }
   const loud = () => !ok() || !settings.sfx;
   const play = {
@@ -600,33 +608,103 @@ const Sound = (() => {
     over() { if (loud()) return; [67, 63, 60, 55].forEach((m, i) => { osc('square', mtof(m), 0, 0.3, 0.12, i * 0.22); osc('triangle', mtof(m - 12), 0, 0.32, 0.22, i * 0.22); }); },
     go() { if (loud()) return; osc('square', mtof(84), 0, 0.12, 0.12); osc('square', mtof(91), 0, 0.25, 0.12, 0.1); },
   };
-  // --- music: an original 8-bar chiptune loop in A minor ---
-  const SONG = (() => {
-    const C = { Am: { r: 45, t: [57, 60, 64] }, F: { r: 41, t: [57, 60, 65] }, C: { r: 48, t: [55, 60, 64] }, G: { r: 43, t: [55, 59, 62] }, E: { r: 40, t: [56, 59, 64] } };
-    const chords = ['Am', 'F', 'C', 'G', 'Am', 'F', 'G', 'E'].map(k => C[k]);
-    const bars = [
-      [[0, 76, 2], [2, 81, 2], [4, 84, 2], [6, 83, 1], [7, 81, 1], [8, 79, 2], [10, 76, 4]],
-      [[0, 77, 2], [2, 81, 2], [4, 84, 2], [6, 81, 2], [8, 79, 1], [9, 77, 1], [10, 76, 2], [12, 74, 4]],
-      [[0, 76, 2], [2, 79, 2], [4, 84, 3], [7, 86, 1], [8, 88, 2], [10, 86, 2], [12, 84, 2], [14, 83, 2]],
-      [[0, 86, 4], [4, 83, 2], [6, 79, 2], [8, 81, 2], [10, 83, 2], [12, 86, 4]],
-      null, null,
-      [[0, 86, 2], [2, 84, 2], [4, 83, 2], [6, 79, 2], [8, 81, 2], [10, 83, 2], [12, 84, 2], [14, 86, 2]],
-      [[0, 88, 4], [4, 83, 2], [6, 80, 2], [8, 76, 4]],
-    ];
-    bars[4] = bars[0]; bars[5] = bars[1];
+  // --- music: Bomblast's own chiptune songs (title, one per world, boss, battle). Each is composed by rule from its
+  // own chord progression: the melody lands on chord tones on the strong beats and moves through the scale between
+  // them, in an A A' B A'' phrase plan, with the song's own lead voice, bass line, drum kit and accompaniment.
+  const WAVES = {};
+  function pulseWave(duty) {   // a band-limited pulse wave (12.5 % / 25 % duty) for the classic chip lead sound
+    const n = 40, re = new Float32Array(n), im = new Float32Array(n);
+    for (let k = 1; k < n; k++) re[k] = 2 / (k * Math.PI) * Math.sin(k * Math.PI * duty);
+    return ac.createPeriodicWave(re, im);
+  }
+  const MAJ = [0, 2, 4, 5, 7, 9, 11], MIN = [0, 2, 3, 5, 7, 8, 10], HARM = [0, 2, 3, 5, 7, 8, 11];
+  const RH = {   // two-bar rhythm motifs: [16th-step onset, length]
+    lilt: [[0, 2], [2, 2], [4, 2], [6, 2], [8, 3], [11, 1], [12, 4], [16, 2], [18, 2], [20, 1], [21, 1], [22, 2], [24, 6], [30, 2]],
+    sing: [[0, 4], [4, 2], [6, 2], [8, 4], [12, 2], [14, 2], [16, 2], [18, 2], [20, 2], [22, 2], [24, 8]],
+    drive: [[0, 1], [2, 1], [3, 1], [4, 2], [6, 2], [8, 1], [10, 1], [11, 1], [12, 4], [16, 1], [18, 1], [19, 1], [20, 2], [22, 2], [24, 2], [26, 2], [28, 4]],
+    calm: [[0, 6], [6, 2], [8, 4], [12, 4], [16, 6], [22, 2], [24, 8]],
+    float: [[0, 4], [4, 4], [8, 8], [16, 4], [20, 2], [22, 2], [24, 8]],
+    sync: [[0, 3], [3, 3], [6, 2], [8, 2], [10, 2], [12, 4], [16, 3], [19, 3], [22, 2], [24, 8]],
+    march: [[0, 2], [2, 1], [3, 1], [4, 2], [6, 2], [8, 2], [10, 2], [12, 2], [14, 2], [16, 2], [18, 1], [19, 1], [20, 2], [22, 2], [24, 4], [28, 4]],
+  };
+  const SPECS = {
+    title: { tonic: 0, scale: MAJ, chords: 'C Am F G C Am Dm G', A: 'sing', B: 'calm', lead: 'triangle', bass: 'half', drums: 'soft', pad: 'arp', lo: 72, hi: 88, seed: 7, harm: true },
+    forest: { tonic: 5, scale: MAJ, chords: 'F C Dm Bb F C Bb C', A: 'lilt', B: 'sing', lead: 'pulse25', bass: 'oct', drums: 'pop', pad: 'stab', lo: 69, hi: 86, seed: 21 },
+    desert: { tonic: 2, scale: HARM, chords: 'Dm Dm Bb A Dm Gm A A', A: 'sync', B: 'float', lead: 'pulse12', bass: 'walk', drums: 'tribal', pad: 'drone', lo: 69, hi: 86, seed: 5 },
+    snow: { tonic: 4, scale: MIN, chords: 'Em C G D Em C Am B', A: 'calm', B: 'float', lead: 'triangle', bass: 'half', drums: 'soft', pad: 'bell', lo: 71, hi: 88, seed: 13, harm: true },
+    volcano: { tonic: 0, scale: MIN, chords: 'Cm Cm Ab Bb Cm Cm Fm G', A: 'drive', B: 'march', lead: 'saw', bass: 'drive', drums: 'four', pad: 'stab', lo: 67, hi: 84, seed: 9 },
+    boss: { tonic: 9, scale: HARM, chords: 'Am Bb Am Bb F E Am E', A: 'drive', B: 'sync', lead: 'pulse12', bass: 'drive', drums: 'four', pad: 'stab', lo: 69, hi: 86, seed: 31 },
+    battle: { tonic: 7, scale: MIN, chords: 'Gm Eb F D Gm Eb Cm D', A: 'march', B: 'lilt', lead: 'pulse25', bass: 'oct', drums: 'pop', pad: 'arp', lo: 67, hi: 86, seed: 17 },
+  };
+  const PC = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+  function chordOf(sym) {   // 'Bb', 'F#m', 'Edim' → bass root (E2..D#3) and chord pitch classes
+    const m = /^([A-G])([#b]?)(m|dim)?$/.exec(sym), pc = (PC[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0) + 12) % 12;
+    const iv = m[3] === 'm' ? [0, 3, 7] : m[3] === 'dim' ? [0, 3, 6] : [0, 4, 7];
+    return { r: 40 + ((pc - 4 + 12) % 12), pcs: iv.map(v => (pc + v) % 12), t: iv.map(v => 55 + ((pc + v - 7 + 24) % 12)) };
+  }
+  function compose(spec) {
+    let seed = spec.seed * 9973 + 1; const rng = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    const chords = spec.chords.split(' ').map(chordOf);
+    const scalePcs = spec.scale.map(v => (spec.tonic + v) % 12);
+    // weak-beat notes: the chord tones plus the scale notes that don't rub a semitone against them
+    const weak = ch => scalePcs.filter(pc => ch.pcs.includes(pc) || !ch.pcs.some(c => (pc - c + 12) % 12 === 1 || (c - pc + 12) % 12 === 1)).concat(ch.pcs);
+    const nearest = (pcs, target) => { let best = null, bd = 99; for (let m = spec.lo; m <= spec.hi; m++) if (pcs.includes(m % 12)) { const d = Math.abs(m - target); if (d < bd || (d === bd && rng() < 0.5)) { bd = d; best = m; } } return best; };
+    const phrase = (rh, c0, c1, start, rise) => {
+      const out = []; let prev = start, rep = false;
+      rh.forEach(([on, len], k) => {
+        const ch = on < 16 ? c0 : c1, strong = on % 4 === 0, last = k === rh.length - 1;
+        const arch = k < rh.length * 0.45 ? rise : -rise, jump = strong ? 2 + Math.floor(rng() * 3) : 1 + Math.floor(rng() * 2);
+        let dir = rng() < 0.72 ? arch : -arch;
+        if (prev + dir * jump > spec.hi - 1) dir = -1; else if (prev + dir * jump < spec.lo + 1) dir = 1;   // bounce off the range
+        const pool = strong || last ? ch.pcs : weak(ch);
+        let n = nearest(pool, prev + dir * jump);
+        if (n === prev && (len < 4 || rep)) n = nearest(pool, prev - dir * (jump + 1)) ?? n;   // move rather than repeat a note
+        rep = n === prev; out.push([on, n, len]); prev = n;
+      });
+      return out;
+    };
+    // re-fit a phrase onto other chords: same rhythm and contour, notes moved with the harmony and re-snapped
+    const refit = (ph, c0, c1, from0) => {
+      const mean = ph.reduce((a, x) => a + x[1], 0) / ph.length, mid = (spec.lo + spec.hi) / 2, d = ((c0.r - from0.r) % 12 + 12) % 12;
+      const shift = [d, d - 12].reduce((a, b) => Math.abs(mean + b - mid) < Math.abs(mean + a - mid) ? b : a);   // keep it centred in the range
+      return ph.map(([on, n, len]) => { const ch = on < 16 ? c0 : c1; return [on, nearest(on % 4 === 0 ? ch.pcs : weak(ch), n + shift), len]; });
+    };
+    const A = phrase(RH[spec.A], chords[0], chords[1], nearest(chords[0].pcs, (spec.lo + spec.hi) / 2 - 2), 1);
+    const A2 = refit(A, chords[2], chords[3], chords[0]);
+    const B = phrase(RH[spec.B], chords[4], chords[5], nearest(chords[4].pcs, spec.hi - 4), -1);
+    const A3 = refit(A, chords[6], chords[7], chords[0]);
+    const end = A3[A3.length - 1]; A3[A3.length - 1] = [end[0], nearest([spec.tonic, ...chords[7].pcs.slice(0, 1)], end[1]), 32 - end[0]];   // cadence: hold to the end
     const lead = new Array(128).fill(null);
-    bars.forEach((b, i) => b.forEach(([s, m, l]) => { lead[i * 16 + s] = [m, l]; }));
-    return { len: 128, chords, lead };
-  })();
+    [[A, 0], [A2, 2], [B, 4], [A3, 6]].forEach(([ph, bar]) => ph.forEach(([on, n, len]) => { lead[bar * 16 + on] = [n, len]; }));
+    return { len: 128, chords, lead, spec };
+  }
+  const SONGS = {}; for (const k in SPECS) SONGS[k] = compose(SPECS[k]);
+  let SONG = SONGS.forest;
+  const voice = (type, m, len, vol, when, echo) => osc(type, mtof(m + mTrans), 0, len, vol, when, musBus, echo);
   function step(s, when, sd) {
-    const bar = s >> 4, st = s & 15, ch = SONG.chords[bar];
-    if ((st & 1) === 0) osc('triangle', mtof(ch.r + [0, 12, 0, 12, 0, 12, 7, 12][st >> 1] + mTrans), 0, sd * 1.8, 0.34, when, musBus);
-    if (st === 2 || st === 6 || st === 10 || st === 14) for (const m of ch.t) osc('square', mtof(m + mTrans), 0, sd * 0.8, 0.03, when, musBus);
+    const bar = s >> 4, st = s & 15, ch = SONG.chords[bar], sp = SONG.spec, r = ch.r;
+    // bass
+    if (sp.bass === 'oct') { if ((st & 1) === 0) voice('triangle', r + [0, 12, 0, 12, 0, 12, 7, 12][st >> 1], sd * 1.8, 0.34, when); }
+    else if (sp.bass === 'walk') { if ((st & 3) === 0) voice('triangle', r + [0, 7, 12, 7][st >> 2], sd * 3.4, 0.36, when); if (st === 14) voice('triangle', r + 10, sd * 1.6, 0.22, when); }
+    else if (sp.bass === 'drive') { if ((st & 1) === 0) voice('sawtooth', r + (st === 6 || st === 14 ? 12 : 0), sd * 1.5, 0.1, when); if ((st & 1) === 0) voice('triangle', r, sd * 1.6, 0.26, when); }
+    else if (st === 0 || st === 8) voice('triangle', r + (st ? 7 : 0), sd * 7.5, 0.34, when);   // half notes
+    // accompaniment
+    if (sp.pad === 'stab') { if (st === 2 || st === 6 || st === 10 || st === 14) for (const m of ch.t) voice('square', m, sd * 0.8, 0.028, when); }
+    else if (sp.pad === 'arp') voice('pulse12', ch.t[st % 3] + 12 + (st & 4 ? 12 : 0), sd * 0.9, 0.03, when);
+    else if (sp.pad === 'bell') { if (st === 0 || st === 8 || st === 12) voice('sine', ch.t[(st >> 2) % 3] + 24, sd * 6, 0.07, when, true); }
+    else if (sp.pad === 'drone' && st === 0) { voice('sawtooth', r + 12, sd * 15, 0.035, when); voice('sawtooth', r + 19, sd * 15, 0.025, when); }
+    // lead (and a softer third under its long notes)
     const n = SONG.lead[s];
-    if (n) osc('square', mtof(n[0] - 12 + mTrans), 0, sd * n[1] * 0.92, 0.075, when, musBus, true);
-    if (st === 0 || st === 8 || (st === 10 && (bar & 1))) osc('sine', 150, 45, 0.16, 0.65, when, musBus);
-    if (st === 4 || st === 12) nz(0.14, 0.26, 5000, 1200, when, 'bandpass', 0.7, musBus);
-    if ((st & 1) === 0) nz(0.035, 0.08, 9000, 7000, when, 'highpass', 0.5, musBus);
+    if (n) {
+      voice(sp.lead, n[0] - 12, sd * n[1] * 0.92, sp.lead === 'triangle' ? 0.16 : sp.lead === 'saw' ? 0.045 : 0.075, when, true);
+      if (sp.harm && n[1] >= 4) { const below = ch.t.map(m => m + 12).filter(m => m < n[0] - 12 - 2).pop(); if (below) voice('triangle', below, sd * n[1] * 0.9, 0.06, when); }
+    }
+    // drums
+    const kick = () => osc('sine', 150, 45, 0.16, 0.65, when, musBus), snare = (v = 0.26) => nz(0.14, v, 5000, 1200, when, 'bandpass', 0.7, musBus), hat = v => nz(0.035, v, 9000, 7000, when, 'highpass', 0.5, musBus);
+    if (sp.drums === 'pop') { if (st === 0 || st === 8 || (st === 10 && (bar & 1))) kick(); if (st === 4 || st === 12) snare(); if ((st & 1) === 0) hat(0.08); }
+    else if (sp.drums === 'four') { if ((st & 3) === 0) kick(); if (st === 4 || st === 12) snare(0.3); hat(st & 1 ? 0.04 : 0.08); if (s === 0) nz(0.9, 0.12, 7000, 2500, when, 'highpass', 0.4, musBus); }
+    else if (sp.drums === 'tribal') { if (st === 0 || st === 6 || st === 8) kick(); if (st === 3 || st === 11) osc('sine', 140, 85, 0.18, 0.4, when, musBus); if (st === 12) snare(0.2); hat(st & 1 ? 0.025 : 0.05); }
+    else { if (st === 0) kick(); if (st === 8) nz(0.05, 0.12, 2500, 1800, when, 'bandpass', 2, musBus); if ((st & 1) === 0) hat(0.04); }   // soft
   }
   function sched() {
     if (!ok()) return;
@@ -635,7 +713,8 @@ const Sound = (() => {
     while (mNext < ac.currentTime + 0.16) { step(mStep, mNext - ac.currentTime, sd); mNext += sd; mStep = (mStep + 1) % SONG.len; }
   }
   function start() { if (mOn) return; mOn = true; mStep = 0; mNext = ac.currentTime + 0.06; mTimer = setInterval(sched, 40); }
-  function music(on, bpm, trans) {
+  function music(on, bpm, trans, song) {
+    if (song && SONGS[song]) SONG = SONGS[song];
     if (bpm) { mBpm = bpm; mTrans = trans || 0; if (delay) delay.delayTime.value = 60 / mBpm / 4 * 3; }
     mWant = on;
     if (on) { if (ok()) start(); }        // otherwise it starts by itself once audio is unlocked
@@ -644,7 +723,7 @@ const Sound = (() => {
   // Retime the playing song without restarting it (the round clock speeds it up as time runs out).
   function tempo(bpm) { if (Math.abs(bpm - mBpm) < 0.5) return; mBpm = bpm; if (delay) delay.delayTime.value = 60 / mBpm / 4 * 3; }
   function suspend() { if (ac && ac.state === 'running') ac.suspend(); }
-  return { init, apply, play, music, tempo, suspend, ok };
+  return { init, apply, play, music, tempo, suspend, ok, songs: SONGS };
 })();
 
 let hapticEl = null;
@@ -946,7 +1025,7 @@ function startStage() {
   store.set('lastStage', s); if (s > store.get('maxStage', 1)) store.set('maxStage', s);
   store.set('save', Object.assign({ stage: s, nextLife: G.nextLife }, G.snapshot));
   if (G.score > store.get('best', 0)) store.set('best', G.score);   // a run's best counts even if it is never finished   // CONTINUAR resumes here, score and power-ups included
-  setMusic(boss ? 'battle' : 'adventure');
+  setMusic(boss ? 'boss' : G.world.id);   // each world has its own song, bosses theirs
   buildHud();
 }
 function restartStage() {
@@ -1074,7 +1153,7 @@ function simulate(dt) {
 }
 // Play music starts at an easy pace and speeds up as the round clock runs down (slowly at first, steeply at the end).
 function roundBpm(key) {
-  if (key !== 'adventure' && key !== 'battle' || !G.timeTotal || G.phase === 'over') return 0;
+  if (!MUSIC[key] || key === 'title' || !G.timeTotal || G.phase === 'over') return 0;
   const k = Math.min(1, Math.max(0, 1 - G.timeLeft / G.timeTotal));
   return MUSIC[key][0] + (MUSIC_TOP - MUSIC[key][0]) * k * k;
 }
@@ -2738,13 +2817,13 @@ function syncToggles() {
   const bw = store.get('bworld', 'random');
   for (const b of document.querySelectorAll('#segWorld button')) b.classList.toggle('on', b.dataset.v === bw);
 }
-const MUSIC = { title: [112, -5], adventure: [112, 0], battle: [120, 2] };
+const MUSIC = { title: [104, 0], forest: [112, 0], desert: [108, 0], snow: [100, 0], volcano: [116, 0], boss: [122, 0], battle: [120, 0] };   // [base bpm, transpose] per song
 const MUSIC_TOP = 176;   // bpm when the round clock hits zero
 function setMusic(key) {
   G.musicKey = key;
-  const [bpm, tr] = MUSIC[key];
+  const [bpm, tr] = MUSIC[key] || MUSIC.forest;
   Sound.music(false);
-  if (settings.music) Sound.music(true, roundBpm(key) || bpm, tr);
+  if (settings.music) Sound.music(true, roundBpm(key) || bpm, tr, key);
 }
 let wakeLock = null;
 function enterGame() {
@@ -3029,7 +3108,7 @@ setInterval(() => { if (!document.hidden) checkUpdate(); }, 600000);
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
 }
-window.BOMBLAST = { G, input, step: n => { for (let i = 0; i < n; i++) update(STEP); }, act, avatar, layout };
+window.BOMBLAST = { G, input, Sound, step: n => { for (let i = 0; i < n; i++) update(STEP); }, act, avatar, layout };
 })();
 </script>
 </body>
