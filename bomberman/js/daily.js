@@ -18,7 +18,7 @@ const Daily = (() => {
     const gap = j => Math.min(dist(j, cols + 1), ...Array.from(stars, k => dist(j, k)));
     for (const j of LevelGen.cellsOf(plan, codes.EMPTY, rng)) {
       if (blocks.length >= count) break;
-      if (dist(j, cols + 1) > 3) { plan.grid[j] = codes.SOFT; blocks.push(j); }
+      if (!plan.pool[j] && dist(j, cols + 1) > 3) { plan.grid[j] = codes.SOFT; blocks.push(j); }
     }
     while (stars.size < count) {
       const j = blocks.reduce((best, k) => gap(k) > gap(best) ? k : best);

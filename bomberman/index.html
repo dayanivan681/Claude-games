@@ -326,7 +326,7 @@ h2.warn{color:var(--warn)} h2.good{color:var(--good)}
       <p><b>Aventura</b> · Rompe bloques, vence a los enemigos y cruza el portal. Una flecha marca dónde está escondido al vencer al último enemigo.</p>
       <p><b>Batalla</b> · Sobrevive a tres rivales. La arena se cierra en los últimos 30 segundos.</p>
       <p><b>Bombas</b> · Explotan en cruz a los 2,5 segundos. Dobla una esquina para escapar de las casillas rojas. Encadena bajas para multiplicar los puntos.</p>
-      <p><b>Pantalla táctil</b> · Arrastra a la izquierda para moverte. Pulsa el botón rojo para poner una bomba y el azul para detonarla cuando tengas detonador.</p>
+      <p><b>Pantalla táctil</b> · Arrastra el dedo en el lado izquierdo para moverte. Pulsa el botón rojo para poner una bomba y el azul para detonarla cuando tengas detonador.</p>
       <p><b>Teclado</b> · Muévete con flechas o WASD. Usa Espacio para la bomba, X para detonar y P para pausar.</p>
       <p><b>Mando</b> · Usa la palanca o cruceta para moverte, A para la bomba, B o X para detonar y Menú para pausar.</p>
     </div>
@@ -1153,7 +1153,7 @@ function gameOver() {
 // ---- Caza de estrellas: a separate timed course, independent of campaign saves ----
 const seconds = n => (n / 100).toFixed(2).replace('.', ',') + ' s';
 function dailyMenu(result) {
-  const { day, label, world } = Daily.today();
+  const { day, label, world } = result ? G.daily : Daily.today();
   const best = store.get('daily', null);
   const won = result && result.won;
   $('dailyTitle').textContent = result ? won ? '¡Reto superado!' : result.timeout ? '¡Se acabó el tiempo!' : '¡Fin del intento!' : 'Reto diario';
@@ -1165,11 +1165,11 @@ function dailyMenu(result) {
   show('sDaily');
 }
 function startDaily() {
-  const { day, world } = Daily.today();
+  const { day, label, world } = Daily.today();
   G.mode = 'daily'; G.world = world;
   enterGame(); cineReset(); resetWorld();
   const { stars, plan } = Daily.course(day, world, COLS, ROWS, { EMPTY, HARD, SOFT });
-  G.daily = { stars, day }; G.plan = plan; G.grid.set(plan.grid);
+  G.daily = { stars, day, label, world }; G.plan = plan; G.grid.set(plan.grid);
   G.hero = Object.assign(makePlayer(0, PALS[0], true), { speed: 3.5, bombs: 2, power: 2 });
   G.players = [G.hero];
   G.timeLeft = G.timeTotal = Daily.duration; G.phase = 'intro'; G.phaseT = 0;
@@ -3161,7 +3161,12 @@ function pause() {
 function resume() { G.paused = false; show(null); setMusic(G.musicKey); }
 function act(a, el) {
   switch (a) {
-    case 'adventure': if (store.get('lastStage', 1) > 1) show('sRun'); else newAdventure(1); break;
+    case 'adventure': {
+      const checkpoint = store.get('save', null);
+      if (store.get('lastStage', 1) > 1 || checkpoint?.score > 0) show('sRun');
+      else newAdventure(1);
+      break;
+    }
     case 'newRun': show('sConfirm'); break;
     case 'newStart': newAdventure(1); break;
     case 'help': show('sHelp'); break;
@@ -3333,7 +3338,15 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('blur', () => { input.keys.length = 0; });
 let resizeQueued = false;
-const onResize = () => { if (resizeQueued) return; resizeQueued = true; requestAnimationFrame(() => { resizeQueued = false; layout(); }); };
+const onResize = () => {
+  if (resizeQueued) return;
+  resizeQueued = true;
+  requestAnimationFrame(() => {
+    resizeQueued = false; layout();
+    // Resizing clears the canvas. Repaint even when the simulation is paused.
+    if (G.mode !== 'demo') { updateCine(0); render(); }
+  });
+};
 window.addEventListener('resize', onResize);
 window.addEventListener('orientationchange', () => setTimeout(onResize, 250));
 
