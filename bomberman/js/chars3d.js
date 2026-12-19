@@ -13,7 +13,6 @@
 //
 // Local model space: one unit per tile, feet on y = 0, the model faces +z (toward the camera) before yaw.
 import * as THREE from '../vendor/three.module.min.js';
-import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js';
 
 export function makeChars(scene, env) {
   const ICE = new THREE.Color('#9fd8ff'), C = new THREE.Color(), C2 = new THREE.Color(), V = new THREE.Vector3(), Z = new THREE.Vector3(0, 0, 1), Y = new THREE.Vector3(0, 1, 0);
@@ -381,7 +380,7 @@ export function makeChars(scene, env) {
   const GLB_SCALE = 0.31;   // model units (Blender metres, 5.5 tall) → tiles (about 1.7 tall, head ~0.65 wide)
   let heroTpl = null, heroClips = [], onReady = null;
   const MODEL_REV = 6;   // bump when the model changes, so no browser keeps a stale copy
-  const loader = new GLTFLoader(), heroUrl = f => new URL('../models/' + f + '?v=' + MODEL_REV, import.meta.url).href;
+  const heroUrl = f => new URL('../models/' + f + '?v=' + MODEL_REV, import.meta.url).href;
   const onHero = g => {
     heroTpl = g.scene; heroClips = g.animations;
     heroTpl.traverse(m => {
@@ -400,7 +399,9 @@ export function makeChars(scene, env) {
   // .glb normally; hosts that won't serve .glb get the same model as embedded glTF JSON. Failing both, the procedural rig stays.
   // Off for now: the bombers are the 2D sprite's design built in 3D (makeBomber). Set true to use the Blender model.
   const HERO_GLB = false;
-  if (HERO_GLB) loader.load(heroUrl('bomber-animado.glb'), onHero, undefined, () => loader.load(heroUrl('bomber-animado.json'), onHero, undefined, () => {}));
+  if (HERO_GLB) import('../vendor/loaders/GLTFLoader.js').then(({ GLTFLoader }) => {   // loaded only when that model is switched on
+    const loader = new GLTFLoader(); loader.load(heroUrl('bomber-animado.glb'), onHero, undefined, () => loader.load(heroUrl('bomber-animado.json'), onHero, undefined, () => {}));
+  });
   const partOf = m => { for (let n = m; n; n = n.parent) { const k = /^(pierna|brazo|antena|cabeza|torso|cadera|bomba)/.exec(n.name); if (k) return k[1]; } return ''; };
   // Rivals: the Bomber's materials recoloured from their palette (pink → boots / gloves / antenna, blue → jacket…).
   function recolor(mat, pal, part) {
