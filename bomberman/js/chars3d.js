@@ -24,7 +24,7 @@ export function makeChars(scene, env) {
     g.fillStyle = rg; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c);
   })();
   const shadowGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), shadowMat = new THREE.MeshBasicMaterial({ map: blob, transparent: true, depthWrite: false });
-  const TILT = 0.28, SCALE = 1.12;   // lean back toward the camera a little and stand taller, so faces read from above
+  const TILT = 0.17, SCALE = 1.12;   // lean back toward the camera a little and stand taller, so faces read from above
 
   // ---------- materials ----------
   const mats = {};
@@ -653,6 +653,13 @@ export function makeChars(scene, env) {
     o.root.visible = vis; o.root.scale.setScalar(Math.max(0.0001, sc));
     o.shadow.scale.setScalar(0.6 / Math.max(1, 1 + o.float));
   }
+  // Solid parts cast the sun's shadow (fx3d); see-through ones (ghosts, glows, shields, the contact blob) don't.
+  function casts(o) {
+    o.root.traverse(m => { if (m.isMesh && m !== o.shadow) { const mt = Array.isArray(m.material) ? m.material[0] : m.material; m.castShadow = !mt.transparent; } });
+    return o;
+  }
+  // With real cast shadows on, the round contact shadow under each character is fainter.
+  function contact(on) { shadowMat.opacity = on ? 0.6 : 1; }
   function dispose(o) { scene.remove(o.root); for (const m of o.mats || []) m.dispose(); for (const x of o.tex || []) x.dispose(); }
 
   // ---------- frame ----------
@@ -660,11 +667,11 @@ export function makeChars(scene, env) {
   function update(st, dt) {
     const seenP = new Set(), seenE = new Set();
     for (const p of st.players) {
-      let o = bombers.get(p); if (!o || o.pal !== p.pal) { if (o) dispose(o); o = makeBomber(p.pal); o.pal = p.pal; bombers.set(p, o); }
+      let o = bombers.get(p); if (!o || o.pal !== p.pal) { if (o) dispose(o); o = casts(makeBomber(p.pal)); o.pal = p.pal; bombers.set(p, o); }
       seenP.add(p); poseBomber(o, p, st, dt);
     }
     for (const e of st.enemies) {
-      let o = enemies.get(e); if (!o) { o = makeEnemy(e); enemies.set(e, o); }
+      let o = enemies.get(e); if (!o) { o = casts(makeEnemy(e)); enemies.set(e, o); }
       seenE.add(e); poseEnemy(o, e, st, dt);
     }
     for (const [p, o] of bombers) if (!seenP.has(p)) { dispose(o); bombers.delete(p); }
@@ -674,10 +681,11 @@ export function makeChars(scene, env) {
   // One of each model, for shader warm-up (fx3d compiles them at stage start).
   function samples(pals, defs) {
     const out = [];
-    for (const pal of pals) out.push(makeBomber(pal));
-    for (const def of defs) { out.push(makeEnemy({ def, bob: 0 })); if (ENEMY_FACES[def.id]) for (const mode of ENEMY_MODES) enemyFaceTex(def.id, mode, def); }
+    for (const pal of pals) out.push(casts(makeBomber(pal)));
+    for (const def of defs) { out.push(casts(makeEnemy({ def, bob: 0 }))); if (ENEMY_FACES[def.id]) for (const mode of ENEMY_MODES) enemyFaceTex(def.id, mode, def); }
     for (const pal of pals) for (const mode of FACE_MODES) faceTex(pal, pal.style || 'classic', mode);   // paint every expression up front
     return { remove: () => out.forEach(o => scene.remove(o.root)), dispose: () => out.forEach(dispose) };
   }
-  return { update, samples, textures: () => [...Object.values(faceCache), ...Object.values(enemyFaceCache)].flat() };
+  contact(true);
+  return { update, samples, contact, textures: () => [...Object.values(faceCache), ...Object.values(enemyFaceCache)].flat() };
 }
