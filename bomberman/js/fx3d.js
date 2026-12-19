@@ -11,6 +11,7 @@ const Fx3D = (() => {
   let renderer = null, scene, camera, hemi, sun, fill, key, canvas = null, onLost = null, world = null;
   let W = 1, H = 1, pr = 1, drawn = false, shakeCss = '', lastT = 0, warm = false;
   const bombs = new Map(), cards = new Map(), icons = {}, sparks = [], lights = [];
+  let catcher = null;
   const V = new THREE.Vector3(), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), C = new THREE.Color();
   const UP = new THREE.Vector3(0, 1, 0), AX = new THREE.Vector3();
   let K = null, chars = null;   // shared geometries and materials; the 3D characters (chars3d.js)
@@ -186,6 +187,7 @@ const Fx3D = (() => {
     const spark = new THREE.Mesh(K.spark, K.sparkMat); spark.position.copy(K.fuseEnd); fuse.add(spark);
     const led = new THREE.Mesh(K.led, new THREE.MeshBasicMaterial({ color: '#ff3b3b' })); led.position.set(0, 0.085, 0); top.add(led);
     const shadow = new THREE.Mesh(K.plane, K.shadowMat); shadow.position.y = 0.012; g.add(shadow);
+    body.castShadow = seam.castShadow = cap.castShadow = true;
     g.add(tilt); scene.add(g);
     return { g, tilt, roll, top, fuse, spark, led, shadow, mat, px: null, py: 0 };
   }
@@ -235,7 +237,7 @@ const Fx3D = (() => {
   }
   function makeCard(type, st) {
     const m = iconMat(type, st), g = new THREE.Group();
-    const card = new THREE.Mesh(K.card, [m[0], m[1]]); g.add(card);
+    const card = new THREE.Mesh(K.card, [m[0], m[1]]); card.castShadow = true; g.add(card);
     const shadow = new THREE.Mesh(K.plane, K.shadowMat), halo = new THREE.Mesh(K.plane, K.glowMat.clone());
     halo.material.color.copy(m[2]); shadow.position.y = 0.011; halo.position.y = 0.013;
     scene.add(g, shadow, halo);
@@ -255,7 +257,20 @@ const Fx3D = (() => {
       o.shadow.position.set(x + 0.5, 0.011, y + 0.5); o.shadow.scale.setScalar(0.72 - bob * 1.2);
       o.halo.position.set(x + 0.5, 0.013, y + 0.5); o.halo.scale.setScalar(1.15); o.halo.material.opacity = 0.35 + 0.2 * Math.sin(st.t * 5 + x);
     }
-    for (const [j, o] of cards) if (!seen.has(j)) dropCard(j, o);
+    for (const [j, o] of cards) if (!seen.has(j)) {
+      // picked up (a bomber on its tile): a fountain of glints in the card's colour
+      const x = j % cols, y = (j / cols) | 0;
+      if (st.players.some(p => p.alive && Math.abs(p.x - x) < 0.75 && Math.abs(p.y - y) < 0.75)) { glints(x + 0.5, y + 0.5, '#' + o.halo.material.color.getHexString(), 16); glints(x + 0.5, y + 0.5, '#ffffff', 6); }
+      dropCard(j, o);
+    }
+  }
+  // A knocked-out bomber bursts into glints of its helmet colour.
+  const wasAlive = new WeakMap();
+  function updateBursts(st) {
+    for (const p of st.players) {
+      if (wasAlive.get(p) && !p.alive) { const pal = p.pal || {}; glints(p.x + 0.5, p.y + 0.5, pal.helm || '#ffb21f', 22, 1.2); glints(p.x + 0.5, p.y + 0.5, pal.eye || '#ffffff', 12, 1.4); }
+      wasAlive.set(p, p.alive);
+    }
   }
   // ---------- the exit portal: a disc on the floor with spinning arms, so characters walk over it ----------
   let portal = null; const portalTexs = {};
@@ -280,6 +295,81 @@ const Fx3D = (() => {
   }
   function dropCard(j, o) { scene.remove(o.g, o.shadow, o.halo); o.halo.material.dispose(); cards.delete(j); }
 
+  // ---------- floor decals ----------
+  // Flat quads a hair above the floor, drawn under the characters: the world's floor mechanics (ice, quicksand,
+  // lava vents), tiles a boss or a vent is about to hit, the yeti's frost, scorch marks that fade after a blast and
+  // the shockwave ring each blast sends across the floor. One instanced mesh per look, per-instance tint and fade.
+  const DEC = {}, rings = [];
+  const DECAL_VS = 'attribute float fade; varying vec2 vUv; varying vec3 vCol; varying float vFade; void main() { vUv = uv; vCol = instanceColor; vFade = fade; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }';
+  const DECAL_FS = 'uniform sampler2D map; varying vec2 vUv; varying vec3 vCol; varying float vFade; void main() { vec4 t = texture2D(map, vUv); gl_FragColor = vec4(t.rgb * vCol, t.a * vFade); }';
+  function decalTex(draw) {
+    const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+    g.translate(64, 64); g.scale(64, 64); draw(g); return new THREE.CanvasTexture(c);
+  }
+  const radial = (g, stops, r = 1) => { const gr = g.createRadialGradient(0, 0, 0, 0, 0, r); for (const [k, c] of stops) gr.addColorStop(k, c); g.fillStyle = gr; g.fillRect(-1, -1, 2, 2); };
+  const DRAW = {
+    scorch: g => { radial(g, [[0, 'rgba(18,10,6,0.85)'], [0.45, 'rgba(26,16,10,0.6)'], [0.8, 'rgba(30,20,14,0.18)'], [1, 'rgba(30,20,14,0)']]);
+      for (let i = 0; i < 7; i++) { const a = i * 2.39, d = 0.35 + (i % 3) * 0.14; g.fillStyle = 'rgba(12,8,6,0.35)'; g.beginPath(); g.arc(Math.cos(a) * d, Math.sin(a) * d, 0.16 + (i % 2) * 0.08, 0, 7); g.fill(); } },
+    ice: g => { g.beginPath(); g.roundRect(-0.94, -0.94, 1.88, 1.88, 0.2); const gr = g.createLinearGradient(-1, -1, 1, 1); gr.addColorStop(0, 'rgba(235,250,255,0.85)'); gr.addColorStop(1, 'rgba(170,220,250,0.7)'); g.fillStyle = gr; g.fill();
+      g.strokeStyle = 'rgba(255,255,255,0.95)'; g.lineWidth = 0.08; g.beginPath(); g.moveTo(-0.6, 0.1); g.lineTo(-0.1, -0.5); g.moveTo(0.05, 0.6); g.lineTo(0.6, 0.05); g.moveTo(-0.3, 0.55); g.lineTo(-0.1, 0.3); g.stroke();
+      g.strokeStyle = 'rgba(120,190,235,0.6)'; g.lineWidth = 0.05; g.beginPath(); g.roundRect(-0.9, -0.9, 1.8, 1.8, 0.18); g.stroke(); },
+    sand: g => { radial(g, [[0, 'rgba(60,36,12,0.92)'], [0.5, 'rgba(110,74,32,0.7)'], [0.85, 'rgba(150,104,48,0.25)'], [1, 'rgba(150,104,48,0)']]);
+      g.lineWidth = 0.09; g.lineCap = 'round';
+      for (let i = 0; i < 4; i++) { g.strokeStyle = i % 2 ? 'rgba(245,215,155,0.85)' : 'rgba(90,58,22,0.8)'; g.beginPath(); g.arc(0, 0, 0.2 + i * 0.17, i * 1.7, i * 1.7 + 2.3); g.stroke(); } },
+    crater: g => { g.fillStyle = 'rgba(38,24,20,1)'; g.beginPath(); g.ellipse(0, 0, 0.78, 0.7, 0, 0, 7); g.fill();
+      g.strokeStyle = 'rgba(98,62,48,1)'; g.lineWidth = 0.14; g.stroke();
+      const gr = g.createRadialGradient(0, 0, 0, 0, 0, 0.55); gr.addColorStop(0, 'rgba(255,150,40,0.9)'); gr.addColorStop(1, 'rgba(120,30,10,0)'); g.fillStyle = gr; g.beginPath(); g.ellipse(0, 0, 0.55, 0.48, 0, 0, 7); g.fill(); },
+    glow: g => radial(g, [[0, 'rgba(255,255,255,1)'], [0.35, 'rgba(255,255,255,0.55)'], [1, 'rgba(255,255,255,0)']]),
+    warn: g => { g.beginPath(); g.roundRect(-0.9, -0.9, 1.8, 1.8, 0.28); g.fillStyle = 'rgba(255,255,255,0.45)'; g.fill(); g.lineWidth = 0.12; g.strokeStyle = 'rgba(255,255,255,1)'; g.stroke(); },
+    ring: g => radial(g, [[0, 'rgba(255,255,255,0)'], [0.62, 'rgba(255,255,255,0)'], [0.84, 'rgba(255,255,255,1)'], [1, 'rgba(255,255,255,0)']]),
+  };
+  function decalKit() {
+    const base = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+    const mk = (name, cap, additive, order) => {
+      const geo = base.clone(); geo.setAttribute('fade', new THREE.InstancedBufferAttribute(new Float32Array(cap), 1));
+      const mat = new THREE.ShaderMaterial({ uniforms: { map: { value: decalTex(DRAW[name]) } }, vertexShader: DECAL_VS, fragmentShader: DECAL_FS, transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending });
+      const m = new THREE.InstancedMesh(geo, mat, cap); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
+      m.count = 0; m.frustumCulled = false; m.renderOrder = order; scene.add(m); DEC[name] = m;
+    };
+    mk('scorch', 200, false, -5); mk('ice', 120, false, -4); mk('sand', 60, false, -4); mk('crater', 8, false, -4);
+    mk('glow', 60, true, -3); mk('warn', 80, true, -3); mk('ring', 24, true, -3);
+  }
+  const hexRGB = h => { const n = parseInt(h.slice(1), 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
+  function putDecal(m, x, z, size, rot, r, g, b, fade, y) {
+    if (m.count >= m.instanceMatrix.count) return;
+    Q.setFromAxisAngle(UP, rot); M4.compose(V.set(x, y, z), Q, S.set(size, 1, size));
+    m.setMatrixAt(m.count, M4); m.instanceColor.setXYZ(m.count, r, g, b); m.geometry.attributes.fade.setX(m.count, fade); m.count++;
+  }
+  function updateDecals(st, dt) {
+    if (!DEC.ice) decalKit();
+    for (const k in DEC) DEC[k].count = 0;
+    const cols = st.cols, E = st.EMPTY, t = st.t, X = j => j % cols + 0.5, Z = j => ((j / cols) | 0) + 0.5;
+    if (st.scorch) for (let j = 0; j < st.scorch.length; j++) { const v = st.scorch[j]; if (v > 0 && st.grid[j] === E) putDecal(DEC.scorch, X(j), Z(j), 1.08, j * 2.4, 1, 1, 1, Math.min(1, v * 1.6) * 0.9, 0.011); }
+    if (st.tile) for (let j = 0; j < st.tile.length; j++) {
+      const k = st.tile[j]; if (!k || st.grid[j] !== E) continue;
+      if (k === 1) putDecal(DEC.ice, X(j), Z(j), 0.97, 0, 1, 1, 1, 1, 0.013);
+      else if (k === 2) putDecal(DEC.sand, X(j), Z(j), 1.02, j - t * (1.1 + (j % 3) * 0.35), 1, 1, 1, 1, 0.013);
+      else if (k === 3) {
+        const v = st.vents && st.vents.find(v => v.j === j), hot = v && v.t < 1.2 ? 1 - v.t / 1.2 : 0, pulse = 0.5 + 0.2 * Math.sin(t * 3 + j) + hot * 1.2;
+        putDecal(DEC.crater, X(j), Z(j), 0.94, j, 1, 1, 1, 1, 0.013);
+        putDecal(DEC.glow, X(j), Z(j), 0.8 + hot * 1.1, 0, pulse, 0.42 * pulse, 0.08 * pulse, 1, 0.02);
+      }
+    }
+    if (st.ice) for (let j = 0; j < st.ice.length; j++) { const v = st.ice[j]; if (v > 0 && st.grid[j] === E) putDecal(DEC.ice, X(j), Z(j), 0.99, 0, 1.1, 1.15, 1.2, Math.min(1, v), 0.016); }
+    if (st.warns) for (const w of st.warns) { const [r, g, b] = hexRGB(w.col), p = 0.55 + 0.45 * Math.sin(t * 22); putDecal(DEC.warn, X(w.j), Z(w.j), 0.92, 0, r * p, g * p, b * p, 1, 0.021); }
+    for (let i = rings.length - 1; i >= 0; i--) {
+      const rg = rings[i]; rg.t += dt; const k = rg.t / rg.max;
+      if (k >= 1) { rings.splice(i, 1); continue; }
+      const f = (1 - k) * (1 - k) * 1.5; putDecal(DEC.ring, rg.x, rg.z, 0.6 + rg.r * 2 * Math.sqrt(k), 0, f, 0.75 * f, 0.42 * f, 1, 0.024);
+    }
+    for (const k in DEC) { const m = DEC[k]; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; m.geometry.attributes.fade.needsUpdate = true; }
+  }
+  // A burst of coloured glints (a power-up picked up, a bomber knocked out).
+  function glints(x, z, col, n, up = 1) {
+    const [r, g, b] = hexRGB(col);
+    for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, sp = 0.6 + Math.random() * 1.8; parts.push({ kind: 'glint', x, y: 0.35 + Math.random() * 0.3, z, vx: Math.cos(a) * sp, vy: (1.5 + Math.random() * 2.5) * up, vz: Math.sin(a) * sp, life: 0.6 + Math.random() * 0.5, max: 1.1, s: 0.06 + Math.random() * 0.05, ph: Math.random() * 6, col: [r, g, b] }); }
+  }
+
   // ---------- explosions ----------
   const DIRS = [[0, 1], [-1, 0], [1, 0], [0, -1]];
   function updateFlames(st) {
@@ -291,7 +381,7 @@ const Fx3D = (() => {
       if (w <= 0) continue;
       const cx = ex.x + 0.5, cz = ex.y + 0.5, a = ex.arms, rise = k * 0.22;
       blastFx(ex, cx, cz, k);
-      if (li < lights.length) { const L = lights[li++]; L.position.set(cx, 0.9, cz); L.intensity = 2.4 * w * (0.9 + 0.2 * Math.random()); L.distance = 2.5 + ex.power * 0.5; }
+      if (li < lights.length) { const L = lights[li++]; L.position.set(cx, 0.9, cz); L.intensity = 3.4 * w * (0.85 + 0.3 * Math.random()); L.distance = 3 + ex.power * 0.6; }
       for (let s = 0; s < 2; s++) {
         const R = RAD[s] * w, pm = P[s], am = A[s], fade = 0.35 + 0.65 * w;
         const puff = (x, y, z, r) => { if (pm.count >= pm.instanceMatrix.count) return; M4.compose(V.set(x, y + rise, z), Q.identity(), S.set(r, r * 0.9, r)); pm.setMatrixAt(pm.count, M4); pm.setColorAt(pm.count, C.setRGB(fade, k, 0)); pm.count++; };
@@ -321,7 +411,7 @@ const Fx3D = (() => {
   function blastFx(ex, cx, cz, k) {
     let o = blasts.get(ex); if (!o) { o = { boom: false, smoke: false }; blasts.set(ex, o); }
     if (!o.boom) {
-      o.boom = true;
+      o.boom = true; rings.push({ x: cx, z: cz, t: 0, max: 0.5, r: 1.5 + Math.min(6, ex.power || 1) * 0.35 });
       for (let i = 0; i < 18; i++) { const a = Math.random() * 6.283, sp = 1.5 + Math.random() * 3.5; ember(cx, 0.4, cz, Math.cos(a) * sp, 1 + Math.random() * 3, Math.sin(a) * sp, 0.5 + Math.random() * 0.6); }
     }
     if (!o.smoke && k > 0.45) {
@@ -357,6 +447,7 @@ const Fx3D = (() => {
       if (p.delay > 0) { p.delay -= dt; continue; }
       p.life -= dt; if (p.life <= 0) { parts[i] = parts[parts.length - 1]; parts.pop(); continue; }
       if (p.kind === 'smoke') { const d = Math.exp(-1.2 * dt); p.vx *= d; p.vz *= d; p.vy *= Math.exp(-0.5 * dt); }
+      else if (p.kind === 'glint') { p.vy -= 6 * dt; const d = Math.exp(-1.5 * dt); p.vx *= d; p.vz *= d; if (p.y < 0.05) { p.y = 0.05; p.vy *= -0.4; } }
       else if (p.kind === 'ember') { p.vy += (1.2 - p.vy) * dt * 1.5; const d = Math.exp(-2 * dt); p.vx *= d; p.vz *= d; p.vx += Math.sin(p.ph + p.life * 9) * dt * 1.2; }
       else {
         const ash = p.kind === 'ash';
@@ -383,6 +474,10 @@ const Fx3D = (() => {
         if (p.kind === 'ash') { const c = 0.16 + 0.1 * (1 - k); m.setColorAt(m.count, C.setRGB(c * 1.1, c, c * 0.95)); }
         else { const heat = Math.pow(Math.max(0, 1 - k * 2.6), 1.6), dust = 0.62 + 0.38 * (1 - k); m.setColorAt(m.count, C.setRGB(dust + heat * 2.6, dust * 0.92 + heat * 1.1, dust * 0.85 + heat * 0.25)); }
         m.count++;
+      } else if (p.kind === 'glint') {
+        if (em.count >= em.instanceMatrix.count) continue;
+        const f = Math.min(1, (1 - k) * 1.6) * (0.65 + 0.35 * Math.sin(p.ph + p.life * 30)) * 2.2, s = p.s * (0.5 + 0.5 * (1 - k));
+        M4.compose(V.set(p.x, p.y, p.z), Q.identity(), S.set(s, s, s)); em.setMatrixAt(em.count, M4); em.setColorAt(em.count, C.setRGB(p.col[0] * f, p.col[1] * f, p.col[2] * f)); em.count++;
       } else if (p.kind === 'ember') {
         if (em.count >= em.instanceMatrix.count) continue;
         const f = (1 - k) * (0.6 + 0.4 * Math.sin(p.ph + p.life * 25)), s = p.s * (0.6 + 0.4 * (1 - k));
@@ -513,9 +608,15 @@ const Fx3D = (() => {
     hemi = new THREE.HemisphereLight('#fff', '#000', 1); sun = new THREE.DirectionalLight('#fff', 3); fill = new THREE.DirectionalLight('#fff', 0.4);
     key = new THREE.DirectionalLight('#fff4e0', 1.6); key.position.set(3, 14, 18); key.target.position.set(7.5, 0, 6.5);   // studio key from the camera side: glossy highlights
     scene.add(hemi, sun, sun.target, fill, fill.target, key, key.target);
-    for (let i = 0; i < 3; i++) { const L = new THREE.PointLight('#ff9a3a', 0, 4, 1.6); lights.push(L); scene.add(L); }
+    for (let i = 0; i < 4; i++) { const L = new THREE.PointLight('#ff9a3a', 0, 4, 1.6); lights.push(L); scene.add(L); }
+    // Real sun shadows for what moves (bombers, enemies, bombs, cards), cast along the same sun as the board's
+    // own shadows and caught by an invisible floor that only darkens the board underneath.
+    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+    sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.02; sun.shadow.radius = 2.5;
+    Object.assign(sun.shadow.camera, { left: -10.5, right: 10.5, top: 10.5, bottom: -10.5, near: 2, far: 40 }); sun.shadow.camera.updateProjectionMatrix();
+    catcher = new THREE.Mesh(new THREE.PlaneGeometry(15, 13).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: 0.32, depthWrite: false }));
+    catcher.position.set(7.5, 0.006, 6.5); catcher.receiveShadow = true; catcher.renderOrder = -6; scene.add(catcher);
     K = makeKit(); chars = makeChars(scene, K.env);
-    chars.onReady = () => { warm = false; };   // the hero model arrived: compile its shaders too
     cv.addEventListener('webglcontextlost', e => { e.preventDefault(); renderer = null; if (onLost) onLost(); }, false);
     return true;
   }
@@ -526,6 +627,13 @@ const Fx3D = (() => {
     hemi.color.set(sc.sky.color); hemi.groundColor.set(sc.sky.ground); hemi.intensity = sc.sky.intensity * 1.1;
     sun.color.set(sc.sun.color); sun.intensity = sc.sun.intensity; sun.position.set(7.5 + sc.sun.from[0], sc.sun.from[1], 6.5 + sc.sun.from[2]); sun.target.position.set(7.5, 0, 6.5);
     fill.color.set(sc.fill.color); fill.intensity = sc.fill.intensity + 0.25; fill.position.set(14, 6, 22); fill.target.position.set(7.5, 0, 6.5);
+    const sh = /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?/.exec((w.light && w.light.shadow && w.light.shadow.color) || '');   // the world's shadow tint
+    if (sh) { catcher.material.color.setRGB(sh[1] / 255, sh[2] / 255, sh[3] / 255, THREE.SRGBColorSpace); catcher.material.opacity = Math.min(0.55, 0.2 + (+sh[4] || 0.5) * 0.45); }
+  }
+  // Battery saver turns the cast shadows off (the soft contact blobs under everyone stay).
+  function setShadows(on) {
+    if (!renderer || sun.castShadow === !!on) return;
+    sun.castShadow = !!on; catcher.visible = !!on; chars.contact(!!on);
   }
   function resize(w, h, dpr) {
     if (!renderer) return;
@@ -559,7 +667,7 @@ const Fx3D = (() => {
     }
     // cards lean back toward the camera, a little less than facing it so their bevel catches the light
     const el = Math.atan2(bc.position.y, Math.hypot(bc.position.z - 6.5, bc.position.x - 7.5));
-    updateOccluders(st, view); chars.update(st, dt); updateWalls(st, view); updateBombs(st); updateCards(st, el - 0.22); updateBlocks(st, view); updateFlames(st); updatePortal(st); updateFalling(st, view);
+    updateOccluders(st, view); chars.update(st, dt); updateWalls(st, view); updateBombs(st); updateCards(st, el - 0.22); updateBlocks(st, view); updateFlames(st); updatePortal(st); updateFalling(st, view); updateDecals(st, dt); updateBursts(st);
     stepParts(dt); drawParts();
     renderer.render(scene, camera); drawn = true;
   }
@@ -572,7 +680,8 @@ const Fx3D = (() => {
   function prewarm(st, view) {
     warm = true;
     const b = makeBomb(), c = makeCard('bomb', st), cs = chars.samples(st.pals, st.enemyDefs), pm = pillarMesh(view);
-    const all = [K.puffOut, K.puffIn, K.armOut, K.armIn, K.embers, K.smoke, K.ash, ...(K.chunkMeshes || []), bricks, pm].filter(Boolean), keep = all.map(m => m.count);
+    if (!DEC.ice) decalKit();
+    const all = [K.puffOut, K.puffIn, K.armOut, K.armIn, K.embers, K.smoke, K.ash, ...(K.chunkMeshes || []), ...Object.values(DEC), bricks, pm].filter(Boolean), keep = all.map(m => m.count);
     all.forEach(m => { m.count = Math.max(1, m.count); });
     // compile, upload every face, then really draw it all once: drivers (Safari's included) finish compiling a
     // shader only at its first draw. This frame's normal render paints over it before it is ever shown.
@@ -603,7 +712,7 @@ const Fx3D = (() => {
   function eachSpark(cb) {
     for (const s of sparks) { SP.set(s[0], s[1], s[2]).project(camera); cb((SP.x + 1) / 2 * W, (1 - SP.y) / 2 * H, s[3]); }
   }
-  return { init, resize, frame, eachSpark, ICON_R };
+  return { init, resize, frame, eachSpark, setShadows, ICON_R, debug: () => ({ scene, renderer, camera, sun, catcher, parts, cards }) };
 })();
 
 window.Fx3D = Fx3D;
