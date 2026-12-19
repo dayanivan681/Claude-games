@@ -11,8 +11,8 @@
 <meta name="theme-color" content="#0a0c1c">
 <meta name="format-detection" content="telephone=no">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="icons/icon-180.png?v=3">
-<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=3">
+<link rel="apple-touch-icon" href="icons/icon-180.png?v=4">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=4">
 <style>
 /* Layout: full-bleed canvas arena; HUD pinned top, touch controls in the free band (below in portrait, sides in landscape). */
 :root{
@@ -142,19 +142,6 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--
   background:rgba(10,8,24,.9);border:2px solid var(--gold);border-radius:14px;padding:7px 14px;font-weight:900;color:#fff;font-size:14px;white-space:nowrap;text-align:center}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 #toast small{display:block;color:var(--muted);font-size:11px;font-weight:800}
-.logoWrap{position:relative;display:flex;flex-direction:column;align-items:center;animation:bob 3.2s ease-in-out infinite}
-.tHero{position:absolute;right:calc(100% + 6px);bottom:-6px;width:min(26vh,150px);filter:drop-shadow(0 10px 12px rgba(0,0,0,.5));transform:rotate(-8deg);animation:heroBob 2.4s ease-in-out infinite}
-@keyframes heroBob{0%,100%{transform:rotate(-8deg) translateY(0)}50%{transform:rotate(-5deg) translateY(-6px)}}
-@media (max-aspect-ratio:1/1){.tHero{display:none}}
-.logoBomb{width:84px;height:84px;margin-bottom:-14px;transform:rotate(-12deg);filter:drop-shadow(0 8px 10px rgba(0,0,0,.5))}
-.logoBomb .spark{transform-origin:51px 8px;animation:spark .18s steps(2) infinite}
-.logo{font-weight:900;line-height:.84;font-size:clamp(58px,17.5vw,108px);letter-spacing:-.035em;transform:rotate(-4deg)}
-.logo span{display:block}
-.logo .l1{color:#fff7dc;text-shadow:0 .035em 0 #ffb21f,0 .07em 0 #e0700d,0 .105em 0 #8a3304,0 .2em .28em rgba(0,0,0,.6)}
-.logo .l2{color:#ff5a2a;margin-left:.42em;text-shadow:0 .035em 0 #c7260c,0 .07em 0 #8a1606,0 .105em 0 #4d0a02,0 .2em .28em rgba(0,0,0,.6)}
-.tag{margin:6px 0 4px;font-weight:800;font-size:15px;letter-spacing:.22em;color:var(--muted);text-transform:uppercase}
-@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
-@keyframes spark{50%{transform:scale(1.35) rotate(25deg)}}
 .menu{display:flex;flex-direction:column;gap:12px;align-items:center;width:100%}
 .btn{appearance:none;border:0;font:inherit;font-weight:900;font-size:19px;letter-spacing:.05em;color:#fff;width:min(310px,82vw);
   padding:15px 18px;border-radius:18px;cursor:pointer;background:linear-gradient(180deg,#43519a,#2b3470);
@@ -171,11 +158,6 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--
 .stat{min-width:92px;padding:10px 12px;border-radius:14px;background:var(--panel);border:1px solid var(--line)}
 .stat small{display:block;font-size:10px;letter-spacing:.14em;color:var(--muted);font-weight:900}
 .stat b{font-size:22px;font-variant-numeric:tabular-nums}
-.foot{font-size:12px;color:var(--muted);font-weight:700;max-width:320px;line-height:1.45}
-.foot b{color:#fff}
-.foot.rot{color:var(--gold);font-size:14px}
-.foot.snd{color:#fff;font-size:14px;animation:throb .7s ease-in-out infinite alternate}
-.audio-on .foot.snd{display:none}
 h2{margin:0;font-size:clamp(34px,10vw,54px);font-weight:900;color:var(--gold);-webkit-text-stroke:6px var(--shade);paint-order:stroke fill;
   text-shadow:0 5px 0 rgba(0,0,0,.4);text-wrap:balance;line-height:1.02}
 h2.warn{color:var(--warn)} h2.good{color:var(--good)}
@@ -208,16 +190,16 @@ h2.warn{color:var(--warn)} h2.good{color:var(--good)}
 .screen>:last-child{margin-bottom:auto}
 @media (max-height:520px){
   .screen{gap:9px}
-  .logo{font-size:48px} .logoBomb{width:52px;height:52px;margin-bottom:-8px} .tag{display:none}
   .btn{padding:10px 16px;font-size:16px} .btn .sub{display:none} .menu{gap:8px}
   .stat{min-width:78px;padding:6px 10px} .stat b{font-size:17px}
   h2{font-size:34px} .help{font-size:12.5px;line-height:1.35} .tog{padding:10px 14px} .rows{gap:5px} .row img{width:34px;height:34px}
 }
 @media (prefers-reduced-motion:reduce){
-  .logoWrap,.badge,.chip.warn,.logoBomb .spark{animation:none}
+  .badge,.chip.warn{animation:none}
   #banner{transition:opacity .2s}
 }
 </style>
+<link rel="stylesheet" href="arcade.css">
 </head>
 <body>
 <div id="app">
@@ -235,31 +217,66 @@ h2.warn{color:var(--warn)} h2.good{color:var(--good)}
   </div>
   <div id="powers" hidden></div>
   <div id="hud" hidden></div>
-  <div id="banner"></div>
-  <div id="toast"></div>
+  <div id="banner" role="status"></div>
+  <div id="toast" role="status"></div>
 
-  <section class="screen" id="sTitle" hidden>
-    <div class="logoWrap">
-      <img class="tHero" src="icons/hero.png?v=1" alt="" aria-hidden="true">
-      <svg class="logoBomb" viewBox="0 0 64 64" aria-hidden="true"><defs><radialGradient id="bgB" cx=".35" cy=".35" r=".7"><stop offset="0" stop-color="#7a7f99"/><stop offset=".4" stop-color="#2b2d3d"/><stop offset="1" stop-color="#07070c"/></radialGradient></defs><circle cx="30" cy="37" r="20" fill="url(#bgB)" stroke="#000" stroke-width="2.5"/><rect x="25" y="13" width="12" height="8" rx="2" fill="#3a3d52" stroke="#000" stroke-width="2" transform="rotate(20 31 17)"/><path d="M36 14q6-8 14-5" fill="none" stroke="#e9c48a" stroke-width="3" stroke-linecap="round"/><g class="spark"><circle cx="51" cy="9" r="6" fill="#ffb21f"/><circle cx="51" cy="9" r="3" fill="#fff6c8"/></g><ellipse cx="22" cy="29" rx="6" ry="3.5" fill="#fff" opacity=".55" transform="rotate(-35 22 29)"/></svg>
-      <div class="logo"><span class="l1">BOMB</span><span class="l2">LAST</span></div>
+  <section class="screen" id="sTitle" aria-label="Menú principal" hidden>
+    <div class="home">
+      <h1><img src="art/bomblast.webp" alt="Bomblast"></h1>
+      <div class="modes">
+        <button class="mode green primary" data-act="adventure"><i class="art map"></i><span>Aventura</span></button>
+        <button class="mode blue" data-act="battleMenu"><i class="art swords"></i><span>Batalla</span></button>
+        <button class="mode violet" data-act="dailyMenu"><i class="art calendar"></i><span>Reto diario</span></button>
+        <div class="shortcuts">
+          <button data-act="heroes"><img id="portrait" alt="">Héroes</button>
+          <button data-act="achievements"><i class="art cup"></i>Logros</button>
+        </div>
+      </div>
     </div>
-    <div class="tag">Coloca · Corre · Boom</div>
+    <button class="record" data-act="achievements" aria-label="Ver récords y logros"><i class="art star"></i><span>Récord <b id="tBest">0</b></span></button>
+    <div class="utilities">
+      <button id="audioBtn" data-act="audio" aria-label="Silenciar" title="Sonido">
+        <svg viewBox="0 0 24 24"><path fill="currentColor" d="M2 9h4l6-5v16l-6-5H2z"/><path class="waves" d="M16 8q4 4 0 8m3-11q7 7 0 14"/><path class="mute" d="m16 9 6 6m0-6-6 6"/></svg>
+      </button>
+      <button data-act="settings" aria-label="Ajustes" title="Ajustes">
+        <svg viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" stroke-width="1.5" d="M10 2h4l.8 3 2 .9 2.7-1.2 2 3.7-2 2v3.2l2 2-2 3.7-2.7-1.2-2 .9-.8 3h-4l-.8-3-2-.9-2.7 1.2-2-3.7 2-2v-3.2l-2-2 2-3.7 2.7 1.2 2-.9zM8 12a4 4 0 1 0 8 0 4 4 0 0 0-8 0"/></svg>
+      </button>
+      <button data-act="fullscreen" id="fullBtn" aria-label="Pantalla completa" title="Pantalla completa" hidden>
+        <svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5M9 20H4v-5"/></svg>
+      </button>
+    </div>
+    <button class="how" data-act="help"><i class="art gamepad"></i>Cómo jugar</button>
+  </section>
+  <section class="screen solid" id="sRun" hidden>
+    <h2>Aventura</h2>
     <div class="menu">
-      <button class="btn primary" data-act="adventure">AVENTURA<span class="sub">DESDE EL NIVEL 1</span></button>
-      <button class="btn" data-act="continue" id="btnContinue">CONTINUAR<span class="sub" id="contSub">NIVEL 1</span></button>
-      <button class="btn" data-act="battleMenu">BATALLA<span class="sub">TÚ CONTRA 3 RIVALES</span></button>
-      <button class="btn" data-act="achievements">LOGROS Y RÉCORDS<span class="sub" id="achSub">0 DE 15</span></button>
-      <button class="btn ghost" data-act="settings">AJUSTES Y CONTROLES</button>
+      <button class="btn primary" data-act="continue">Continuar<span class="sub" id="contSub"></span></button>
+      <button class="btn" data-act="newRun">Nueva partida</button>
+      <button class="btn ghost" data-act="title">Volver</button>
     </div>
-    <div class="stats">
-      <div class="stat"><small>RÉCORD</small><b id="tBest">0</b></div>
-      <div class="stat"><small>NIVEL MÁX.</small><b id="tMax">1</b></div>
-      <div class="stat"><small>COPAS</small><b id="tCups">0</b></div>
+  </section>
+  <section class="screen solid" id="sConfirm" hidden>
+    <h2>Nueva partida</h2>
+    <div class="help">Volverás al nivel 1 y perderás el avance de la partida actual. Conservarás tus récords y logros.</div>
+    <button class="btn" data-act="newStart">Empezar de cero</button>
+    <button class="btn primary" data-act="adventure">Cancelar</button>
+  </section>
+  <section class="screen solid" id="sHeroes" hidden>
+    <h2>Elige tu héroe</h2>
+    <div id="heroes"></div>
+    <button class="btn ghost" data-act="title">Volver</button>
+  </section>
+  <section class="screen solid" id="sDaily" hidden>
+    <i class="art calendar big"></i>
+    <h2 id="dailyTitle">Reto diario</h2>
+    <div class="label" id="dailyDate"></div>
+    <div class="help daily">
+      <strong>Caza de estrellas</strong>
+      <p id="dailyGoal"></p>
+      <div id="dailyRecord"></div>
     </div>
-    <div class="foot snd" id="soundHint">🔊 Toca la pantalla para activar el sonido</div>
-    <div class="foot rot" id="rotateHint" hidden>📱↻ Gira el teléfono para jugar en pantalla completa.</div>
-    <div class="foot" id="installHint" hidden>Instálalo como app: toca <b>Compartir</b> y luego <b>Agregar a inicio</b>.</div>
+    <button class="btn primary" data-act="dailyStart" id="dailyPlay">Jugar</button>
+    <button class="btn ghost" data-act="title">Volver</button>
   </section>
 
   <section class="screen solid" id="sBattle" hidden>
@@ -279,6 +296,7 @@ h2.warn{color:var(--warn)} h2.good{color:var(--good)}
 
   <section class="screen solid" id="sAch" hidden>
     <h2>LOGROS Y RÉCORDS</h2>
+    <div id="achSub" class="label"></div>
     <div class="stats" id="recStats"></div>
     <div class="achs" id="achList"></div>
     <button class="btn ghost" data-act="title">VOLVER</button>
@@ -293,14 +311,24 @@ h2.warn{color:var(--warn)} h2.good{color:var(--good)}
       <button class="tog" data-act="tog" data-k="shake">Sacudida de pantalla <span>SÍ</span></button>
       <button class="tog" data-act="tog" data-k="saver">Ahorro de batería <span>NO</span></button>
     </div>
+    <div class="toggles">
+      <button class="tog" data-act="tog" data-k="hints">Aviso de explosión <span>SÍ</span></button>
+      <button class="tog" data-act="tog" data-k="motion">Movimiento de cámara <span>SÍ</span></button>
+      <button class="tog" data-act="tog" data-k="wide">Ver toda la arena <span>SÍ</span></button>
+      <button class="tog" data-act="tog" data-k="lite">Modo ligero 2D <span>NO</span></button>
+    </div>
+    <div class="foot" id="installHint" hidden>Para instalar, toca Compartir y luego Agregar a inicio.</div>
+    <button class="btn ghost" data-act="title">Volver</button>
+  </section>
+  <section class="screen solid" id="sHelp" hidden>
+    <h2>Cómo jugar</h2>
     <div class="help">
-      <p><b>Mover:</b> arrastra el dedo en cualquier parte del lado izquierdo.</p>
-      <p><b>Bomba:</b> botón rojo (o toca el lado derecho).</p>
-      <p><b>Detonador:</b> botón azul, cuando lo consigas.</p>
-      <p><b>Aventura:</b> rompe bloques, vence a todos los enemigos y entra al portal.</p>
-      <p><b>Combo:</b> varios enemigos con una sola explosión duplican los puntos.</p>
-      <p><b>Teclado:</b> flechas/WASD, Espacio = bomba, X = detonar, P = pausa.</p>
-      <p><b>Control (Backbone, PlayStation, Xbox):</b> palanca o cruceta = mover, A = bomba, B o X = detonar, Menú = pausa. En los menús: cruceta para elegir, A para aceptar, B para volver.</p>
+      <p><b>Aventura</b> · Rompe bloques, vence a los enemigos y cruza el portal. Una flecha marca dónde está escondido al vencer al último enemigo.</p>
+      <p><b>Batalla</b> · Sobrevive a tres rivales. La arena se cierra en los últimos 30 segundos.</p>
+      <p><b>Bombas</b> · Explotan en cruz a los 2,5 segundos. Dobla una esquina para escapar de las casillas rojas. Encadena bajas para multiplicar los puntos.</p>
+      <p><b>Pantalla táctil</b> · Arrastra a la izquierda para moverte. Pulsa el botón rojo para poner una bomba y el azul para detonarla cuando tengas detonador.</p>
+      <p><b>Teclado</b> · Muévete con flechas o WASD. Usa Espacio para la bomba, X para detonar y P para pausar.</p>
+      <p><b>Mando</b> · Usa la palanca o cruceta para moverte, A para la bomba, B o X para detonar y Menú para pausar.</p>
     </div>
     <button class="btn ghost" data-act="title">VOLVER</button>
   </section>
@@ -342,6 +370,7 @@ h2.warn{color:var(--warn)} h2.good{color:var(--good)}
 
 <script src="js/worlds.js"></script>
 <script src="js/levels.js"></script>
+<script src="js/daily.js"></script>
 <script src="js/board.js"></script>
 <script type="module" src="js/board3d.js"></script>
 <script type="module" src="js/fx3d.js"></script>
@@ -372,7 +401,10 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('bomblast_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('bomblast_' + k, JSON.stringify(v)); } catch (e) { /* storage blocked */ } }
 };
-const settings = { music: store.get('music', true), sfx: store.get('sfx', true), haptics: store.get('haptics', true), shake: store.get('shake', true), saver: store.get('saver', false) };
+const settings = { music: store.get('music', true), sfx: store.get('sfx', true), haptics: store.get('haptics', true),
+  shake: store.get('shake', true), saver: store.get('saver', false),
+  hints: store.get('hints', true), motion: store.get('motion', !matchMedia('(prefers-reduced-motion: reduce)').matches),
+  wide: store.get('wide', !matchMedia('(pointer: coarse)').matches), lite: store.get('lite', false), muted: store.get('muted', false) };
 
 // ---- achievements and lifetime records (kept on this device) ----
 const ACH = [
@@ -529,7 +561,7 @@ const Sound = (() => {
       const s = ac.createBufferSource(); s.buffer = ac.createBuffer(1, 1, 22050); s.connect(ac.destination); s.start(0);
     } catch (e) { /* audio unavailable */ }
   }
-  function apply() { if (!ac) return; sfxBus.gain.value = settings.sfx ? 0.75 : 0; musBus.gain.value = settings.music ? 0.2 : 0; }
+  function apply() { if (!ac) return; sfxBus.gain.value = !settings.muted && settings.sfx ? 0.75 : 0; musBus.gain.value = !settings.muted && settings.music ? 0.2 : 0; }
   function osc(type, f0, f1, dur, vol, when = 0, bus = sfxBus, send = false) {
     const t = ac.currentTime + Math.max(0, when), o = ac.createOscillator(), g = ac.createGain();
     if (type.startsWith('pulse')) o.setPeriodicWave(WAVES[type] || (WAVES[type] = pulseWave(type === 'pulse12' ? 0.125 : 0.25))); else o.type = type === 'saw' ? 'sawtooth' : type;
@@ -765,7 +797,7 @@ let ctx = canvas.getContext('2d');
 const bg = document.createElement('canvas'), bctx = bg.getContext('2d');
 // dprCap: 2× is sharp on any phone; 3× would more than double the pixels every layer fills each frame.
 let dprCap = settings.saver ? 1.25 : 2, W = 0, H = 0, DPR = 1, T = 24, FX = 0, FY = 0, portrait = true;
-const BUILD = 'bomblast-v49';   // this page's build: must match CACHE in sw.js
+const BUILD = 'bomblast-v50';   // this page's build: must match CACHE in sw.js
 let updateReady = false;   // live updates (see checkUpdate)
 let SA = { t: 0, r: 0, b: 0, l: 0 }, ctrl = {};
 const SPR = {}, glowCache = {};
@@ -819,12 +851,13 @@ function layout() {
   W = window.innerWidth; H = window.innerHeight; DPR = Math.min(window.devicePixelRatio || 1, 3, dprCap);
   canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
   portrait = H >= W * 1.05;
+  const bossSpace = G.mode === 'adventure' && G.stage % 5 === 0 ? 34 : 0;
   const snap = v => Math.round(v * DPR) / DPR, hud = $('hud'), pw = $('powers');
   hud.classList.remove('land'); hud.style.left = ''; hud.style.width = '';
   if (portrait) {
     // Field and power-ups sit centred in the space between the HUD and the control pad.
     zoomed = false; side = false; TOPBAR = 0;
-    const top = SA.t + 52, ctlH = H < W * 1.6 ? 200 : 236;   // squarish screens (a foldable's): a shorter control strip, a bigger arena
+    const top = SA.t + 52 + bossSpace, ctlH = Math.min(H < W * 1.6 ? 200 : 236, H * .29);   // squarish screens (a foldable's): a shorter control strip, a bigger arena
     const maxW = W - 8 - SA.l - SA.r, maxH = H - top - SA.b - ctlH - 44;
     T = Math.max(8, Math.floor(Math.min(maxW / EC, maxH / ER) * DPR) / DPR);
     const block = T * ER + 44, spare = Math.max(0, H - SA.b - ctlH - top - block);
@@ -837,13 +870,13 @@ function layout() {
   } else {
     // The whole map (border wall included) as large as fits below the HUD band; controls float over it,
     // almost transparent, and the board stays clear of the Dynamic Island / home bar.
-    zoomed = true;
+    zoomed = !settings.wide && settings.motion && G.mode !== 'daily';
     TOPBAR = SA.t + 46;                                   // HUD band: the board starts below it
     const usableH = H - TOPBAR - SA.b - 4, usableW = W - SA.l - SA.r;
     // Big, squarish screens (a foldable's inner screen, a tablet): the whole arena at once, with the stick and the
     // buttons in the margins beside it instead of over it. Phones keep the closer, scrolling view.
     const sideT = Math.min(usableH / (ROWS - 0.84), (usableW - 2 * SIDE_W) / EC);
-    side = W < H * 1.8 && sideT >= 30;
+    side = W < H * 1.8 && sideT >= 30 && matchMedia('(any-pointer: coarse)').matches;
     if (side) {
       T = Math.max(8, Math.floor(Math.min(usableH / ROWS, (usableW - 2 * SIDE_W) / EC) * DPR) / DPR);
       VX0 = snap(SA.l + (usableW - T * EC) / 2); VY0 = snap(TOPBAR + 2 + CROP * T + Math.max(0, usableH - ROWS * T) / 2);
@@ -863,12 +896,13 @@ function layout() {
   }
   VW = T * EC; VH = T * ER;
   BH = Math.max(H, VY0 + VH + CROP * T + SA.b + 10); BW = Math.max(W, VX0 + VW + SA.r + 10);
+  if (G.mode === 'demo') return;
   if (B3) {   // room for the 3D arena: between the HUD and the power-ups (portrait) or below the HUD band (landscape)
-    const fit = portrait ? { x: SA.l + 2, y: SA.t + 52, w: W - SA.l - SA.r - 4, h: VY0 + T * (ER + CROP) - SA.t - 52 }
+    const fit = portrait ? { x: SA.l + 2, y: SA.t + 52 + bossSpace, w: W - SA.l - SA.r - 4, h: VY0 + T * (ER + CROP) - SA.t - 52 - bossSpace }
       : side ? { x: SA.l + SIDE_W, y: TOPBAR + 2, w: W - SA.l - SA.r - 2 * SIDE_W, h: H - TOPBAR - SA.b - 4 }
       : { x: SA.l, y: TOPBAR + 2, w: W - SA.l - SA.r, h: H - TOPBAR - SA.b - 4 };
     // the closer landscape view aims at about 37 px tiles: phones get the full 1.45×, larger screens less
-    const zoom = portrait || side ? 1 : Math.min(1.45, Math.max(1, 37 / T));
+    const zoom = !zoomed || side ? 1 : Math.min(1.45, Math.max(1, 37 / T));
     // landscape: the outer edge of the wall may slip under the HUD band so the arena itself can be bigger
     B3.setWorld(G.world); B3.resize({ W, H, DPR, T, fit, orient: portrait || side ? 'portrait' : 'landscape', crop: portrait ? { x: CROP, top: 0, bottom: 0 } : side ? { x: CROP, top: 0.62, bottom: 0.22 } : { x: 0, top: 0.62, bottom: 0.22 }, zoom }); if (F3) F3.resize(W, H, DPR);
   }
@@ -877,10 +911,19 @@ function layout() {
   placeAt($('detBtn'), ctrl.detX, ctrl.detY);
   if (input.stick.id === null) stickRest();
   $('banner').style.top = (zoomed ? H * 0.45 : VY0 + VH * 0.45) + 'px';
-  buildSprites(); buildBg();
-  $('rotateHint').hidden = !portrait || H < W * 1.6 || !('ontouchstart' in window);   // squarish screens: portrait is as big
+  buildSprites(); buildBg(); placePowers();
 }
-function placePowers() { /* positioned in layout() */ }
+function placePowers() {
+  const pw = $('powers'), gap = $('hud').querySelector('.sp');
+  pw.style.transform = '';
+  if (portrait || !gap || pw.hidden || !pw.offsetWidth) return;
+  const { left, right, width } = gap.getBoundingClientRect();
+  // Keep the power-ups between the player chips and timer, including in battle.
+  const scale = Math.min(1, width / pw.offsetWidth);
+  const half = pw.offsetWidth * scale / 2;
+  pw.style.left = Math.max(left + half, Math.min(W / 2, right - half)) + 'px';
+  pw.style.transform = 'translateX(-50%) scale(' + scale + ')';
+}
 function placeAt(el, x, y) { el.style.transform = `translate(${x}px,${y}px)`; }
 
 // ================= board (painted by js/board.js) =================
@@ -889,15 +932,15 @@ function boardView() { return { T, FX, FY, BW, BH, DPR, cols: COLS, rows: ROWS, 
 // characters, bombs and effects stay in this 2D layer and are projected onto its perspective.
 let B3 = null;
 function enable3D() {
-  if (B3 || !window.Board3D || !Board3D.init($('scene'), () => { B3 = null; disableFx(); $('app').classList.remove('three'); layout(); })) return;
-  B3 = Board3D; $('app').classList.add('three'); enableFx(); layout();
+  if (settings.lite || G.mode === 'demo' || B3 || !window.Board3D || !Board3D.init($('scene'), () => { B3 = null; disableFx(); $('app').classList.remove('three'); layout(); })) return;
+  B3 = Board3D; $('app').classList.add('three'); enableFx(); if (!F3) layout();
 }
 window.addEventListener('board3d-ready', enable3D);
 // Bombs, blasts and power-ups as 3D models (js/fx3d.js) on a light layer over the 3D board; without it
 // (or without the 3D board) they are painted in the 2D layer as before.
 let F3 = null;
 function enableFx() {
-  if (F3 || !B3 || !window.Fx3D || !Fx3D.init($('fx'), () => { disableFx(); })) return;
+  if (settings.lite || F3 || !B3 || !window.Fx3D || !Fx3D.init($('fx'), () => { disableFx(); })) return;
   F3 = Fx3D; F3.setShadows(!settings.saver); $('app').classList.add('fx'); layout();
 }
 function disableFx() { F3 = null; $('app').classList.remove('fx'); }
@@ -972,6 +1015,7 @@ function makeEnemy(type, x, y) {
     speed: def.speed * (def.boss ? 1 + Math.min(0.15, Math.floor((G.stage - 1) / 20) * 0.08) : 0.82 * (1 + Math.min(0.15, (G.stage - 1) * 0.006)) * (0.93 + Math.random() * 0.14)), bob: Math.random() * 6, restT: 0, restCd: 4, pwCd: 4, charge: 0, under: false };
 }
 function resetWorld() {
+  G.stopT = 0;
   G.grid.fill(EMPTY); G.items.fill(null); G.fire.fill(0); G.fireChain.fill(0); G.bombGrid.fill(null); G.danger.fill(Infinity);
   G.bombs.length = 0; G.explosions.length = 0; G.burning.length = 0; G.enemies.length = 0;
   G.particles.length = 0; G.texts.length = 0; G.falling.length = 0; G.landed.length = 0;
@@ -988,25 +1032,24 @@ function buildArena(rng, density, protect, layout) {
 function cells(type) { const out = []; for (let j = 0; j < N; j++) if (G.grid[j] === type) out.push(j); return out; }
 
 // ---- adventure ----
-function newAdventure(stage) {
+function newAdventure(stage, saved) {
   G.mode = 'adventure'; G.stage = stage; G.score = 0; G.lives = 3; G.nextLife = 10000; G.stageNo = 0; G.bestBefore = store.get('best', 0);
   const p = makePlayer(0, PALS[0], true);
   const bonus = Math.min(3, Math.floor((stage - 1) / 4));
   p.bombs += bonus; p.power += bonus; p.speed += Math.min(3, Math.floor((stage - 1) / 5)) * 0.35;
   G.hero = p;
+  if (saved && saved.stage === stage) restoreCheckpoint(saved);
   enterGame();
   startStage();
 }
-// Resume the saved run: the stage it reached, with the score, lives and power-ups it had when that stage began.
+// Restore before startStage persists the checkpoint, including on repeated resumes.
 function continueAdventure() {
-  const sv = store.get('save', null), st = store.get('lastStage', 1);
-  if (!sv || sv.stage !== st) { newAdventure(st); return; }
-  newAdventure(st);
-  const p = G.hero;
-  Object.assign(p, { bombs: sv.bombs, power: sv.power, speed: sv.speed, kick: sv.kick, remote: sv.remote, bpass: sv.bpass, wpass: sv.wpass, pierce: !!sv.pierce, throw: !!sv.throw });
-  G.score = sv.score; G.lives = Math.min(9, Math.max(1, sv.lives)); G.nextLife = Math.max(sv.nextLife || 0, (Math.floor(G.score / 10000) + 1) * 10000);
-  G.snapshot = Object.assign({}, G.snapshot, { score: G.score, lives: G.lives, bombs: p.bombs, power: p.power, speed: p.speed, kick: p.kick, remote: p.remote, bpass: p.bpass, wpass: p.wpass, pierce: p.pierce, throw: p.throw });
-  buildHud();
+  newAdventure(store.get('lastStage', 1), store.get('save', null));
+}
+function restoreCheckpoint(sv) {
+  Object.assign(G.hero, { bombs: sv.bombs, power: sv.power, speed: sv.speed, kick: sv.kick, remote: sv.remote, bpass: sv.bpass, wpass: sv.wpass, pierce: !!sv.pierce, throw: !!sv.throw });
+  G.score = sv.score; G.lives = Math.min(9, Math.max(1, sv.lives));
+  G.nextLife = Math.max(sv.nextLife || 0, (Math.floor(G.score / 10000) + 1) * 10000);
 }
 function startStage() {
   cineReset();
@@ -1016,7 +1059,7 @@ function startStage() {
   resetWorld();
   Object.assign(p, { x: 1, y: 1, alive: true, deadT: 0, active: 0, face: 0, moving: false, shieldT: 0, inv: 0, stunT: 0 });
   G.players = [p];
-  G.snapshot = { score: G.score, lives: G.lives, bombs: p.bombs, power: p.power, speed: p.speed, kick: p.kick, remote: p.remote, bpass: p.bpass, wpass: p.wpass, pierce: p.pierce, throw: p.throw };
+  G.snapshot = { nextLife: G.nextLife, score: G.score, lives: G.lives, bombs: p.bombs, power: p.power, speed: p.speed, kick: p.kick, remote: p.remote, bpass: p.bpass, wpass: p.wpass, pierce: p.pierce, throw: p.throw };
   // Each stage has its own seed, so a level is always the same layout (and a retry replays it).
   const boss = s % 5 === 0, rules = G.world.levels, dn = rules.density, rng = makeRng(s * 7919 + 101);
   const plan = buildArena(rng, boss ? dn.boss : Math.min(dn.max, dn.base + s * dn.perStage), [[1, 1], [2, 1], [1, 2], [3, 1], [1, 3]], boss ? rules.bossLayout : s === 1 ? rules.firstLayout : null);
@@ -1060,20 +1103,18 @@ function startStage() {
     } else for (const j of spots) if (rng() < mech.rate) G.tile[j] = mech.tile;
   }
   G.timeLeft = G.timeTotal = 300; G.phase = 'intro'; G.phaseT = 0;
-  buildSprites(); buildBg();
+  prepareArena();
   if (boss) banner(`NIVEL ${s} · ¡JEFE!`, `Derrota al ${bossDef.title}${bossDef.hint ? ' · ' + bossDef.hint : ''}`, 2.2, 'warn');
   else if (s > 1 && worldForStage(s - 1) !== G.world) banner(`MUNDO ${G.world.name}`, mech ? mech.hint : `Nivel ${s} · ¡un mundo nuevo!`, 2.4, 'warn');
   else banner(`NIVEL ${s}`, s === 1 ? 'Rompe bloques, vence a todos y entra al portal' : `Mundo ${G.world.name}`, 1.6);
   store.set('lastStage', s); if (s > store.get('maxStage', 1)) store.set('maxStage', s);
-  store.set('save', Object.assign({ stage: s, nextLife: G.nextLife }, G.snapshot));
+  store.set('save', Object.assign({ stage: s }, G.snapshot));
   if (G.score > store.get('best', 0)) store.set('best', G.score);   // a run's best counts even if it is never finished   // CONTINUAR resumes here, score and power-ups included
   setMusic(boss ? 'boss' : G.world.id);   // each world has its own song, bosses theirs
   buildHud();
 }
 function restartStage() {
-  const sn = G.snapshot, p = G.hero;
-  G.score = sn.score; G.lives = sn.lives;
-  Object.assign(p, { bombs: sn.bombs, power: sn.power, speed: sn.speed, kick: sn.kick, remote: sn.remote, bpass: sn.bpass, wpass: sn.wpass, pierce: !!sn.pierce, throw: !!sn.throw });
+  restoreCheckpoint(G.snapshot);
   startStage();
 }
 function loseLife() {
@@ -1109,6 +1150,56 @@ function gameOver() {
   Sound.music(false); Sound.play.over();
 }
 
+// ---- Caza de estrellas: a separate timed course, independent of campaign saves ----
+const seconds = n => (n / 100).toFixed(2).replace('.', ',') + ' s';
+function dailyMenu(result) {
+  const { day, label, world } = Daily.today();
+  const best = store.get('daily', null);
+  const won = result && result.won;
+  $('dailyTitle').textContent = result ? won ? '¡Reto superado!' : result.timeout ? '¡Se acabó el tiempo!' : '¡Fin del intento!' : 'Reto diario';
+  $('dailyDate').textContent = label + ' · ' + world.name;
+  $('dailyGoal').textContent = result ? won ? 'Tu tiempo fue de ' + seconds(result.time) : 'Estrellas recogidas · ' + result.found + ' de ' + Daily.count
+    : `Rompe los bloques marcados y recoge las ${Daily.count} estrellas en ${Daily.duration} segundos. Tienes una vida y tantos intentos como quieras.`;
+  $('dailyRecord').textContent = best && best.day === day ? 'Mejor tiempo de hoy · ' + seconds(best.time) : 'Un mapa nuevo cada día';
+  $('dailyPlay').textContent = result ? 'Reintentar' : 'Jugar';
+  show('sDaily');
+}
+function startDaily() {
+  const { day, world } = Daily.today();
+  G.mode = 'daily'; G.world = world;
+  enterGame(); cineReset(); resetWorld();
+  const { stars, plan } = Daily.course(day, world, COLS, ROWS, { EMPTY, HARD, SOFT });
+  G.daily = { stars, day }; G.plan = plan; G.grid.set(plan.grid);
+  G.hero = Object.assign(makePlayer(0, PALS[0], true), { speed: 3.5, bombs: 2, power: 2 });
+  G.players = [G.hero];
+  G.timeLeft = G.timeTotal = Daily.duration; G.phase = 'intro'; G.phaseT = 0;
+  prepareArena(); buildHud(); setMusic('battle');
+  banner('¡A POR LAS ESTRELLAS!', 'Rompe los bloques marcados', 1.5);
+}
+function checkDaily() {
+  if (G.phase === 'play') {
+    const p = G.hero, j = idx(Math.round(p.x), Math.round(p.y));
+    if (G.timeLeft <= 0) { finishDaily(false); return; }
+    if (p.alive && G.grid[j] === EMPTY && G.daily.stars.delete(j)) {
+      Sound.play.item(); haptic('light'); fxStars(p.x, p.y, '#ffe02f', 14);
+      if (!G.daily.stars.size) {
+        G.phase = 'clear'; G.phaseT = 0;
+        const time = Math.round((Daily.duration - G.timeLeft) * 100), day = G.daily.day;
+        G.daily.time = time;
+        const best = store.get('daily', null);
+        if (!best || best.day !== day || best.time > time) store.set('daily', { day, time });
+        Sound.music(false); Sound.play.clear(); confetti(); banner('¡LO LOGRASTE!', seconds(time), 1.4, 'good');
+      }
+    }
+  } else if ((G.phase === 'dying' || G.phase === 'clear') && G.phaseT > 1.5) finishDaily(G.phase === 'clear');
+}
+function finishDaily(won) {
+  G.phase = 'results';
+  Sound.music(false); if (!won) Sound.play.over();
+  $('controls').hidden = $('powers').hidden = $('hud').hidden = true;
+  dailyMenu({ won, timeout: !G.timeLeft, found: Daily.count - G.daily.stars.size, time: G.daily.time });
+}
+
 // ---- battle ----
 function newBattle(diff, target, demo) {
   G.mode = demo ? 'demo' : 'battle'; G.difficulty = diff; G.target = target; G.round = 0;
@@ -1132,7 +1223,7 @@ function startRound() {
   buildArena(makeRng((Math.random() * 4294967296) >>> 0), G.world.levels.density.battle, prot);
   for (const j of cells(SOFT)) if (Math.random() < 0.32) G.items[j] = weighted(BATTLE_ITEMS);
   G.timeLeft = G.timeTotal = 100; G.phase = G.mode === 'demo' ? 'play' : 'intro'; G.phaseT = 0;
-  buildSprites(); buildBg();
+  prepareArena();
   if (G.mode === 'battle') {
     show(null); $('controls').hidden = false;
     banner(`RONDA ${G.round}`, `Primero en ganar ${G.target}`, 1.6);
@@ -1210,12 +1301,13 @@ function updateTimers(dt) {
     if (!G.hurry && G.timeLeft <= 30) { G.hurry = true; banner('¡APÚRATE!', '30 segundos', 1.2, 'warn'); }
     if (G.timeLeft <= 0 && !G.timeUp) { G.timeUp = true; spawnSwarm(); banner('¡SE ACABÓ EL TIEMPO!', '¡Corre!', 1.5, 'warn'); }
     if (G.exit && G.exit.cd > 0) G.exit.cd -= dt;
-  } else if (!G.sudden && G.timeLeft <= 30) {
+  } else if (G.mode === 'battle' && !G.sudden && G.timeLeft <= 30) {
     G.sudden = true; G.suddenT = 0.6;
     if (G.mode === 'battle') banner('¡MUERTE SÚBITA!', 'La arena se cierra', 1.4, 'warn');
   }
 }
 function checkEnd() {
+  if (G.mode === 'daily') { checkDaily(); return; }
   if (G.mode === 'adventure') {
     const p = G.hero;
     if (G.phase === 'play' && p.alive && G.exit && G.grid[idx(G.exit.x, G.exit.y)] === EMPTY && aliveEnemies() === 0 &&
@@ -1506,7 +1598,7 @@ function drawBossBar() {
   const b = G.enemies.find(e => e.def.boss && e.alive);
   if (!b || G.mode !== 'adventure') return;
   const cx = portrait ? VX + VW / 2 : W / 2;
-  const w = Math.min(portrait ? VW * 0.62 : 220, 240), h = 12, x = cx - w / 2, y = portrait ? VY + VH + CROP * T + 8 : H - SA.b - 34;
+  const w = Math.min(portrait ? VW * 0.62 : 220, 240), h = 12, x = cx - w / 2, y = portrait ? SA.t + 54 : H - SA.b - 34;
   ctx.fillStyle = 'rgba(10,8,24,0.75)'; rr(ctx, x - 4, y - 4, w + 8, h + 22, 9); ctx.fill();
   ctx.fillStyle = '#3a1450'; rr(ctx, x, y + 14, w, h, 6); ctx.fill();
   const gr = ctx.createLinearGradient(x, 0, x + w, 0); gr.addColorStop(0, '#ff4df5'); gr.addColorStop(1, '#b04dff');
@@ -1523,7 +1615,7 @@ function killPlayer(p, by) {
   for (let i = 0; i < 8; i++) addP({ kind: 'smoke', x: p.x + rnd(-0.3, 0.3), y: p.y + rnd(-0.4, 0.2), vx: rnd(-0.5, 0.5), vy: rnd(-1, -0.3), life: rnd(0.6, 1.1), size: rnd(0.2, 0.35), color: '#3a3440', delay: rnd(0.3, 0.8) });
   if (G.mode !== 'demo') Sound.play.die();
   if (p.human) { haptic('heavy'); G.flash = 0.35; }
-  if (G.mode === 'adventure') { G.phase = 'dying'; G.phaseT = 0; Sound.music(false); cineSlow(0.4, 0.7); }
+  if (G.mode === 'adventure' || G.mode === 'daily') { G.phase = 'dying'; G.phaseT = 0; Sound.music(false); cineSlow(0.4, 0.7); }
 }
 function killEnemy(e, chain) {
   e.alive = false; e.deadT = 0; e.burnBig = e.def.boss ? 1.75 : 1;   // enemies die in the blast's fire: they burn up
@@ -1838,13 +1930,13 @@ function land(j) {
 
 // ================= bot AI =================
 const bfsDist = new Int16Array(N), bfsPrev = new Int16Array(N), bfsQ = new Int16Array(N), tmpD = new Float32Array(N);
-function blastTiles(cx, cy, power) {
+function blastTiles(cx, cy, power, pierce = false) {
   const out = [idx(cx, cy)];
   for (let d = 0; d < 4; d++) for (let i = 1; i <= power; i++) {
     const k = idx(cx + DIRS[d][0] * i, cy + DIRS[d][1] * i), c = G.grid[k];
     if (c === HARD) break;
     out.push(k);
-    if (c !== EMPTY || G.bombGrid[k]) break;
+    if ((!pierce && c !== EMPTY) || G.bombGrid[k]) break;
   }
   return out;
 }
@@ -1857,7 +1949,7 @@ function computeDanger() {
     for (let i = 0; i < n; i++) {
       const b = bs[i];
       eff[i] = b.remote && !b.chain && b.owner.alive ? 60 : Math.max(0, b.timer);
-      tiles[i] = blastTiles(b.tx, b.ty, b.power);
+      tiles[i] = b.fly ? [] : blastTiles(b.tx, b.ty, b.power, b.pierce);
     }
     for (let it = 0, ch = true; ch && it < 8; it++) {
       ch = false;
@@ -2061,7 +2153,7 @@ function render() {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   PROJ = !!B3; shx = shy = 0;
-  if (G.shake > 0.01 && settings.shake) { const m = G.shake * G.shake * T * 0.32; shx = rnd(-m, m); shy = rnd(-m, m); }
+  if (G.shake > 0.01 && settings.shake && settings.motion) { const m = G.shake * G.shake * T * 0.32; shx = rnd(-m, m); shy = rnd(-m, m); }
   if (PROJ) { ctx.clearRect(0, 0, W, H); B3.frame(boardState(), shx, shy, G.hero && G.mode !== 'demo' ? [G.hero.x + 0.5, G.hero.y + 0.5] : null); if (F3) F3.frame(fxState(), B3.view(), shx, shy); }
   else ctx.drawImage(bg, Math.round(CAMX * DPR), Math.round(CAM * DPR), canvas.width, canvas.height, 0, 0, W, H);
   ctx.save();
@@ -2071,7 +2163,7 @@ function render() {
   if (PROJ) { onScreen(); ctx.rect(-T, Math.max(0, TOPBAR - T * 0.4), W + 2 * T, H + T); }
   else { const clipTop = Math.max(FY, TOPBAR - T * 0.4); ctx.rect(FX, clipTop, COLS * T, FY + ROWS * T - clipTop); }   // tall heroes may peek into the HUD band
   ctx.clip();
-  drawExit(); drawFloorTiles(); drawItems(); drawHazards(); drawSoftBlocks(); drawBurning(); drawBombs(); drawExplosions(); drawBlastLight(); drawFalling();
+  drawExit(); drawFloorTiles(); drawItems(); drawHazards(); drawSoftBlocks(); drawBurning(); drawGuides(); drawBombs(); drawExplosions(); drawBlastLight(); drawFalling();
   const ents = [];
   for (const p of G.players) ents.push(p);
   for (const e of G.enemies) ents.push(e);
@@ -2089,7 +2181,7 @@ function render() {
   ctx.restore();
   drawTexts(); drawMarkers(); onScreen(); drawBossBar();
   ctx.restore();
-  if (G.flash > 0) { ctx.fillStyle = `rgba(255,240,230,${G.flash})`; ctx.fillRect(0, 0, W, H); }
+  if (settings.motion && G.flash > 0) { ctx.fillStyle = `rgba(255,240,230,${G.flash})`; ctx.fillRect(0, 0, W, H); }
   drawIris();
 }
 function drawSoftBlocks() { if (!B3) Board.drawSoft(ctx, boardView()); }
@@ -2327,8 +2419,43 @@ function ribbon(x, y, ang, len, w, col, ph, amp) {
   for (let i = 0; i <= 5; i++) { const t = i / 5, wv = Math.sin(ph - t * 5) * amp * t; pts.push(x + c * len * t - sn * wv, y + sn * len * t + c * wv); }
   limb(pts, w, col);
 }
+// Lightweight companion to the Three.js rig. Also paints the menu portrait.
+function drawChispa(p, side, back, bob, stride) {
+  const pal = p.pal, red = '#ff203b', dark = '#101637';
+  ctx.translate(0, bob);
+  for (const s of [-1, 1]) {
+    const x = side ? s * stride * .22 : s * .16, y = -.07 - Math.max(0, s * stride) * .16;
+    limb([s * .1, -.43, x, y], .072, dark);
+    boot(x, y, side, pal);
+  }
+  limb([0, -.46, side ? -.53 : .48, -.62 + .04 * Math.sin(9 * G.t)], .09, red);
+  limb([0, -.95, .036, -1.1, .128, -1.19], .042, '#ffbe40');
+  ctx.fillStyle = '#ffe85b'; circ(.128, -1.19, .065); ctx.fill(); ctx.strokeStyle = '#ef5f11'; ctx.stroke();
+  ctx.fillStyle = gloss(0, -.66, .42, '#323d75', '#04051a'); ctx.strokeStyle = OUT; ctx.lineWidth = .038;
+  circ(0, -.66, .412); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = red; ell(0, -.367, .339, .103); ctx.fill(); ctx.stroke();
+  if (!back) {
+    ctx.save();
+    if (side) { ctx.translate(.22, 0); ctx.scale(.68, 1); }
+    for (const s of [-1, 1]) {
+      ctx.fillStyle = '#fff'; ell(s * .14, -.69, .108, .146, .21 * s); ctx.fill();
+      ctx.fillStyle = OUT; ell(s * .116, -.695, .055, .099); ctx.fill();
+      ctx.fillStyle = '#fff'; circ(s * .11, -.73, .018); ctx.fill();
+      limb([s * .04, -.73, s * .245, -.86], .022, OUT);
+    }
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = .047; ctx.beginPath(); ctx.arc(0, -.613, .138, .21 * Math.PI, .79 * Math.PI); ctx.stroke();
+    ctx.restore();
+  }
+  for (const s of side ? [-1] : [-1,1]) {
+    const x = side ? -.1 + stride * .17 : s * .40, y = -.366 + s * stride * .11;
+    limb([side ? -.16 : s * .32, -.54, x, y], .07, dark);
+    mitt(x, y, pal);
+  }
+  if (p.shieldT > 0) { ctx.strokeStyle = '#85ffff'; ctx.lineWidth = .04; circ(0, -.57, .7); ctx.stroke(); }
+}
+
 function drawBomber(p) {
-  if (F3) return;   // the bombers are 3D models (js/chars3d.js)
+  if (F3 && !p.calm) return;   // the bombers are 3D models (js/chars3d.js)
   const pal = p.pal, dt = Math.min(0.05, renderDt);
   let alpha = 1, sc = 1, rot = 0, lift = 0;
   if (!p.alive) {
@@ -2364,6 +2491,10 @@ function drawBomber(p) {
   const f = dance ? 0 : p.face, side = f === 1 || f === 2, back = f === 3;
   if (f === 1) ctx.scale(-1, 1);
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  if (pal.style === 'chispa') {
+    drawChispa(p, side, back, bob, p.moving ? sw : 0);
+    ctx.restore(); return;
+  }
   const hipY = -0.37 + bob * 0.5, shY = -0.59 + bob, LEG = pal.limb || pal.suit2, LEGB = pal.suit2;
 
   // ---- legs (two segments, bend at the knee) ----
@@ -2797,11 +2928,53 @@ function drawTexts() {
   }
   ctx.globalAlpha = 1;
 }
+// Paint after the walls, before the 2D actors. Reuse the AI's chain-aware timing.
+function drawGuides() {
+  if (G.phase !== 'play') return;
+  ctx.save();
+  if (settings.hints && G.bombs.length) {
+    for (let j = 0; j < N; j++) {
+      const t = G.danger[j];
+      if (t > 1.35 || G.grid[j] !== EMPTY || G.bombGrid[j] || G.fire[j] > 0) continue;
+      const x = j % COLS, y = Math.floor(j / COLS);
+      onBoard(x, y, true);
+      const k = 1 - t / 1.35, w = T * .84;
+      ctx.fillStyle = 'rgba(255,42,12,' + (.15 + k * .34) + ')';
+      ctx.lineWidth = Math.max(1, T * .045); ctx.strokeStyle = t < .6 ? '#ffed80' : '#ff5a29';
+      rr(ctx, SX(x) - w / 2, SY(y) - w / 2, w, w, T * .14);
+      ctx.fill(); ctx.stroke();
+    }
+  }
+  if (G.mode === 'daily') {
+    for (const j of G.daily.stars) {
+      const x = j % COLS, y = Math.floor(j / COLS), hidden = G.grid[j] !== EMPTY;
+      onBoard(x, y);
+      const r = T * (hidden ? .28 : .38), cy = SY(y) - T * (hidden ? .37 : .12 + .06 * Math.sin(5 * G.t));
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const a = Math.PI * i / 5, d = i % 2 ? r * .55 : r;
+        ctx.lineTo(SX(x) + d * Math.sin(a), cy - d * Math.cos(a));
+      }
+      ctx.closePath(); ctx.lineJoin = 'round';
+      ctx.strokeStyle = '#361235'; ctx.lineWidth = r * .39; ctx.stroke();
+      ctx.strokeStyle = '#fff4b5'; ctx.lineWidth = r * .17; ctx.stroke();
+      ctx.fillStyle = '#ffce04'; ctx.fill();
+    }
+  } else if (G.mode === 'adventure' && G.exit && !aliveEnemies() && G.grid[idx(G.exit.x,G.exit.y)] === SOFT) {
+    const { x, y } = G.exit;
+    onBoard(x, y);
+    ctx.font = 'bold ' + T * .55 + 'px sans-serif'; ctx.textAlign = 'center';
+    ctx.lineWidth = T * .1; ctx.strokeStyle = '#101738'; ctx.fillStyle = '#72ffff';
+    ctx.strokeText('↓', SX(x), SY(y) - T * .34); ctx.fillText('↓', SX(x), SY(y) - T * .34);
+  }
+  ctx.restore();
+}
+
 function drawMarkers() {
   const h = G.hero;
   if (!h || !h.alive || G.mode === 'demo' || G.fieldT > 3.2) return;
   onBoard(h.x, h.y);
-  const x = SX(h.x), y = SY(h.y) - T * 1.15 - Math.abs(Math.sin(G.t * 6)) * T * 0.18;
+  const x = SX(h.x), y = SY(h.y) - T * 1.04 - Math.abs(Math.sin(G.t * 6)) * T * 0.13;
   ctx.globalAlpha = Math.min(1, (3.2 - G.fieldT) * 2);
   ctx.fillStyle = '#ffd23f'; ctx.strokeStyle = '#1a0f26'; ctx.lineWidth = 2.5;
   ctx.beginPath(); ctx.moveTo(x - T * 0.22, y - T * 0.2); ctx.lineTo(x + T * 0.22, y - T * 0.2); ctx.lineTo(x, y + T * 0.05); ctx.closePath(); ctx.fill(); ctx.stroke();
@@ -2810,6 +2983,20 @@ function drawMarkers() {
   ctx.globalAlpha = 1;
 }
 let AVATARS = [];
+const HEROES = [
+  { ...PALS[0], style: 'chispa', suit: '#212b54', trim: '#42ffff', glove: '#fff', glove2: '#bbc7f9', boot: '#ff2740', boot2: '#a2052c' },
+  PALS[0],
+];
+function setHero(i) {
+  PALS[0] = HEROES[i]; AVATARS[0] = avatar(PALS[0]);
+  store.set('hero', i);
+}
+function chooseHero() {
+  $('heroes').innerHTML = HEROES.map((pal,i) =>
+    `<button data-act="hero" data-v="${i}" aria-pressed="${pal === PALS[0]}"><img src="${avatar(pal)}" alt="">${i ? 'Clásico' : 'Chispa'}</button>`
+  ).join('');
+  show('sHeroes');
+}
 function avatar(pal, px = 128, extra) {
   const c = mk(px, px), saved = [ctx, T, FX, FY];
   ctx = c.getContext('2d'); T = px * 0.6; FX = px / 2 - T / 2; FY = px * 0.95 - 0.84 * T;
@@ -2856,11 +3043,13 @@ function pix(name) {
 const PAUSE_ICON = pix('pause');
 let hudCache = {}, powersKey = '';
 function buildHud() {
-  const h = $('hud'); h.hidden = false; h.classList.toggle('battle', G.mode !== 'adventure');
+  const h = $('hud'); h.hidden = false; h.classList.toggle('battle', G.mode === 'battle');
   const pause = `<button class="hbtn" data-act="pause" aria-label="Pausa">${PAUSE_ICON}</button>`;
   if (G.mode === 'adventure') {
-    h.innerHTML = `${pause}<div class="chip">${pix('heart')}<b id="hLives"></b></div><div class="chip"><small>NIVEL</small><b id="hStage"></b></div>` +
+    h.innerHTML = `${pause}<div class="chip">${pix('heart')}<b id="hLives"></b></div><div class="chip"><small>NIVEL</small><b id="hStage"></b></div><div class="chip" id="goal" title="Enemigos restantes"><svg viewBox="0 0 24 24" width="19" fill="#ff8467"><path d="M2 20V12a10 10 0 0 1 20 0v8l-5-3-5 4-5-4z"/><path stroke="#261034" stroke-width="3" d="m6 9 4 2m8-2-4 2"/></svg><b id="hGoal"></b></div>` +
       `<div class="sp"></div><div class="chip" id="hTimeC">${pix('clock')}<b id="hTime"></b></div><div class="chip gold"><b id="hScore"></b></div>`;
+  } else if (G.mode === 'daily') {
+    h.innerHTML = pause + `<div class="chip gold"><b id="hStars"></b></div><div class="sp"></div><div class="chip" id="hTimeC">${pix('clock')}<b id="hTime"></b></div>`;
   } else {
     h.innerHTML = pause + G.players.map((p, i) => `<div class="chip pl" id="hp${i}"><img src="${AVATARS[i]}" alt="${p.pal.name}">${pix('star')}<b id="hw${i}"></b></div>`).join('') +
       `<div class="sp"></div><div class="chip" id="hTimeC"><b id="hTime"></b></div>`;
@@ -2878,8 +3067,12 @@ function hudTick() {
   setFlag('hTimeC', 'warn', tl <= 30 && (G.phase === 'play' || G.phase === 'intro'));
   if (G.mode === 'adventure') {
     setText('hLives', String(G.lives)); setText('hStage', String(G.stage)); setText('hScore', G.score.toLocaleString('es-ES'));
-  } else G.players.forEach((p, i) => { setText('hw' + i, String(p.wins)); setFlag('hp' + i, 'dead', !p.alive); });
-  if (!portrait && hudDirty) { hudDirty = false; const hh = $('hud').offsetHeight; if (hudCache.hh !== hh) { hudCache.hh = hh; placePowers(); } }
+    const left = aliveEnemies();
+    setText('hGoal', left ? String(left) : 'Portal');
+    setFlag('goal', 'open', !left);
+  } else if (G.mode === 'daily') setText('hStars', (Daily.count - G.daily.stars.size) + '/' + Daily.count);
+  else G.players.forEach((p, i) => { setText('hw' + i, String(p.wins)); setFlag('hp' + i, 'dead', !p.alive); });
+  if (!portrait && hudDirty) { hudDirty = false; placePowers(); }
   const p = G.hero;
   if (p) {
     const spd = Math.round((p.speed - 2.8) / 0.35) + 1;
@@ -2894,28 +3087,30 @@ function hudTick() {
       if (p.pierce) s += `<span class="pw" title="Bomba perforante">${pix('pierce')}</span>`;
       if (p.throw) s += `<span class="pw" title="Guante">${pix('glove')}</span>`;
       if (p.shieldT > 0) s += `<span class="pw" title="Escudo">${pix('shield')}</span>`;
-      $('powers').innerHTML = s;
+      $('powers').innerHTML = s; placePowers();
     }
     const det = p.remote && p.alive;
     if (hudCache.det !== det) { hudCache.det = det; $('detBtn').hidden = !det; }
   }
 }
 function updateTitle() {
+  $('portrait').src = AVATARS[0];
+  $('fullBtn').hidden = !document.fullscreenEnabled;
+  syncToggles();
   $('tBest').textContent = store.get('best', 0).toLocaleString('es-ES');
-  $('tMax').textContent = store.get('maxStage', 1);
-  $('tCups').textContent = store.get('cups', 0);
   $('achSub').textContent = `${achGot.size} DE ${ACH.length}`;
   const last = store.get('lastStage', 1);
-  $('btnContinue').hidden = last <= 1;
   const sv = store.get('save', null);
   $('contSub').textContent = sv && sv.stage === last && sv.score ? `NIVEL ${last} · ${sv.score.toLocaleString('es-ES')} PTS` : `NIVEL ${last}`;
   const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   let framed = false; try { framed = window.self !== window.top; } catch (e) { framed = true; }
   $('installHint').hidden = !(ios && !navigator.standalone && !framed);
-  $('rotateHint').hidden = !portrait || H < W * 1.6 || !('ontouchstart' in window);   // squarish screens: portrait is as big
 }
 function syncToggles() {
-  for (const b of document.querySelectorAll('.tog')) { const on = !!settings[b.dataset.k]; b.classList.toggle('on', on); b.querySelector('span').textContent = on ? 'SÍ' : 'NO'; }
+  $('audioBtn').classList.toggle('off',settings.muted);
+  $('audioBtn').setAttribute('aria-label',settings.muted ? 'Activar sonido' : 'Silenciar');
+  $('app').classList.toggle('still', !settings.motion);
+  for (const b of document.querySelectorAll('.tog')) { const on = !!settings[b.dataset.k]; b.classList.toggle('on', on); b.setAttribute('aria-pressed',on); b.querySelector('span').textContent = on ? 'SÍ' : 'NO'; }
   const diff = store.get('diff', 1), rounds = store.get('rounds', 3);
   for (const b of document.querySelectorAll('#segDiff button')) b.classList.toggle('on', +b.dataset.v === diff);
   for (const b of document.querySelectorAll('#segRounds button')) b.classList.toggle('on', +b.dataset.v === rounds);
@@ -2931,7 +3126,17 @@ function setMusic(key) {
   if (settings.music) Sound.music(true, roundBpm(key) || bpm, tr, key);
 }
 let wakeLock = null;
+function prepareArena() {
+  if (settings.lite) {
+    B3 = null; disableFx(); $('app').classList.remove('three');
+  } else if (!B3) {
+    enable3D();
+    if (B3) return;
+  }
+  layout();
+}
 function enterGame() {
+  releaseStick(); input.bomb = input.det = false;
   show(null); $('controls').hidden = false; $('powers').hidden = false; G.paused = false;
   requestWake();
 }
@@ -2941,20 +3146,35 @@ function requestWake() {
 function toTitle() {
   if (updateReady) { applyUpdate(); return; }   // a new build arrived during the game: load it now
   G.paused = false;
-  newBattle(1, 99, true);
+  G.mode = 'demo'; G.phase = 'menu'; G.hero = null; G.daily = null;
+  clearTimeout(bannerTimer); $('banner').classList.remove('show');
   show('sTitle'); $('hud').hidden = true; $('controls').hidden = true; $('powers').hidden = true;
   updateTitle(); setMusic('title'); releaseStick();
   if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
 }
-const inGame = () => (G.mode === 'adventure' || G.mode === 'battle') && ['intro', 'play', 'dying', 'clear', 'roundEnd'].includes(G.phase);
+const inGame = () => (G.mode === 'adventure' || G.mode === 'battle' || G.mode === 'daily') && ['intro', 'play', 'dying', 'clear', 'roundEnd'].includes(G.phase);
 function pause() {
   if (!inGame() || G.paused) return;
+  input.bomb = input.det = false; syncToggles();
   G.paused = true; releaseStick(); show('sPause'); Sound.music(false); Sound.play.pause();
 }
 function resume() { G.paused = false; show(null); setMusic(G.musicKey); }
 function act(a, el) {
   switch (a) {
-    case 'adventure': newAdventure(1); break;
+    case 'adventure': if (store.get('lastStage', 1) > 1) show('sRun'); else newAdventure(1); break;
+    case 'newRun': show('sConfirm'); break;
+    case 'newStart': newAdventure(1); break;
+    case 'help': show('sHelp'); break;
+    case 'heroes': chooseHero(); break;
+    case 'hero': setHero(+el.dataset.v); toTitle(); break;
+    case 'dailyMenu': dailyMenu(); break;
+    case 'dailyStart': startDaily(); break;
+    case 'audio':
+      settings.muted = !settings.muted; store.set('muted', settings.muted);
+      Sound.apply(); syncToggles(); break;
+    case 'fullscreen':
+      (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => { $('fullBtn').hidden = true; });
+      break;
     case 'continue': continueAdventure(); break;
     case 'battleMenu': $('lineup').innerHTML = AVATARS.map((s, i) => `<img src="${s}" alt="${PALS[i].name}">`).join(''); syncToggles(); show('sBattle'); break;
     case 'battleStart': newBattle(store.get('diff', 1), store.get('rounds', 3), false); break;
@@ -2966,12 +3186,14 @@ function act(a, el) {
     case 'title': toTitle(); break;
     case 'pause': pause(); break;
     case 'resume': resume(); break;
-    case 'restart': G.paused = false; show(null); if (G.mode === 'adventure') restartStage(); else newBattle(G.difficulty, G.target, false); break;
+    case 'restart': G.paused = false; show(null); if (G.mode === 'daily') startDaily(); else if (G.mode === 'adventure') restartStage(); else newBattle(G.difficulty, G.target, false); break;
     case 'retry': continueAdventure(); break;   // retry the level with the score it started with
     case 'nextRound': startRound(); break;
     case 'rematch': newBattle(G.difficulty, G.target, false); break;
     case 'tog': {
-      const k = el.dataset.k; settings[k] = !settings[k]; store.set(k, settings[k]); Sound.apply(); syncToggles();
+      const k = el.dataset.k;
+      if ((k === 'music' || k === 'sfx') && settings.muted) { settings.muted = false; store.set('muted', false); }
+      settings[k] = !settings[k]; store.set(k, settings[k]); Sound.apply(); syncToggles();
       if (k === 'music' && !G.paused) setMusic(G.musicKey);
       if (k === 'saver') { dprCap = settings.saver ? 1.25 : 2; if (F3) F3.setShadows(!settings.saver); layout(); }   // battery saver: fewer pixels to draw, no cast shadows
       break;
@@ -2991,6 +3213,18 @@ window.addEventListener('keydown', e => {
   if (d !== undefined) e.preventDefault();
   if (e.repeat) return;
   Sound.init();
+  if (!inGame() || G.paused) {
+    const list = padButtons();
+    if (d !== undefined && list.length) {
+      const i = list.indexOf(document.activeElement), delta = d === 0 || d === 2 ? 1 : -1;
+      (i < 0 ? list.find(b => b.classList.contains('primary')) || list[0] : list[(i + delta + list.length) % list.length]).focus();
+    } else if (e.code === 'Enter' && !list.includes(document.activeElement)) {
+      e.preventDefault(); list.find(b => b.classList.contains('primary'))?.click();
+    } else if (e.code === 'Escape' || (G.paused && e.code === 'KeyP')) {
+      list.find(b => ['resume','title','adventure'].includes(b.dataset.act) && b.closest('section').id !== 'sTitle')?.click();
+    }
+    return;
+  }
   if (d !== undefined) { const k = input.keys, i = k.indexOf(d); if (i >= 0) k.splice(i, 1); k.push(d); return; }
   if (['Space', 'KeyJ', 'KeyZ', 'Enter'].includes(e.code) && inGame() && !G.paused) { e.preventDefault(); input.bomb = true; }
   else if (['KeyX', 'KeyK', 'ShiftLeft', 'ShiftRight'].includes(e.code) && inGame()) input.det = true;
@@ -3036,7 +3270,7 @@ function pollPad() {
       if (!btns.includes(pad.focus)) padFocus(btns, btns.find(x => x.classList.contains('primary')) || btns[0]);
       if (pad.dir !== null && pad.dir !== pad.prevDir) { const i = btns.indexOf(pad.focus), step = pad.dir === 0 || pad.dir === 2 ? 1 : -1; padFocus(btns, btns[(i + step + btns.length) % btns.length]); }
       if (down(0) && pad.focus) pad.focus.click();
-      if (down(1)) { const back = btns.find(x => x.dataset.act === 'resume' || x.dataset.act === 'title'); if (back) back.click(); }
+      if (down(1)) { const back = btns.find(x => x.dataset.act === 'resume' || x.dataset.act === 'title' || x.closest('section').id === 'sConfirm' && x.dataset.act === 'adventure'); if (back) back.click(); }
       if (down(9) && G.paused) resume();
     }
   }
@@ -3130,7 +3364,7 @@ function cineShot() {   // [board x, board y, zoom] the camera wants this frame,
 function updateCine(dt) {
   if (CINE.push) CINE.push.t += dt;
   if (CINE.slowT > 0) CINE.slowT -= dt;
-  const shot = cineShot();
+  const shot = settings.motion && cineShot();
   CINE.s = shot ? shot[2] : 1;
   if (shot) { const p = pt(shot[0], shot[1]); CINE.fx = p[0]; CINE.fy = p[1]; }
   // zoom about the subject and slide it toward the middle, but never so far that a screen edge shows
@@ -3171,9 +3405,10 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now; renderDt = dt || 1 / 60;
   pollPad();
+  if (G.mode === 'demo' || G.paused || G.phase === 'results' || G.phase === 'over') return;
   watchPerf(dt);
-  if (G.stopT > 0 && !G.paused) G.stopT -= dt;   // hit-stop: a few frames' freeze on a big hit
-  else if (!G.paused) {
+  if (G.stopT > 0) G.stopT -= dt;   // hit-stop: a few frames' freeze on a big hit
+  else {
     // Snap frame times that are within a hair of whole sim steps (60/120 Hz with rAF jitter), so each frame
     // advances the same number of steps and movement stays perfectly even.
     const q = Math.round(dt / STEP) * STEP, sd = q > 0 && Math.abs(q - dt) < 0.0022 ? q : dt;
@@ -3182,8 +3417,9 @@ function frame(now) {
     while (acc >= STEP - 1e-7 && n < 14) { update(STEP); acc -= STEP; n++; }
     if (n === 14) acc = 0;
   }
-  updateCam(dt); if (!G.paused) updateCine(dt); render(); hudTick();
+  updateCam(dt); updateCine(dt); render(); hudTick();
 }
+PALS[0] = HEROES[store.get('hero', 0) === 1 ? 1 : 0];
 AVATARS = PALS.map(p => avatar(p));
 layout();
 toTitle();
