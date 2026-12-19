@@ -934,6 +934,7 @@ const Board3D = (() => {
 
   // ---------- public API ----------
   function init(cv, lost) {
+    if (renderer) return true;
     try {
       renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: false });
     } catch (e) { renderer = null; return false; }

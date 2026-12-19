@@ -597,6 +597,7 @@ const Fx3D = (() => {
 
   // ---------- public API ----------
   function init(cv, lost) {
+    if (renderer) return true;
     try {
       renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true, premultipliedAlpha: true, powerPreference: 'high-performance' });
     } catch (e) { renderer = null; return false; }
