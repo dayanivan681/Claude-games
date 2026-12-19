@@ -4,12 +4,9 @@
 // enemy objects are read each frame; nothing here changes game state (except winding down the cosmetic
 // bomb-placing crouch timer, as the 2D painter did).
 //
-// Look: the hero's own design, not a cute chibi — a slim figure with a big helmet, a flat skin face plate with
-// tall black eyes under thick determined brows, an open short-sleeved jacket, gold-buckled belt, striped
-// knees and chunky cuffed gloves and boots. Enemies wear painted scowling faces (slanted brows, glowing pupils, teeth and fangs) that change as they hunt, get hit and die.
-//
-// The hero is the owner's Bomber (models/bomber.blend → models/bomber-animado.glb, rigged and animated by
-// tools/rig_bomber.py); rivals wear the same model recoloured from their palette plus their accessories. Until it loads (or if it can't) a procedural rig stands in.
+// Look: Bomblast's own bombers — a coloured helmet with a dark glass visor and glowing eyes, ear pods and (the
+// hero) a lit fuse on top; a jumpsuit with matching limbs and knee pads, a round-buckled belt and chunky gloves
+// and boots; rivals add a crest, a headband or a crown and cape. Enemies wear painted scowling faces (slanted brows, glowing pupils, teeth and fangs) that change as they hunt, get hit and die.
 //
 // Local model space: one unit per tile, feet on y = 0, the model faces +z (toward the camera) before yaw.
 import * as THREE from '../vendor/three.module.min.js';
@@ -373,139 +370,6 @@ export function makeChars(scene, env) {
     if (mode === 'happy') { g.strokeStyle = C; g.lineWidth = 0.026; g.beginPath(); g.arc(0, 0.085, 0.05, Math.PI * 0.15, Math.PI * 0.85); g.stroke(); }   // LED smile
     if (mode === 'worried') line([[-0.045, 0.12], [-0.015, 0.105], [0.015, 0.12], [0.045, 0.105]], 0.02);
   }
-  // models/bomber-animado.glb: the owner's Bomber (models/bomber.blend) with the rig and clips added by
-  // tools/rig_bomber.py — idle, caminar, correr, poner_bomba, victoria, dano, morir — played with an AnimationMixer.
-  const HEAD_UP = -0.45;   // radians; negative lifts the face toward the camera
-  const hq1 = new THREE.Quaternion(), hq2 = new THREE.Quaternion(), hq3 = new THREE.Quaternion(), hax = new THREE.Vector3();
-  const GLB_SCALE = 0.31;   // model units (Blender metres, 5.5 tall) → tiles (about 1.7 tall, head ~0.65 wide)
-  let heroTpl = null, heroClips = [], onReady = null;
-  const MODEL_REV = 6;   // bump when the model changes, so no browser keeps a stale copy
-  const heroUrl = f => new URL('../models/' + f + '?v=' + MODEL_REV, import.meta.url).href;
-  const onHero = g => {
-    heroTpl = g.scene; heroClips = g.animations;
-    heroTpl.traverse(m => {
-      if (!m.isMesh || !m.material) return;
-      const mt = m.material, dark = mt.color.r + mt.color.g + mt.color.b < 0.1;
-      mt.envMap = env; mt.envMapIntensity = 0.75;
-      if (dark) { mt.roughness = 0.85; mt.envMapIntensity = 0.05; if ('clearcoat' in mt) mt.clearcoat = 0; }   // inky eyes stay black, no sheen across them
-      // Brows, eyes and glints sit a hair above the face plate; from the far game camera the depth buffer can't tell
-      // them apart and the skin would stripe through. Draw them as decals that always win over the face.
-      if (/^(Ceja|Ojo.negro|Reflejo.ojo)/.test(m.name)) {
-        m.material = mt.clone(); Object.assign(m.material, { polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }); m.renderOrder = 1;
-      }
-    });
-    if (onReady) onReady();
-  };
-  // .glb normally; hosts that won't serve .glb get the same model as embedded glTF JSON. Failing both, the procedural rig stays.
-  // Off for now: the bombers are the 2D sprite's design built in 3D (makeBomber). Set true to use the Blender model.
-  const HERO_GLB = false;
-  if (HERO_GLB) import('../vendor/loaders/GLTFLoader.js').then(({ GLTFLoader }) => {   // loaded only when that model is switched on
-    const loader = new GLTFLoader(); loader.load(heroUrl('bomber-animado.glb'), onHero, undefined, () => loader.load(heroUrl('bomber-animado.json'), onHero, undefined, () => {}));
-  });
-  const partOf = m => { for (let n = m; n; n = n.parent) { const k = /^(pierna|brazo|antena|cabeza|torso|cadera|bomba)/.exec(n.name); if (k) return k[1]; } return ''; };
-  // Rivals: the Bomber's materials recoloured from their palette (pink → boots / gloves / antenna, blue → jacket…).
-  function recolor(mat, pal, part) {
-    const key = pal.name + '|' + mat.name + '|' + part;
-    if (mats[key]) return mats[key];
-    const m = mat.clone(), set = c => m.color.copy(vivid(c));
-    switch (mat.name) {
-      case 'Rosa caramelo': set(part === 'pierna' ? pal.boot : part === 'brazo' ? pal.glove : pal.ball); break;
-      case 'Chaqueta azul': set(pal.suit); break;
-      case 'Traje lavanda': set(pal.shirt); m.color.lerp(C2.copy(vivid(pal.suit)), 0.25); break;
-    }
-    return (mats[key] = m);
-  }
-  // Accessories are placed in model space (glTF metres, Y up, face toward +Z) and then handed to the bone they ride on.
-  function accessory(model, bone, obj) { model.add(obj); model.updateMatrixWorld(true); bone.attach(obj); return obj; }
-  function makeHeroGLB(pal) {
-    const style = pal.style || 'classic', root = new THREE.Group(), tilt = new THREE.Group(), yaw = new THREE.Group(), body = new THREE.Group();
-    root.add(tilt); tilt.add(yaw); yaw.add(body); tilt.rotation.x = -TILT;
-    const model = heroTpl.clone(true);
-    const bone = n => { let b = null; model.traverse(o => { if (!b && o.name.startsWith(n)) b = o; }); return b; };
-    const head = bone('cabeza'), torso = bone('torso'), antenna = bone('antena');
-    let extra = null;
-    if (style !== 'classic') {
-      model.traverse(m => {
-        if (!m.isMesh) return;
-        m.material = recolor(m.material, pal, partOf(m));
-        if (style === 'ninja') {   // dark glass visor, glowing eye slits, no brows or eye glints
-          if (m.name.startsWith('Placa_rostro') || m.name.startsWith('Placa rostro')) m.material = M('ninjaVisor', () => glossy('#141f33', { roughness: 0.18, clearcoat: 1 }));
-          else if (/^Ojo.negro/.test(m.name)) m.material = M('ninjaEye' + pal.ball, () => new THREE.MeshBasicMaterial({ color: pal.ball, toneMapped: false }));
-          else if (/^(Ceja|Reflejo.ojo)/.test(m.name)) m.visible = false;
-        }
-      });
-      antenna.visible = false;
-      extra = new THREE.Group();
-      if (style === 'punk') {   // spiky crest along the helmet, scarf
-        const crest = M('crest' + pal.ball, () => glossy(pal.ball));
-        [[0.5, 0.75, 0.55], [0.15, 0.95, 0.18], [-0.2, 0.9, -0.2], [-0.52, 0.72, -0.6]].forEach(([z, len, a]) => { const c = mesh(cone, crest, extra, -0.1, 4.55 + len * 0.3, z, 0.18, len, 0.26); c.rotation.x = a; });
-        accessory(model, head, extra);
-        accessory(model, torso, mesh(new THREE.TorusGeometry(1, 0.3, 10, 28), M('scarf' + pal.ball, () => satin(pal.ball)), new THREE.Group(), 0, 2.86, 0.02, 0.46, 0.46, 0.38)).rotation.x = Math.PI / 2;
-      } else if (style === 'ninja') {   // headband with a steel plate
-        const bandMat = M('band' + pal.band, () => matte(pal.band)), g = new THREE.Group(); g.position.set(-0.08, 4.12, 0); g.scale.set(1.04, 1, 0.74); extra.add(g);
-        mesh(new THREE.TorusGeometry(1, 0.07, 8, 40), bandMat, g).rotation.x = Math.PI / 2;
-        mesh(box, M('plate', () => new THREE.MeshStandardMaterial({ color: '#dfe6f0', roughness: 0.2, metalness: 1, envMap: env })), extra, -0.07, 4.12, 0.74, 0.4, 0.18, 0.05);
-        for (const s2 of [-1, 1]) { const t2 = mesh(box, bandMat, extra, -0.08 + s2 * 0.1, 4.0, -0.95, 0.1, 0.05, 0.55); t2.rotation.set(0.5, s2 * 0.3, 0); }
-        accessory(model, head, extra);
-      } else if (style === 'king') {   // gem-set crown, moustache, royal cape
-        mesh(new THREE.CylinderGeometry(0.52, 0.48, 0.26, 28, 1, true), GOLD, extra, -0.12, 4.62, 0);
-        const gem = M('gem', () => glossy('#e0204a', { emissive: '#ff2050', emissiveIntensity: 0.3 }));
-        for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; mesh(cone, GOLD, extra, -0.12 + Math.sin(a) * 0.5, 4.88, Math.cos(a) * 0.5, 0.1, 0.28, 0.1); mesh(sphLo, gem, extra, -0.12 + Math.sin(a) * 0.53, 4.62, Math.cos(a) * 0.53, 0.065); }
-        const mus = M('moustache', () => matte('#5e360c'));
-        for (const s2 of [-1, 1]) { const m = mesh(sphLo, mus, extra, -0.06 + s2 * 0.2, 3.2, 0.74, 0.21, 0.075, 0.07); m.rotation.z = s2 * 0.3; }
-        accessory(model, head, extra);
-        const cape = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.78, 1.25, 20, 4, true, Math.PI * 0.62, Math.PI * 0.76), M('cape' + pal.ball, () => satin(pal.ball, { side: THREE.DoubleSide, roughness: 0.6 })));
-        cape.position.set(0, 2.25, -0.05); accessory(model, torso, cape);
-      }
-    }
-    model.scale.setScalar(GLB_SCALE); body.add(model);
-    const mixer = new THREE.AnimationMixer(model), acts = {};
-    for (const c of heroClips) acts[c.name] = mixer.clipAction(c);
-    for (const n of ['poner_bomba', 'dano', 'morir']) if (acts[n]) { acts[n].setLoop(THREE.LoopOnce); acts[n].clampWhenFinished = true; }
-    const shield = new THREE.Mesh(sph, M('shield', () => new THREE.MeshPhysicalMaterial({ color: '#3df5ff', transparent: true, opacity: 0.22, roughness: 0.05, clearcoat: 1, envMap: env, emissive: '#3df5ff', emissiveIntensity: 0.25, depthWrite: false })));
-    shield.position.y = 0.75; shield.scale.setScalar(0.85); shield.visible = false; body.add(shield);
-    const halo = new THREE.Mesh(new THREE.RingGeometry(0.33, 0.37, 40).rotateX(-Math.PI / 2), M('ring' + pal.trim, () => new THREE.MeshBasicMaterial({ color: pal.trim, transparent: true, opacity: 0.6, toneMapped: false, depthWrite: false })));
-    halo.position.y = 0.015; root.add(halo);
-    const shadow = new THREE.Mesh(shadowGeo, shadowMat); shadow.position.y = 0.012; shadow.scale.setScalar(0.6); root.add(shadow);
-    scene.add(root);
-    return { root, yaw, body, mixer, acts, head, cur: null, placeEnd: 0, lastPlace: 0, shield, ring: halo, shadow, style, glb: true, yawNow: 0, headRest: head ? head.quaternion.clone() : null };
-  }
-  // Which clip the game state calls for, cross-faded; walking and running play at the bomber's speed.
-  function animateHero(o, p, st, dt) {
-    const t = st.t;
-    o.root.position.set(p.x + 0.5, 0, p.y + 0.5);
-    if ((p.placeT || 0) > (o.lastPlace || 0)) o.placeEnd = t + 0.45;   // just set a bomb down
-    o.lastPlace = p.placeT || 0;
-    if (p.placeT > 0) p.placeT -= dt;   // cosmetic crouch timer (the 2D painter used to wind it down)
-    const dance = p.winner || (st.phase === 'clear' && p.human);
-    turn(o, dance ? 0 : FACE_YAW[p.face || 0], dt);
-    const run = (p.speed || 3.3) > 4.3;
-    const want = !p.alive ? 'morir' : dance ? 'victoria' : t < o.placeEnd ? 'poner_bomba' : p.moving ? (run ? 'correr' : 'caminar') : 'idle';
-    const next = o.acts[want];
-    if (next && want !== o.cur) {
-      const prev = o.cur && o.acts[o.cur];
-      next.reset().setEffectiveWeight(1).play();
-      if (prev) next.crossFadeFrom(prev, want === 'poner_bomba' ? 0.08 : 0.16, false);
-      o.cur = want;
-    }
-    if (next) next.setEffectiveTimeScale(want === 'caminar' ? (p.speed || 3.3) / 2.3 : want === 'correr' ? (p.speed || 5) / 3.6 : want === 'poner_bomba' ? 2.3 : 1);
-    if (o.head) o.head.quaternion.copy(o.headRest);   // clips may not key the head, so the tilt below must not accumulate
-    o.mixer.update(dt);
-    // The game camera looks down steeply, which squashes the face until the brows sit on the eyes. Tip the head
-    // back toward the camera, on top of whatever clip plays, so the face reads as it does in the front render.
-    if (o.head) {   // about the body's own side-to-side axis, expressed in the head's parent space
-      const inv = o.head.parent.getWorldQuaternion(hq1).invert();
-      hax.set(1, 0, 0).applyQuaternion(o.body.getWorldQuaternion(hq2)).applyQuaternion(inv).normalize();
-      o.head.quaternion.premultiply(hq3.setFromAxisAngle(hax, HEAD_UP));
-    }
-    let vis = !(p.alive && p.inv > 0 && Math.floor(t * 20) % 2);
-    if (!p.alive && p.deadT > 1.7) vis = false;
-    o.root.visible = vis;
-    o.shield.visible = p.alive && p.shieldT > 0 && (p.shieldT > 3 || Math.floor(t * 10) % 2 === 0);
-    if (o.shield.visible) o.shield.scale.setScalar(0.85 + Math.sin(t * 8) * 0.02);
-    o.ring.visible = p.alive && p.human && st.mode !== 'demo'; o.ring.material.opacity = 0.45 + 0.2 * Math.sin(t * 4);
-  }
-
   const FACE_YAW = [0, -Math.PI / 2, Math.PI / 2, Math.PI];   // DIRS order: down (+z), left, right, up
   const turn = (o, target, dt) => { let d = target - o.yawNow; d = Math.atan2(Math.sin(d), Math.cos(d)); o.yawNow += d * Math.min(1, dt * 14); o.yaw.rotation.y = o.yawNow; };
   function poseBomber(o, p, st, dt) {
@@ -550,7 +414,7 @@ export function makeChars(scene, env) {
     else if (p.inv > 0 && Math.floor(t * 20) % 2) vis = false;
     o.root.visible = vis; o.root.scale.setScalar(Math.max(0.0001, sc));
     o.shield.visible = p.alive && p.shieldT > 0 && (p.shieldT > 3 || Math.floor(t * 10) % 2 === 0);
-    if (o.shield.visible) o.shield.scale.setScalar((o.glb ? 0.85 : 0.66) + Math.sin(t * 8) * 0.02);
+    if (o.shield.visible) o.shield.scale.setScalar(0.66 + Math.sin(t * 8) * 0.02);
     o.ring.visible = p.alive && p.human && st.mode !== 'demo'; o.ring.material.opacity = 0.45 + 0.2 * Math.sin(t * 4);
     o.shadow.scale.setScalar(0.6 * (1 - Math.min(0.5, bob)));
   }
@@ -796,8 +660,8 @@ export function makeChars(scene, env) {
   function update(st, dt) {
     const seenP = new Set(), seenE = new Set();
     for (const p of st.players) {
-      let o = bombers.get(p); if (!o || o.pal !== p.pal || (heroTpl && !o.glb)) { if (o) dispose(o); o = heroTpl ? makeHeroGLB(p.pal) : makeBomber(p.pal); o.pal = p.pal; bombers.set(p, o); }
-      seenP.add(p); if (o.glb) animateHero(o, p, st, dt); else poseBomber(o, p, st, dt);
+      let o = bombers.get(p); if (!o || o.pal !== p.pal) { if (o) dispose(o); o = makeBomber(p.pal); o.pal = p.pal; bombers.set(p, o); }
+      seenP.add(p); poseBomber(o, p, st, dt);
     }
     for (const e of st.enemies) {
       let o = enemies.get(e); if (!o) { o = makeEnemy(e); enemies.set(e, o); }
@@ -810,10 +674,10 @@ export function makeChars(scene, env) {
   // One of each model, for shader warm-up (fx3d compiles them at stage start).
   function samples(pals, defs) {
     const out = [];
-    for (const pal of pals) out.push(heroTpl ? makeHeroGLB(pal) : makeBomber(pal));
+    for (const pal of pals) out.push(makeBomber(pal));
     for (const def of defs) { out.push(makeEnemy({ def, bob: 0 })); if (ENEMY_FACES[def.id]) for (const mode of ENEMY_MODES) enemyFaceTex(def.id, mode, def); }
     for (const pal of pals) for (const mode of FACE_MODES) faceTex(pal, pal.style || 'classic', mode);   // paint every expression up front
     return { remove: () => out.forEach(o => scene.remove(o.root)), dispose: () => out.forEach(dispose) };
   }
-  return { update, samples, textures: () => [...Object.values(faceCache), ...Object.values(enemyFaceCache)].flat(), set onReady(f) { onReady = f; }, get ready() { return !!heroTpl; } };
+  return { update, samples, textures: () => [...Object.values(faceCache), ...Object.values(enemyFaceCache)].flat() };
 }
