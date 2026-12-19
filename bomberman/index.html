@@ -426,7 +426,15 @@ const ENEMIES = [
   { id: 'yeti', name: 'YETI', title: 'Yeti', hint: 'su pisotón congela', power: 'stomp', speed: 1.25, smart: 0.5, wall: false, pts: 30000, col: '#7cc8ff', boss: true },
   { id: 'dragon', name: 'DRAGÓN', title: 'Dragón', hint: 'escupe fuego en línea', power: 'breath', speed: 1.3, smart: 0.5, wall: false, pts: 40000, col: '#ff5a2a', boss: true },
 ];
-const BOSS_OF = { forest: 8, desert: 9, snow: 10, volcano: 11 };   // each world's boss (stages 5, 10, 15, 20)
+const BOSS_OF = { forest: 8, desert: 9, snow: 10, volcano: 11 };
+// Each world past the first adds one floor mechanic (adventure only): quicksand that slows everything down, ice
+// you slide across, lava vents that rumble for a moment and then spout fire on their tile and the four around it.
+const ICE = 1, SAND = 2, VENT = 3, HAZARD = { kind: 'hazard', id: -2 };
+const MECH = {
+  desert: { tile: SAND, rate: 0.13, hint: 'Las arenas movedizas te frenan' },
+  snow: { tile: ICE, rate: 0.17, hint: 'El hielo te hace resbalar' },
+  volcano: { tile: VENT, count: 4, hint: 'Los géiseres de lava avisan antes de estallar' },
+};   // each world's boss (stages 5, 10, 15, 20)
 const ITEMS = {
   bomb: { color: '#3b82f6', c2: '#1e40af', label: '+1 BOMBA' },
   fire: { color: '#f97316', c2: '#b4380c', label: '+1 FUEGO' },
@@ -455,7 +463,7 @@ const CORNERS = [[1, 1], [COLS - 2, ROWS - 2], [COLS - 2, 1], [1, ROWS - 2]];
 const G = {
   mode: 'demo', phase: 'play', phaseT: 0, paused: false, fast: false, t: 0,
   grid: new Uint8Array(N), items: new Array(N).fill(null), fire: new Float32Array(N), fireChain: new Int32Array(N), fireOwner: new Array(N).fill(null),
-  bombGrid: new Array(N).fill(null), danger: new Float32Array(N), ice: new Float32Array(N), warns: [],
+  bombGrid: new Array(N).fill(null), danger: new Float32Array(N), ice: new Float32Array(N), warns: [], tile: new Uint8Array(N), vents: [],
   bombs: [], explosions: [], burning: [], players: [], enemies: [], particles: [], texts: [], falling: [], landed: [],
   exit: null, world: WORLDS.forest, plan: null, stage: 1, score: 0, lives: 3, nextLife: 10000, timeLeft: 300, timeTotal: 300, hurry: false, timeUp: false,
   chainSeq: 0, chainKills: {}, kills: [], shake: 0, flash: 0, hero: null, round: 0, target: 3, difficulty: 1,
@@ -601,6 +609,7 @@ const Sound = (() => {
     die() { if (quiet()) return; osc('square', 660, 70, 0.9, 0.18); osc('triangle', 440, 50, 1.0, 0.3); },
     kick() { if (quiet()) return; osc('triangle', 200, 520, 0.08, 0.3); nz(0.06, 0.3, 4000, 1500, 0, 'highpass'); },
     door() { if (quiet()) return; [60, 67, 72, 79].forEach((m, i) => osc('triangle', mtof(m), 0, 0.35, 0.16, i * 0.08)); },
+    rumble() { if (quiet()) return; nz(1.1, 0.35, 220, 60, 0, 'lowpass', 1.2); osc('sine', 55, 40, 1.0, 0.25); },
     thud() { if (quiet()) return; osc('sine', 95, 38, 0.25, 0.6); nz(0.12, 0.4, 1500, 200); },
     oneup() { if (quiet()) return; [76, 79, 88, 84, 86, 91].forEach((m, i) => osc('square', mtof(m), 0, 0.08, 0.12, i * 0.07)); },
     click() { if (loud()) return; osc('triangle', 720, 940, 0.05, 0.16); },
@@ -942,7 +951,7 @@ function resetWorld() {
   G.particles.length = 0; G.texts.length = 0; G.falling.length = 0; G.landed.length = 0;
   G.exit = null; G.chainKills = {}; G.kills.length = 0; G.shake = 0; G.flash = 0; G.fast = false; G.fieldT = 0;
   G.sudden = false; G.suddenIdx = 0; G.suddenT = 0; G.hurry = false; G.timeUp = false; G.freezeT = 0;
-  G.ice.fill(0); G.warns.length = 0;
+  G.ice.fill(0); G.warns.length = 0; G.tile.fill(0); G.vents.length = 0;
 }
 // Builds the arena from the world's level rules (js/levels.js) and keeps the plan for the renderer.
 function buildArena(rng, density, protect, layout) {
@@ -1017,10 +1026,17 @@ function startStage() {
       const j = empties.splice(k, 1)[0];
       if (j !== undefined) G.enemies.push(makeEnemy(type, j % COLS, (j / COLS) | 0));
     });
+  const mech = MECH[G.world.id];
+  if (mech) {   // the world's floor mechanic, away from the start corner
+    const spots = (mech.tile === VENT ? LevelGen.cellsOf(plan, EMPTY, rng) : LevelGen.cellsOf(plan, EMPTY, rng).concat(LevelGen.cellsOf(plan, SOFT, rng))).filter(j => G.grid[j] !== HARD && !isBorder(j % COLS, (j / COLS) | 0) && manhattan(j, 1, 1) >= 4 && !(plan.pool && plan.pool[j]));
+    if (mech.tile === VENT) {
+      for (const j of spots) { if (G.vents.length >= mech.count) break; if (G.vents.every(v => manhattan(j, v.j % COLS, (v.j / COLS) | 0) >= 4)) { G.vents.push({ j, t: 6 + G.vents.length * 2.3 }); G.tile[j] = VENT; } }
+    } else for (const j of spots) if (rng() < mech.rate) G.tile[j] = mech.tile;
+  }
   G.timeLeft = G.timeTotal = 300; G.phase = 'intro'; G.phaseT = 0;
   buildSprites(); buildBg();
   if (boss) banner(`NIVEL ${s} · ¡JEFE!`, `Derrota al ${bossDef.title}${bossDef.hint ? ' · ' + bossDef.hint : ''}`, 2.2, 'warn');
-  else if (s > 1 && worldForStage(s - 1) !== G.world) banner(`MUNDO ${G.world.name}`, `Nivel ${s} · ¡un mundo nuevo!`, 2, 'warn');
+  else if (s > 1 && worldForStage(s - 1) !== G.world) banner(`MUNDO ${G.world.name}`, mech ? mech.hint : `Nivel ${s} · ¡un mundo nuevo!`, 2.4, 'warn');
   else banner(`NIVEL ${s}`, s === 1 ? 'Rompe bloques, vence a todos y entra al portal' : `Mundo ${G.world.name}`, 1.6);
   store.set('lastStage', s); if (s > store.get('maxStage', 1)) store.set('maxStage', s);
   store.set('save', Object.assign({ stage: s, nextLife: G.nextLife }, G.snapshot));
@@ -1205,14 +1221,22 @@ function updatePlayer(p, dt) {
   let moved = 0;
   if (p.human) {
     const d = readDir();
+    const here = idx(Math.round(p.x), Math.round(p.y)), floor = G.mode === 'adventure' ? G.tile[here] : 0, onIce = floor === ICE && G.grid[here] === EMPTY;
     if (d.p) {
-      const dist = p.speed * dt * (G.ice[idx(Math.round(p.x), Math.round(p.y))] > 0 ? 0.6 : 1), last = p.lastDir;
+      const dist = p.speed * dt * (G.ice[here] > 0 ? 0.6 : 1) * (floor === SAND ? 0.55 : onIce ? 1.2 : 1), last = p.lastDir;
       moved = moveEntity(p, d.p, dist); let used = d.p;
       if (moved < 1e-4 && d.s) { moved = moveEntity(p, d.s, dist); used = d.s; }
       // Turn buffering: a turn pressed early keeps you rolling the old way until the corridor opens.
       if (moved < 1e-4 && last && last[0] * d.p[0] + last[1] * d.p[1] === 0) { moved = moveEntity(p, last, dist); used = last; }
       if (moved < 1e-4) p.face = faceOf(d.p[0], d.p[1]); else p.lastDir = used;
-    } else p.lastDir = null;
+      p.slide = onIce && moved > 1e-4 ? used : null;
+    } else {
+      p.lastDir = null;
+      if (onIce && p.slide) {   // on ice you keep sliding the way you were going until you leave it or hit something
+        moved = moveEntity(p, p.slide, p.speed * dt * 1.15);
+        if (moved < 1e-4) p.slide = null; else if (Math.random() < dt * 20) addP({ kind: 'smoke', x: p.x + rnd(-0.15, 0.15), y: p.y + 0.35, vx: 0, vy: -0.2, life: 0.35, size: 0.08, color: '#eaf6ff' });
+      } else p.slide = null;
+    }
     if (input.bomb) { input.bomb = false; if ((p.throw && gloveBomb(p) && throwBomb(p)) || placeBomb(p)) haptic('light'); }   // with the glove, a bomb under or in front of you is thrown first
     if (input.det) { input.det = false; detonate(p); }
   } else moved = updateBot(p, dt);
@@ -1435,7 +1459,7 @@ function collisions() {
     if (!e.alive || e.spawnT > 0 || e.under) continue;
     const j = idx(Math.round(e.x), Math.round(e.y));
     // a boss's own fire never hurts its side
-    if (G.fire[j] > 0 && !(G.fireOwner[j] && G.fireOwner[j].kind === 'enemy')) { if (e.def.boss) hitBoss(e, G.fireChain[j]); else killEnemy(e, G.fireChain[j]); }
+    if (G.fire[j] > 0 && !(G.fireOwner[j] && (G.fireOwner[j].kind === 'enemy' || G.fireOwner[j].kind === 'hazard'))) { if (e.def.boss) hitBoss(e, G.fireChain[j]); else killEnemy(e, G.fireChain[j]); }
   }
 }
 function hitBoss(e, chain) {
@@ -1567,7 +1591,8 @@ function updateEnemies(dt) {
     }
     // Wall-walkers ooze slowly through blocks, so there's time to catch them coming out.
     const inBlock = e.def.wall && (G.grid[idx(e.tx, e.ty)] === SOFT || G.grid[idx(Math.round(e.x), Math.round(e.y))] === SOFT);
-    const sp = e.speed * (e.under ? 2 : inBlock ? 0.5 : 1) * dt, ddx = e.tx - e.x, ddy = e.ty - e.y;
+    const sand = G.tile[idx(Math.round(e.x), Math.round(e.y))] === SAND && !e.def.boss && !e.def.wall;   // floaters and bosses skim over it
+    const sp = e.speed * (e.under ? 2 : inBlock ? 0.5 : 1) * (sand ? 0.6 : 1) * dt, ddx = e.tx - e.x, ddy = e.ty - e.y;
     if (Math.abs(ddx) + Math.abs(ddy) <= sp) {
       e.x = e.tx; e.y = e.ty; e.px = e.tx; e.py = e.ty; chooseDir(e);
       if (e.def.boss && e.restCd <= 0 && !e.under) { e.restT = 1.3; e.restCd = 4 + Math.random() * 2; }
@@ -1664,9 +1689,52 @@ function bossPower(e, dt) {
 }
 function updateHazards(dt) {
   for (let j = 0; j < N; j++) if (G.ice[j] > 0) G.ice[j] -= dt;
+  if (G.phase === 'play') for (const v of G.vents) {
+    const before = v.t; v.t -= dt;
+    const x = v.j % COLS, y = (v.j / COLS) | 0;
+    if (before > 1.2 && v.t <= 1.2) {   // rumble and mark its tiles first
+      v.tiles = [v.j, ...DIRS.map(([dx, dy]) => idx(x + dx, y + dy)).filter(j => G.grid[j] === EMPTY)];
+      warnTiles(v.tiles, 1.2, '#ff4a1a'); Sound.play.rumble();
+    }
+    if (v.t <= 1.2 && Math.random() < dt * 18) addP({ kind: 'smoke', x: x + rnd(-0.25, 0.25), y: y + 0.2, vx: 0, vy: rnd(-1.2, -0.5), life: 0.6, size: rnd(0.1, 0.2), color: '#5a4038' });
+    if (v.t <= 0) {
+      const chain = ++G.chainSeq, arms = [0, 0, 0, 0];
+      for (const j of v.tiles || [v.j]) if (G.grid[j] === EMPTY) { ignite(j, chain, HAZARD); const ob = G.bombGrid[j]; if (ob) { if (!ob.chain) ob.chain = chain; ob.timer = Math.min(ob.timer, 0.07); } }
+      DIRS.forEach(([dx, dy], d) => { if ((v.tiles || []).includes(idx(x + dx, y + dy))) arms[d] = 1; });
+      G.explosions.push({ x, y, arms, t: 0, dur: 0.62, power: 1 }); fxExplosion(x, y, arms, 1);
+      G.shake = Math.min(1, G.shake + 0.25); Sound.play.boom((x - (COLS - 1) / 2) / ((COLS - 1) / 2), 1);
+      v.t = 7 + Math.random() * 3; v.tiles = null;
+    }
+  }
   for (let i = G.warns.length - 1; i >= 0; i--) if ((G.warns[i].t -= dt) <= 0) G.warns.splice(i, 1);
 }
 // Floor marks: tiles a boss is about to hit (pulsing) and ice left by the yeti.
+function drawFloorTiles() {
+  if (G.mode !== 'adventure' || !MECH[G.world.id]) return;
+  for (let j = 0; j < N; j++) {
+    const k = G.tile[j]; if (!k || G.grid[j] !== EMPTY) continue;
+    const x = j % COLS, y = (j / COLS) | 0, cx = SX(x), cy = SY(y); onBoard(x, y, true);
+    if (k === ICE) {
+      ctx.globalAlpha = 0.62; ctx.fillStyle = '#cfeeff'; rr(ctx, cx - T * 0.47, cy - T * 0.47, T * 0.94, T * 0.94, T * 0.1); ctx.fill();
+      ctx.globalAlpha = 0.85; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = T * 0.035; ctx.beginPath();
+      ctx.moveTo(cx - T * 0.3, cy + T * 0.05); ctx.lineTo(cx - T * 0.05, cy - T * 0.25); ctx.moveTo(cx + T * 0.02, cy + T * 0.3); ctx.lineTo(cx + T * 0.3, cy + T * 0.02); ctx.stroke();
+    } else if (k === SAND) {
+      const a = G.t * 1.6 + j;   // a slowly turning sink of darker sand
+      ctx.globalAlpha = 0.85; const g = ctx.createRadialGradient(cx, cy, T * 0.04, cx, cy, T * 0.48); g.addColorStop(0, '#4a2e10'); g.addColorStop(0.6, 'rgba(120,80,34,0.75)'); g.addColorStop(1, 'rgba(150,104,48,0)'); ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(cx, cy, T * 0.48, 0, Math.PI * 2); ctx.fill();
+      ctx.lineWidth = T * 0.04;
+      for (let i = 0; i < 3; i++) { ctx.globalAlpha = 0.75; ctx.strokeStyle = i % 2 ? '#f2d39a' : '#7a5222'; ctx.beginPath(); ctx.arc(cx, cy, T * (0.1 + i * 0.11), a * (1 + i * 0.3) + i * 2, a * (1 + i * 0.3) + i * 2 + 2.4); ctx.stroke(); }
+    } else if (k === VENT) {
+      const v = G.vents.find(v => v.j === j), hot = v && v.t < 1.2 ? 1 - v.t / 1.2 : 0;
+      ctx.globalAlpha = 1; ctx.fillStyle = '#2a1a16'; ell(cx, cy, T * 0.36, T * 0.3); ctx.fill();
+      ctx.strokeStyle = '#5a3a30'; ctx.lineWidth = T * 0.06; ctx.stroke();
+      const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, T * 0.26); g.addColorStop(0, hot ? '#fff2a0' : '#ff9a2a'); g.addColorStop(1, 'rgba(255,60,10,0)');
+      ctx.fillStyle = g; ctx.globalAlpha = 0.55 + 0.25 * Math.sin(G.t * 3 + j) + hot * 0.4; ell(cx, cy, T * (0.24 + hot * 0.08), T * (0.2 + hot * 0.06)); ctx.fill();
+      glow(cx, cy, T * (0.6 + hot * 0.7), glowOf('#ff6a1a'), 0.25 + hot * 0.5);
+    }
+  }
+  ctx.globalAlpha = 1;
+}
 function drawHazards() {
   for (let j = 0; j < N; j++) {
     const v = G.ice[j]; if (v <= 0) continue;
@@ -1974,7 +2042,7 @@ function render() {
   if (PROJ) { onScreen(); ctx.rect(-T, Math.max(0, TOPBAR - T * 0.4), W + 2 * T, H + T); }
   else { const clipTop = Math.max(FY, TOPBAR - T * 0.4); ctx.rect(FX, clipTop, COLS * T, FY + ROWS * T - clipTop); }   // tall heroes may peek into the HUD band
   ctx.clip();
-  drawExit(); drawItems(); drawHazards(); drawSoftBlocks(); drawBurning(); drawBombs(); drawExplosions(); drawFalling();
+  drawExit(); drawFloorTiles(); drawItems(); drawHazards(); drawSoftBlocks(); drawBurning(); drawBombs(); drawExplosions(); drawFalling();
   const ents = [];
   for (const p of G.players) ents.push(p);
   for (const e of G.enemies) ents.push(e);
