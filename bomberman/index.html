@@ -107,6 +107,9 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--
   background:radial-gradient(circle at 35% 28%,#ff9a6a,#ff4a26 46%,#a8180a);border:3px solid rgba(255,255,255,.4);
   box-shadow:0 7px 0 #6e1205,0 14px 26px rgba(0,0,0,.55)}
 #bombBtn svg{width:66px;height:66px;filter:drop-shadow(0 3px 0 rgba(0,0,0,.35))}
+#controls.side #stick{width:146px;height:146px;margin:-73px 0 0 -73px}
+#controls.side #bombBtn{width:112px;height:112px;margin:-56px 0 0 -56px}
+#controls.side #detBtn{width:76px;height:76px;margin:-38px 0 0 -38px}
 #detBtn{width:84px;height:84px;margin:-42px 0 0 -42px;
   background:radial-gradient(circle at 35% 28%,#8fd0ff,#2f7dff 50%,#14399e);border:3px solid rgba(255,255,255,.4);
   box-shadow:0 6px 0 #0c2466,0 12px 22px rgba(0,0,0,.5)}
@@ -762,7 +765,7 @@ let ctx = canvas.getContext('2d');
 const bg = document.createElement('canvas'), bctx = bg.getContext('2d');
 // dprCap: 2× is sharp on any phone; 3× would more than double the pixels every layer fills each frame.
 let dprCap = settings.saver ? 1.25 : 2, W = 0, H = 0, DPR = 1, T = 24, FX = 0, FY = 0, portrait = true;
-const BUILD = 'bomblast-v48';   // this page's build: must match CACHE in sw.js
+const BUILD = 'bomblast-v49';   // this page's build: must match CACHE in sw.js
 let updateReady = false;   // live updates (see checkUpdate)
 let SA = { t: 0, r: 0, b: 0, l: 0 }, ctrl = {};
 const SPR = {}, glowCache = {};
@@ -791,7 +794,8 @@ function readSafe() {
 const CROP = 0.65, EC = COLS - 2 * CROP, ER = ROWS - 2 * CROP;
 // VY0 = field top in background-canvas space; VY = field top on screen (VY0 - CAM).
 // In landscape the board is zoomed in and the camera scrolls vertically to follow you.
-let TOPBAR = 0, VX = 0, VY = 0, VW = 0, VH = 0, VX0 = 0, VY0 = 0, CAM = 0, CAMX = 0, BW = 0, BH = 0, zoomed = false;
+let TOPBAR = 0, VX = 0, VY = 0, VW = 0, VH = 0, VX0 = 0, VY0 = 0, CAM = 0, CAMX = 0, BW = 0, BH = 0, zoomed = false, side = false;
+const SIDE_W = 152;   // landscape side layout: width of each control margin
 function applyCam(c, cx = CAMX) { CAM = c; CAMX = cx; VY = VY0 - c; VX = VX0 - cx; FX = VX - CROP * T; FY = VY - CROP * T; }
 function camTarget() {
   if (!zoomed) return 0;
@@ -819,8 +823,8 @@ function layout() {
   hud.classList.remove('land'); hud.style.left = ''; hud.style.width = '';
   if (portrait) {
     // Field and power-ups sit centred in the space between the HUD and the control pad.
-    zoomed = false; TOPBAR = 0;
-    const top = SA.t + 52, ctlH = 236;
+    zoomed = false; side = false; TOPBAR = 0;
+    const top = SA.t + 52, ctlH = H < W * 1.6 ? 200 : 236;   // squarish screens (a foldable's): a shorter control strip, a bigger arena
     const maxW = W - 8 - SA.l - SA.r, maxH = H - top - SA.b - ctlH - 44;
     T = Math.max(8, Math.floor(Math.min(maxW / EC, maxH / ER) * DPR) / DPR);
     const block = T * ER + 44, spare = Math.max(0, H - SA.b - ctlH - top - block);
@@ -829,28 +833,44 @@ function layout() {
     const y0 = VY0 + T * (ER + CROP), y1 = H - SA.b, mid = y0 + 44 + (y1 - y0 - 44) * 0.5;
     ctrl = { stickX: W * 0.27, stickY: mid, bombX: W * 0.76, bombY: mid + 4, detX: W * 0.76 - 100, detY: mid - 78, zoneTop: y0 };
     pw.className = ''; Object.assign(pw.style, { left: '8px', right: '8px', width: '', top: (y0 + 8) + 'px' });
-    $('controls').classList.remove('ghost'); hud.classList.remove('over');
+    $('controls').classList.remove('ghost', 'side'); hud.classList.remove('over');
   } else {
     // The whole map (border wall included) as large as fits below the HUD band; controls float over it,
     // almost transparent, and the board stays clear of the Dynamic Island / home bar.
     zoomed = true;
     TOPBAR = SA.t + 46;                                   // HUD band: the board starts below it
     const usableH = H - TOPBAR - SA.b - 4, usableW = W - SA.l - SA.r;
-    T = Math.max(8, Math.floor(Math.min(usableH / ROWS, usableW / COLS) * DPR) / DPR);
-    const fw = T * EC;
-    VX0 = snap(fw <= usableW ? SA.l + (usableW - fw) / 2 : SA.l + 4); VY0 = snap(TOPBAR + 2 + CROP * T + Math.max(0, usableH - ROWS * T) / 2);
-    const r = Math.min(100, H * 0.27);
-    ctrl = { stickX: SA.l + r + 4, stickY: H - SA.b - r, bombX: W - SA.r - r + 6, bombY: H - SA.b - r + 4, detX: W - SA.r - r - 6, detY: H - SA.b - r * 2 - 50, zoneTop: 0 };
+    // Big, squarish screens (a foldable's inner screen, a tablet): the whole arena at once, with the stick and the
+    // buttons in the margins beside it instead of over it. Phones keep the closer, scrolling view.
+    const sideT = Math.min(usableH / (ROWS - 0.84), (usableW - 2 * SIDE_W) / EC);
+    side = W < H * 1.8 && sideT >= 30;
+    if (side) {
+      T = Math.max(8, Math.floor(Math.min(usableH / ROWS, (usableW - 2 * SIDE_W) / EC) * DPR) / DPR);
+      VX0 = snap(SA.l + (usableW - T * EC) / 2); VY0 = snap(TOPBAR + 2 + CROP * T + Math.max(0, usableH - ROWS * T) / 2);
+      const cy = H - SA.b - Math.min(120, usableH * 0.24), lx = SA.l + SIDE_W / 2, rx = W - SA.r - SIDE_W / 2;
+      ctrl = { stickX: lx, stickY: cy, bombX: rx, bombY: cy + 4, detX: rx, detY: cy - 118, zoneTop: 0 };
+      $('controls').classList.remove('ghost'); $('controls').classList.add('side');
+    } else {
+      T = Math.max(8, Math.floor(Math.min(usableH / ROWS, usableW / COLS) * DPR) / DPR);
+      const fw = T * EC;
+      VX0 = snap(fw <= usableW ? SA.l + (usableW - fw) / 2 : SA.l + 4); VY0 = snap(TOPBAR + 2 + CROP * T + Math.max(0, usableH - ROWS * T) / 2);
+      const r = Math.min(100, H * 0.27);
+      ctrl = { stickX: SA.l + r + 4, stickY: H - SA.b - r, bombX: W - SA.r - r + 6, bombY: H - SA.b - r + 4, detX: W - SA.r - r - 6, detY: H - SA.b - r * 2 - 50, zoneTop: 0 };
+      $('controls').classList.add('ghost'); $('controls').classList.remove('side');
+    }
     pw.className = 'band'; Object.assign(pw.style, { left: (W / 2) + 'px', right: 'auto', width: 'auto', top: (SA.t + 8) + 'px' });
-    $('controls').classList.add('ghost'); hud.classList.add('over');
+    hud.classList.add('over');
   }
   VW = T * EC; VH = T * ER;
   BH = Math.max(H, VY0 + VH + CROP * T + SA.b + 10); BW = Math.max(W, VX0 + VW + SA.r + 10);
   if (B3) {   // room for the 3D arena: between the HUD and the power-ups (portrait) or below the HUD band (landscape)
     const fit = portrait ? { x: SA.l + 2, y: SA.t + 52, w: W - SA.l - SA.r - 4, h: VY0 + T * (ER + CROP) - SA.t - 52 }
+      : side ? { x: SA.l + SIDE_W, y: TOPBAR + 2, w: W - SA.l - SA.r - 2 * SIDE_W, h: H - TOPBAR - SA.b - 4 }
       : { x: SA.l, y: TOPBAR + 2, w: W - SA.l - SA.r, h: H - TOPBAR - SA.b - 4 };
+    // the closer landscape view aims at about 37 px tiles: phones get the full 1.45×, larger screens less
+    const zoom = portrait || side ? 1 : Math.min(1.45, Math.max(1, 37 / T));
     // landscape: the outer edge of the wall may slip under the HUD band so the arena itself can be bigger
-    B3.setWorld(G.world); B3.resize({ W, H, DPR, T, fit, orient: portrait ? 'portrait' : 'landscape', crop: portrait ? { x: CROP, top: 0, bottom: 0 } : { x: 0, top: 0.62, bottom: 0.22 }, zoom: portrait ? 1 : 1.45 }); if (F3) F3.resize(W, H, DPR);
+    B3.setWorld(G.world); B3.resize({ W, H, DPR, T, fit, orient: portrait || side ? 'portrait' : 'landscape', crop: portrait ? { x: CROP, top: 0, bottom: 0 } : side ? { x: CROP, top: 0.62, bottom: 0.22 } : { x: 0, top: 0.62, bottom: 0.22 }, zoom }); if (F3) F3.resize(W, H, DPR);
   }
   CAMX = 0; applyCam(camTarget(), camTargetX());
   placeAt($('bombBtn'), ctrl.bombX, ctrl.bombY);
@@ -858,7 +878,7 @@ function layout() {
   if (input.stick.id === null) stickRest();
   $('banner').style.top = (zoomed ? H * 0.45 : VY0 + VH * 0.45) + 'px';
   buildSprites(); buildBg();
-  $('rotateHint').hidden = !portrait || !('ontouchstart' in window);
+  $('rotateHint').hidden = !portrait || H < W * 1.6 || !('ontouchstart' in window);   // squarish screens: portrait is as big
 }
 function placePowers() { /* positioned in layout() */ }
 function placeAt(el, x, y) { el.style.transform = `translate(${x}px,${y}px)`; }
@@ -2892,7 +2912,7 @@ function updateTitle() {
   const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   let framed = false; try { framed = window.self !== window.top; } catch (e) { framed = true; }
   $('installHint').hidden = !(ios && !navigator.standalone && !framed);
-  $('rotateHint').hidden = !portrait || !('ontouchstart' in window);
+  $('rotateHint').hidden = !portrait || H < W * 1.6 || !('ontouchstart' in window);   // squarish screens: portrait is as big
 }
 function syncToggles() {
   for (const b of document.querySelectorAll('.tog')) { const on = !!settings[b.dataset.k]; b.classList.toggle('on', on); b.querySelector('span').textContent = on ? 'SÍ' : 'NO'; }
