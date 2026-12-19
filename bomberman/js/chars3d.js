@@ -86,6 +86,9 @@ export function makeChars(scene, env) {
     for (let i = 0; i < p.count; i++) { faceDir(-FW + (p.getX(i) + 0.5) * 2 * FW, FT + (0.5 - p.getY(i)) * (FB - FT), v); onHelmet(v, 0.003); p.setXYZ(i, v.x, v.y, v.z); }
     g.computeVertexNormals(); return g;
   })();
+  // the hero's lit fuse: a cord curling up and back off the top of the helmet
+  const FUSE_CURVE = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0.02, 0), new THREE.Vector3(0.0, 0.08, -0.015), new THREE.Vector3(0.045, 0.13, -0.035), new THREE.Vector3(0.1, 0.14, -0.01)]);
+  const FUSE = new THREE.TubeGeometry(FUSE_CURVE, 16, 0.02, 7, false), FUSE_END = FUSE_CURVE.getPoint(1);
   const rimGeo = (() => {   // the raised lip framing the face opening
     const pts = [], seg = (x0, y0, x1, y1) => { for (let i = 0; i < 12; i++) pts.push([x0 + (x1 - x0) * i / 12, y0 + (y1 - y0) * i / 12]); };
     const arc = (cx, cy, a0) => { for (let i = 0; i < 10; i++) { const a = a0 + i / 10 * Math.PI / 2; pts.push([cx + Math.cos(a) * FRR, cy + Math.sin(a) * FRR]); } };
@@ -213,15 +216,17 @@ export function makeChars(scene, env) {
   function makeBomber(pal) {
     const style = pal.style || 'classic', root = new THREE.Group(), tilt = new THREE.Group(), yaw = new THREE.Group(), body = new THREE.Group();
     root.add(tilt); tilt.add(yaw); yaw.add(body); tilt.rotation.x = -TILT; root.scale.setScalar(SCALE);
-    const white = M('suitWhite', () => satin('#f7f7fb'));
-    const stripe = M('stripe', () => satin('#c6bff0'));
+    // Bomblast's own bomber: a coloured helmet with a dark visor and glowing eyes, ear pods, a lit fuse on top,
+    // a jumpsuit with matching limbs and knee pads, and chunky gloves and boots
+    const limb = M('limb' + pal.limb, () => satin(pal.limb || pal.suit2));
+    const pod = M('pod' + pal.pod, () => glossy(pal.pod || '#fff1d6'));
     const suit = M('suit' + pal.suit, () => satin(pal.suit, { side: THREE.DoubleSide })), shirt = M('shirt' + pal.shirt, () => satin(pal.shirt, { roughness: 0.55, clearcoat: 0.2 }));
     const glove = M('glove' + pal.glove, () => glossy(pal.glove)), boot = M('boot' + pal.boot, () => glossy(pal.boot));
-    // legs: slim white with two stripes at the knee, chunky cuffed boots with a rounded toe
+    // legs: suit-coloured with a rounded knee pad, chunky cuffed boots with a rounded toe
     const legs = [-1, 1].map(s => {
       const hip = new THREE.Group(); hip.position.set(s * 0.068, 0.37, 0); body.add(hip);
-      capsule(hip, white, 0.048, 0.3, 0, -0.14, 0);
-      for (const y of [-0.15, -0.18]) mesh(ring, stripe, hip, 0, y, 0, 0.049, 0.049, 0.06).rotation.x = Math.PI / 2;
+      capsule(hip, limb, 0.05, 0.3, 0, -0.14, 0);
+      mesh(sphLo, pod, hip, 0, -0.16, 0.034, 0.04, 0.034, 0.026);
       const foot = new THREE.Group(); foot.position.y = -0.3; hip.add(foot);
       mesh(cyl, boot, foot, 0, 0.035, 0, 0.068, 0.075, 0.068);
       mesh(ring, boot, foot, 0, 0.072, 0, 0.068, 0.068, 0.12).rotation.x = Math.PI / 2;
@@ -231,21 +236,25 @@ export function makeChars(scene, env) {
     // torso: shirt, open short-sleeved jacket, belt with a big gold buckle
     const torso = new THREE.Group(); torso.position.y = 0.52; body.add(torso);
     const classic = style === 'classic', bw = classic ? 0.142 : 0.112, bd = classic ? 0.122 : 0.092;
-    if (classic) mesh(sph, suit, torso, 0, -0.005, 0, 0.165, 0.165, 0.142);   // the hero: a round, all-blue suit
-    else {
+    if (classic) {   // the hero: a round jumpsuit with a cream chest plate carrying a little bomb emblem
+      mesh(sph, suit, torso, 0, -0.005, 0, 0.165, 0.165, 0.142);
+      mesh(sph, shirt, torso, 0, 0.005, 0.1, 0.105, 0.1, 0.05);
+      mesh(sphLo, INK, torso, -0.008, -0.008, 0.147, 0.032, 0.032, 0.013);
+      mesh(box, INK, torso, 0.006, 0.026, 0.146, 0.018, 0.014, 0.01).rotation.z = -0.6;
+      mesh(sphLo, M('emblemSpark', () => new THREE.MeshBasicMaterial({ color: '#ffb21f', toneMapped: false })), torso, 0.022, 0.044, 0.143, 0.012);
+    } else {
       mesh(cap, shirt, torso, 0, 0.0, 0, 0.21, 0.12, 0.17);
       mesh(new THREE.CylinderGeometry(1, 1.06, 1, 24, 1, true, 0.62, Math.PI * 2 - 1.24), suit, torso, 0, 0.02, 0, 0.122, 0.2, 0.1);
       for (const s of [-1, 1]) { const lap = mesh(box, suit, torso, s * 0.05, 0.09, 0.093, 0.045, 0.06, 0.012); lap.rotation.set(-0.25, 0, s * 0.5); }   // collar flaps
     }
     mesh(cyl, INK, torso, 0, -0.1, 0, bw, 0.042, bd);
-    mesh(box, GOLD, torso, 0, -0.1, bd + 0.002, 0.07, 0.05, 0.014); mesh(box, INK, torso, 0, -0.1, bd + 0.009, 0.038, 0.024, 0.006);
-    mesh(sph, white, torso, 0, -0.15, 0, 0.1, 0.06, 0.085);
-    // arms: short sleeve, slim white arm with a stripe, big cuffed boxing-glove mitten
+    mesh(cyl, GOLD, torso, 0, -0.1, bd + 0.004, 0.034, 0.014, 0.034).rotation.x = Math.PI / 2;   // round buckle
+    mesh(sph, limb, torso, 0, -0.15, 0, 0.1, 0.06, 0.085);
+    // arms: short sleeve, suit-coloured arm, big cuffed mitten
     const arms = [-1, 1].map(s => {
       const sh = new THREE.Group(); sh.position.set(s * 0.14, 0.61, 0); body.add(sh);
       if (!classic) { mesh(new THREE.CylinderGeometry(1, 1.15, 1, 16, 1, true), suit, sh, 0, -0.03, 0, 0.05, 0.08, 0.05); mesh(sph, suit, sh, 0, 0.0, 0, 0.05); }
-      capsule(sh, white, 0.032, 0.2, 0, -0.1, 0);
-      mesh(ring, stripe, sh, 0, -0.12, 0, 0.033, 0.033, 0.05).rotation.x = Math.PI / 2;
+      capsule(sh, limb, 0.034, 0.2, 0, -0.1, 0);
       const hand = new THREE.Group(); hand.position.y = -0.22; sh.add(hand);
       mesh(cyl, glove, hand, 0, 0.03, 0, 0.05, 0.05, 0.05);
       mesh(sph, glove, hand, 0, -0.03, 0.012, 0.075, 0.08, 0.072);
@@ -253,25 +262,34 @@ export function makeChars(scene, env) {
       sh.rotation.z = s * 0.14;
       return { sh, hand };
     });
-    // head: the helmet with its framed face opening; the sprite's face is painted inside, with relief (bump) and
-    // gloss (clearcoat) maps so the eyes and brows catch the light like moulded, lacquered shapes
+    // head: the coloured helmet with a darker lip round the visor; the visor is painted dark glass with glowing eyes
+    // (colour, relief, gloss and an emissive pass, so the eyes light up through the bloom)
     const HR = HEAD_R, head = new THREE.Group(); head.position.y = 0.91; body.add(head);
-    const helmetMat = M('helmet', () => glossy('#ffffff', { roughness: 0.3, clearcoat: 0.9, envMapIntensity: 0.9 }));
-    mesh(helmetGeo, helmetMat, head); mesh(rimGeo, helmetMat, head);
+    const helmetMat = M('helmet' + pal.helm, () => glossy(pal.helm || '#ff8a1f', { roughness: 0.3, clearcoat: 0.9, envMapIntensity: 0.9 }));
+    mesh(helmetGeo, helmetMat, head); mesh(rimGeo, M('helmetRim' + pal.helm2, () => glossy(pal.helm2 || '#b8500c', { roughness: 0.35 })), head);
     const face = faceTex(pal, style, 'normal');
-    const faceMat = new THREE.MeshPhysicalMaterial({ map: face[0], bumpMap: face[1], bumpScale: 1.6, clearcoat: 1, clearcoatMap: face[2], clearcoatRoughness: 0.08, roughness: 0.6, metalness: 0, alphaTest: 0.5, envMap: env, envMapIntensity: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+    const faceMat = new THREE.MeshPhysicalMaterial({ map: face[0], bumpMap: face[1], bumpScale: 0.6, clearcoat: 1, clearcoatMap: face[2], clearcoatRoughness: 0.04, roughness: 0.25, metalness: 0, alphaTest: 0.5, envMap: env, envMapIntensity: 0.9,
+      emissive: pal.eye || '#5ff6ff', emissiveMap: face[3], emissiveIntensity: 1.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
     head.add(new THREE.Mesh(faceGeo, faceMat));
+    // ear pods with a small light in the eye colour
+    const podLight = M('podLight' + pal.eye, () => new THREE.MeshBasicMaterial({ color: pal.eye || '#5ff6ff', toneMapped: false }));
+    for (const s of [-1, 1]) {
+      mesh(cyl, pod, head, s * 0.282, -0.01, -0.015, 0.088, 0.07, 0.088).rotation.z = Math.PI / 2;
+      mesh(cyl, podLight, head, s * 0.318, -0.01, -0.015, 0.038, 0.012, 0.038).rotation.z = Math.PI / 2;
+    }
     const eyes = [];
-    let antenna = null;
-    if (style === 'classic') {
-      antenna = new THREE.Group(); antenna.position.y = HR.y - 0.03; head.add(antenna);
-      mesh(cone, white, antenna, 0, 0.07, 0, 0.055, 0.16, 0.055);
-      mesh(sph, M('ball' + pal.ball, () => glossy(pal.ball, { clearcoat: 1, emissive: pal.ball, emissiveIntensity: 0.2 })), antenna, 0, 0.2, 0, 0.075);
+    let antenna = null, spark = null;
+    if (style === 'classic') {   // a short lit fuse on top: a cap, a curled cord and a flickering spark
+      antenna = new THREE.Group(); antenna.position.y = HR.y - 0.02; head.add(antenna);
+      mesh(cyl, M('helmetRim' + pal.helm2, () => glossy(pal.helm2 || '#b8500c', { roughness: 0.35 })), antenna, 0, 0.01, 0, 0.065, 0.06, 0.065);
+      antenna.add(new THREE.Mesh(FUSE, M('fuseCord', () => matte('#e3bd7e', { roughness: 0.85 }))));
+      spark = new THREE.Group(); spark.position.copy(FUSE_END); antenna.add(spark);
+      mesh(sphLo, M('sparkCore', () => new THREE.MeshBasicMaterial({ color: '#fff6c8', toneMapped: false })), spark, 0, 0, 0, 0.034);
+      mesh(sphLo, M('sparkFlare', () => new THREE.MeshBasicMaterial({ color: pal.ball || '#ffb21f', transparent: true, opacity: 0.55, depthWrite: false, toneMapped: false })), spark, 0, 0, 0, 0.07);
     } else if (style === 'punk') {
       antenna = new THREE.Group(); antenna.position.y = HR.y - 0.08; head.add(antenna);
       const crest = M('crest' + pal.ball, () => glossy(pal.ball));
       for (const [z, len, a] of [[0.12, 0.2, 0.5], [0.02, 0.27, 0.15], [-0.09, 0.26, -0.2], [-0.19, 0.2, -0.55]]) { const c = mesh(cone, crest, antenna, 0, 0.08, z, 0.045, len, 0.06); c.rotation.x = a; }
-      const band = mesh(box, M('bandage', () => matte('#fff4e0')), faceDecal(head, 0.14, 0.1), 0, 0, 0, 0.08, 0.026, 0.008); band.rotation.z = -0.5;
       mesh(new THREE.TorusGeometry(1, 0.35, 10, 24), M('scarf' + pal.ball, () => satin(pal.ball)), body, 0, 0.66, 0, 0.11, 0.11, 0.1).rotation.x = Math.PI / 2;
     } else if (style === 'ninja') {
       const bandMat = M('band' + pal.band, () => matte(pal.band));
@@ -284,8 +302,6 @@ export function makeChars(scene, env) {
       antenna = new THREE.Group(); antenna.position.y = HR.y - 0.06; head.add(antenna);
       mesh(new THREE.CylinderGeometry(0.15, 0.14, 0.08, 24, 1, true), GOLD, antenna, 0, 0.03, 0);
       for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; mesh(cone, GOLD, antenna, Math.sin(a) * 0.14, 0.11, Math.cos(a) * 0.14, 0.032, 0.09, 0.032); mesh(sphLo, M('gem', () => glossy('#e0204a', { emissive: '#ff2050', emissiveIntensity: 0.3 })), antenna, Math.sin(a) * 0.148, 0.035, Math.cos(a) * 0.148, 0.022); }
-      const mus = M('moustache', () => matte('#5e360c'));
-      for (const s of [-1, 1]) { const m = mesh(sphLo, mus, faceDecal(head, s * 0.06, 0.13), 0, 0, 0, 0.065, 0.026, 0.02); m.rotation.z = s * 0.3; }
       const cape = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.24, 0.42, 20, 4, true, Math.PI * 0.62, Math.PI * 0.76), M('cape' + pal.ball, () => satin(pal.ball, { side: THREE.DoubleSide, roughness: 0.6 })));
       cape.position.set(0, 0.42, -0.02); body.add(cape); antenna.userData.cape = cape;
     }
@@ -295,7 +311,7 @@ export function makeChars(scene, env) {
     halo.position.y = 0.015; root.add(halo);
     const shadow = new THREE.Mesh(shadowGeo, shadowMat); shadow.position.y = 0.012; shadow.scale.setScalar(0.6); root.add(shadow);
     scene.add(root);
-    return { root, yaw, body, legs, arms, head, eyes, antenna, shield, ring: halo, shadow, style, mats: [faceMat], faceMat, faceMode: 'normal', yawNow: 0, lx: null, ly: 0, av: 0, ao: 0, mv: 0, bob: Math.random() * 6 };
+    return { root, yaw, body, legs, arms, head, eyes, antenna, spark, shield, ring: halo, shadow, style, mats: [faceMat], faceMat, faceMode: 'normal', yawNow: 0, lx: null, ly: 0, av: 0, ao: 0, mv: 0, bob: Math.random() * 6 };
   }
   // ---------- the hero model (glTF, rigged and animated) ----------
   // The bomber's face, painted with the 2D sprite's shapes (index.html drawBomber) into three canvases wrapped over
@@ -304,17 +320,17 @@ export function makeChars(scene, env) {
   // lands nearby) only swaps textures, instead of repainting and re-uploading three canvases mid-game.
   const faceCache = {}, FACE_MODES = ['normal', 'worried', 'blink', 'happy', 'dead'];
   function faceTex(pal, style, mode) {
-    const key = style + '|' + (pal.ball || '') + '|' + mode;
+    const key = style + '|' + (pal.eye || '') + '|' + mode;
     if (!faceCache[key]) { const f = makeFace(); paintFace(f, mode, pal, style); faceCache[key] = f.tex; }
     return faceCache[key];
   }
   function makeFace() {
-    const ctx = [0, 1, 2].map(() => { const c = document.createElement('canvas'); c.width = 256; c.height = Math.round(256 * (FB - FT) / (2 * FW)); return c.getContext('2d'); });
-    const tex = ctx.map((g, i) => { const t = new THREE.CanvasTexture(g.canvas); if (!i) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; });
-    return { col: ctx[0], h: ctx[1], s: ctx[2], tex };
+    const ctx = [0, 1, 2, 3].map(() => { const c = document.createElement('canvas'); c.width = 256; c.height = Math.round(256 * (FB - FT) / (2 * FW)); return c.getContext('2d'); });
+    const tex = ctx.map((g, i) => { const t = new THREE.CanvasTexture(g.canvas); if (i === 0 || i === 3) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; });
+    return { col: ctx[0], h: ctx[1], s: ctx[2], e: ctx[3], tex };
   }
   function paintFace(f, mode, pal, style) {
-    for (const pass of ['col', 'h', 's']) {
+    for (const pass of ['col', 'h', 's', 'e']) {
       const g = f[pass], c = g.canvas; g.setTransform(1, 0, 0, 1, 0, 0);
       if (pass === 'col') g.clearRect(0, 0, c.width, c.height); else { g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height); }
       g.setTransform(FPX, 0, 0, FPX, FW * FPX, -FT * FPX); g.lineJoin = g.lineCap = 'round';
@@ -322,48 +338,41 @@ export function makeChars(scene, env) {
     }
     for (const t of f.tex) t.needsUpdate = true;
   }
+  // The visor: dark tinted glass over the whole face opening with glowing eyes in the bomber's eye colour. Passes:
+  // colour (glass + glowing eyes with a soft halo), height (flat glass), gloss (all glossy), emissive (eyes only).
   function drawFace(g, P, mode, pal, style) {
-    const OUT = '#1a1530', ninja = style === 'ninja', col = P === 'col';
-    const pick = (c, h, s) => P === 'col' ? c : P === 'h' ? h : s;
+    const ninja = style === 'ninja', eyeC = pal.eye || '#5ff6ff', col = P === 'col';
     const ell = (x, y, rx, ry) => { g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); };
     const line = (pts, w) => { g.lineWidth = w; g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke(); };
-    // skin (or the ninja's visor), darkening into the rim like a recessed plate
     g.beginPath(); g.roundRect(-FX, FY0, FX * 2, FY1 - FY0, FRR);
-    let fill = '#606060';
-    if (col) { fill = g.createLinearGradient(0, FY0, 0, FY1); if (ninja) { fill.addColorStop(0, '#2a3a52'); fill.addColorStop(1, '#070b14'); } else { fill.addColorStop(0, '#ffe2d6'); fill.addColorStop(1, '#f2b19c'); } }
-    g.fillStyle = P === 's' ? (ninja ? '#fff' : '#000') : fill; g.fill();
-    if (col) { g.save(); g.clip(); g.strokeStyle = ninja ? 'rgba(0,0,0,0.5)' : 'rgba(120,50,50,0.28)'; g.lineWidth = 0.07; g.stroke(); g.restore(); }
-    const ey = 0.045;
+    if (col) { const gr = g.createLinearGradient(0, FY0, 0, FY1); gr.addColorStop(0, '#22325a'); gr.addColorStop(0.55, '#0d1430'); gr.addColorStop(1, '#04060f'); g.fillStyle = gr; }
+    else g.fillStyle = P === 'h' ? '#7a7a7a' : P === 's' ? '#ffffff' : '#000000';
+    g.fill();
+    if (P === 'h' || P === 's') return;
+    if (col) {   // a soft reflection band across the glass and a darker edge where it meets the helmet
+      g.save(); g.clip();
+      g.fillStyle = 'rgba(255,255,255,0.13)'; g.beginPath(); g.moveTo(-0.2, FY0); g.lineTo(-0.08, FY0); g.lineTo(-0.2, FY1); g.lineTo(-0.3, FY1); g.fill();
+      g.strokeStyle = 'rgba(0,0,0,0.55)'; g.lineWidth = 0.05; g.beginPath(); g.roundRect(-FX, FY0, FX * 2, FY1 - FY0, FRR); g.stroke();
+      g.restore();
+    }
+    const C = P === 'e' ? '#ffffff' : eyeC, ey = 0.025;
     for (const ex of [-0.085, 0.085]) {
       const sg = Math.sign(ex);
-      if (ninja) {                               // glowing visor slits
-        g.fillStyle = g.strokeStyle = pick(pal.ball, '#909090', '#fff');
-        if (mode === 'normal') { g.beginPath(); g.moveTo(ex + sg * 0.06, ey - 0.045); g.lineTo(ex - sg * 0.055, ey - 0.01); g.lineTo(ex - sg * 0.05, ey + 0.025); g.lineTo(ex + sg * 0.06, ey + 0.01); g.closePath(); g.fill(); }
-        else if (mode === 'worried') { ell(ex, ey, 0.04, 0.045); g.fill(); }
-        else if (mode === 'happy') { g.lineWidth = 0.03; g.beginPath(); g.arc(ex, ey + 0.025, 0.045, Math.PI * 1.1, Math.PI * 1.9); g.stroke(); }
-        else if (mode === 'blink') line([[ex - 0.045, ey], [ex + 0.045, ey]], 0.03);
-        else { line([[ex - 0.035, ey - 0.035], [ex + 0.035, ey + 0.035]], 0.03); line([[ex + 0.035, ey - 0.035], [ex - 0.035, ey + 0.035]], 0.03); }
-        continue;
+      if (col && mode !== 'dead') {   // glow halo round each eye
+        const hg = g.createRadialGradient(ex, ey, 0, ex, ey, 0.11); hg.addColorStop(0, eyeC + '88'); hg.addColorStop(1, eyeC + '00');
+        g.fillStyle = hg; ell(ex, ey, 0.11, 0.11); g.fill();
       }
-      g.fillStyle = g.strokeStyle = pick(OUT, '#c8c8c8', '#fff');
-      if (mode === 'normal' || mode === 'worried') {
-        const ry = mode === 'worried' ? 0.072 : 0.09, rx = mode === 'worried' ? 0.05 : 0.043;
-        if (col) { g.fillStyle = 'rgba(110,40,40,0.25)'; ell(ex + 0.006, ey + 0.012, rx * 1.08, ry * 1.04); g.fill(); }   // soft contact shadow
-        let eye = '#fff';
-        if (P === 'h') { eye = g.createRadialGradient(ex - 0.01, ey - 0.02, 0, ex, ey, ry * 1.1); eye.addColorStop(0, '#ffffff'); eye.addColorStop(1, '#8a8a8a'); }
-        g.fillStyle = col ? '#120f22' : eye; ell(ex, ey, rx, ry); g.fill();
-        if (P !== 'h') { g.fillStyle = col ? 'rgba(255,255,255,0.9)' : '#fff'; ell(ex - 0.012, ey - ry * 0.45, 0.012, 0.022); g.fill(); }
-        const brow = dy => { g.beginPath();        // thick tapered brow
-          if (mode === 'normal') { g.moveTo(ex + sg * 0.075, ey - 0.16 + dy); g.lineTo(ex - sg * 0.055, ey - 0.11 + dy); g.lineTo(ex - sg * 0.05, ey - 0.088 + dy); g.lineTo(ex + sg * 0.07, ey - 0.135 + dy); }
-          else { g.moveTo(ex + sg * 0.07, ey - 0.105 + dy); g.lineTo(ex - sg * 0.05, ey - 0.15 + dy); g.lineTo(ex - sg * 0.05, ey - 0.128 + dy); g.lineTo(ex + sg * 0.07, ey - 0.085 + dy); }
-          g.closePath(); g.fill(); };
-        if (col) { g.fillStyle = 'rgba(110,40,40,0.25)'; brow(0.012); }
-        g.fillStyle = pick(OUT, '#d8d8d8', '#ccc'); brow(0);
-      } else if (mode === 'happy') { g.lineWidth = 0.032; g.beginPath(); g.arc(ex, ey + 0.025, 0.045, Math.PI * 1.1, Math.PI * 1.9); g.stroke(); }
-      else if (mode === 'blink') line([[ex - 0.04, ey], [ex + 0.04, ey]], 0.028);
-      else { line([[ex - 0.035, ey - 0.035], [ex + 0.035, ey + 0.035]], 0.028); line([[ex + 0.035, ey - 0.035], [ex - 0.035, ey + 0.035]], 0.028); }
+      g.fillStyle = g.strokeStyle = C;
+      if (mode === 'normal') {
+        if (ninja) { g.beginPath(); g.moveTo(ex + sg * 0.06, ey - 0.045); g.lineTo(ex - sg * 0.055, ey - 0.01); g.lineTo(ex - sg * 0.05, ey + 0.025); g.lineTo(ex + sg * 0.06, ey + 0.01); g.closePath(); g.fill(); }
+        else { g.beginPath(); g.roundRect(ex - 0.036, ey - 0.06, 0.072, 0.11, 0.034); g.fill(); g.beginPath(); g.moveTo(ex - sg * 0.05, ey - 0.085); g.lineTo(ex + sg * 0.05, ey - 0.1); g.lineTo(ex + sg * 0.05, ey - 0.08); g.lineTo(ex - sg * 0.05, ey - 0.068); g.closePath(); g.fill(); }
+      } else if (mode === 'worried') { ell(ex, ey + 0.01, 0.042, 0.048); g.fill(); g.beginPath(); g.moveTo(ex - sg * 0.05, ey - 0.1); g.lineTo(ex + sg * 0.05, ey - 0.065); g.lineTo(ex + sg * 0.05, ey - 0.047); g.lineTo(ex - sg * 0.05, ey - 0.08); g.closePath(); g.fill(); }
+      else if (mode === 'happy') { g.lineWidth = 0.034; g.beginPath(); g.arc(ex, ey + 0.03, 0.045, Math.PI * 1.1, Math.PI * 1.9); g.stroke(); }
+      else if (mode === 'blink') line([[ex - 0.042, ey], [ex + 0.042, ey]], 0.03);
+      else { line([[ex - 0.035, ey - 0.035], [ex + 0.035, ey + 0.035]], 0.03); line([[ex + 0.035, ey - 0.035], [ex - 0.035, ey + 0.035]], 0.03); }
     }
-    if (ninja && col) { g.fillStyle = 'rgba(255,255,255,0.18)'; g.beginPath(); g.moveTo(-0.17, -0.12); g.lineTo(-0.08, -0.12); g.lineTo(-0.15, 0.15); g.lineTo(-0.19, 0.1); g.fill(); }
+    if (mode === 'happy') { g.strokeStyle = C; g.lineWidth = 0.026; g.beginPath(); g.arc(0, 0.085, 0.05, Math.PI * 0.15, Math.PI * 0.85); g.stroke(); }   // LED smile
+    if (mode === 'worried') line([[-0.045, 0.12], [-0.015, 0.105], [0.015, 0.12], [0.045, 0.105]], 0.02);
   }
   // models/bomber-animado.glb: the owner's Bomber (models/bomber.blend) with the rig and clips added by
   // tools/rig_bomber.py — idle, caminar, correr, poner_bomba, victoria, dano, morir — played with an AnimationMixer.
@@ -510,6 +519,7 @@ export function makeChars(scene, env) {
     const sp = Math.hypot(vx, vz);
     o.av += ((-Math.min(6, sp) * 0.06 - o.ao) * 170 - o.av * 9) * dt; o.ao = Math.max(-0.45, Math.min(0.45, o.ao + o.av * dt));
     if (o.antenna) { o.antenna.rotation.x = o.style === 'ninja' ? 0.3 + o.mv * 0.6 + Math.sin(t * 14) * 0.1 * o.mv : -o.ao; if (o.antenna.userData.cape) o.antenna.userData.cape.rotation.x = -o.mv * 0.35 - Math.sin(t * 9) * 0.04 * o.mv; }
+    if (o.spark) { const f = 0.8 + 0.35 * Math.sin(t * 37 + o.bob) * Math.sin(t * 23); o.spark.scale.setScalar(p.alive ? f : 0.0001); }   // the fuse spark crackles
     const ph = (p.moving ? p.walk : 0) * Math.PI, sw = Math.sin(ph), cw = Math.cos(ph);
     const crouch = p.placeT > 0 ? Math.sin(Math.max(0, p.placeT) / 0.22 * Math.PI) : 0;
     let bob = p.moving ? Math.abs(cw) * 0.04 : Math.sin(t * 2.6 + o.bob) * 0.008, armUp = 0;
@@ -531,7 +541,7 @@ export function makeChars(scene, env) {
       let danger = false;
       if (p.alive && st.danger && !p.calm) { const j = Math.round(p.y) * st.cols + Math.round(p.x); danger = j >= 0 && j < st.danger.length && st.danger[j] < 1.2; }
       const mode = !p.alive ? 'dead' : dance ? 'happy' : danger ? 'worried' : blink ? 'blink' : 'normal';
-      if (mode !== o.faceMode) { o.faceMode = mode; const t = faceTex(o.pal || {}, o.style, mode), m = o.faceMat; m.map = t[0]; m.bumpMap = t[1]; m.clearcoatMap = t[2]; }
+      if (mode !== o.faceMode) { o.faceMode = mode; const t = faceTex(o.pal || {}, o.style, mode), m = o.faceMat; m.map = t[0]; m.bumpMap = t[1]; m.clearcoatMap = t[2]; m.emissiveMap = t[3]; }
     }
     // death: spin up and shrink away; invincibility blink; shield bubble
     let vis = true, sc = SCALE;
