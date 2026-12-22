@@ -5,6 +5,9 @@ Every external art resource used or seriously considered for a project in this r
 
 | Resource / role | URL · author | Licence · attribution | Checked | Project · local path | Changes | Status |
 |---|---|---|---|---|---|---|
+| Wedding islet: floral arch, roses, leaves, hearts, lanterns (GLB with baked AO) and link preview render | bpy 5.2.6 (headless, Cycles CPU), `tools/blender/islote.py` | boda-rsvp · `v2/islote.glb`, `v2/og.jpg` | All geometry built in code; no external models or textures |
+| three.js 0.187.0 (web 3D engine, GLTFLoader) | https://github.com/mrdoob/three.js · three.js authors | MIT (header kept in bundle) | 2026-12-22 | boda-rsvp · `v2/three.min.js` | Tree-shaken bundle (esbuild) | tested |
+| Cormorant Garamond + Jost (fonts) | https://fonts.google.com · Catharsis Fonts / indestructible type* | SIL OFL 1.1 | 2026-12-22 | boda-rsvp · `v2/` (Google Fonts CSS), baked into `v2/og.jpg` | none | tested |
 
 ## In-house assets (no external source)
 | Asset | Made with | Project · path | Notes |
