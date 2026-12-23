@@ -53,7 +53,7 @@ const WORLDS = {
     // 3D diorama (board3d.js): camera, lights and proportions; colours come from the materials above.
     scene3d: {
       theme: 'forest',
-      camera: { elevation: 64, fov: 30, landscape: { elevation: 62, fov: 21 } },   // degrees above the horizon, vertical field of view
+      camera: { elevation: 56, fov: 36, landscape: { elevation: 52, fov: 30 } },   // degrees above the horizon, vertical field of view
       sun: { color: '#ffd29c', intensity: 4.2, from: [-5, 12, -5.5] },
       sky: { color: '#ffe6c6', ground: '#3d4a26', intensity: 0.78 },
       fill: { color: '#9fc0ff', intensity: 0.32 },
@@ -114,7 +114,7 @@ WORLDS.desert = {
   },
   scene3d: {
     theme: 'desert',
-    camera: { elevation: 64, fov: 30, landscape: { elevation: 62, fov: 21 } },
+    camera: { elevation: 56, fov: 36, landscape: { elevation: 52, fov: 30 } },
     sun: { color: '#fff0d2', intensity: 4.6, from: [-5, 12, -4.5] },
     sky: { color: '#ffe8c2', ground: '#b07a3e', intensity: 0.9 },
     fill: { color: '#ffd6a0', intensity: 0.3 },
@@ -164,7 +164,7 @@ WORLDS.snow = {
   },
   scene3d: {
     theme: 'snow',
-    camera: { elevation: 64, fov: 30, landscape: { elevation: 62, fov: 21 } },
+    camera: { elevation: 56, fov: 36, landscape: { elevation: 52, fov: 30 } },
     sun: { color: '#fff6e8', intensity: 3.8, from: [-4.5, 12, -6] },
     sky: { color: '#cfe2ff', ground: '#6f88aa', intensity: 0.85 },
     fill: { color: '#a8c6ff', intensity: 0.45 },
@@ -214,7 +214,7 @@ WORLDS.volcano = {
   },
   scene3d: {
     theme: 'volcano',
-    camera: { elevation: 64, fov: 30, landscape: { elevation: 62, fov: 21 } },
+    camera: { elevation: 56, fov: 36, landscape: { elevation: 52, fov: 30 } },
     sun: { color: '#ffb48a', intensity: 2.8, from: [-5, 12, -5] },
     sky: { color: '#ff9a6a', ground: '#2a1410', intensity: 0.6 },
     fill: { color: '#ff6a3a', intensity: 0.4 },
