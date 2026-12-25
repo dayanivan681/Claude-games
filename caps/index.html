@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Caps vuelve a casa</title>
+<meta name="claude:search" content="Un juego de saltos en 3D de un solo botón. Mantienes pulsado para agachar a Caps, un caracol que lleva una tecla como caparazón, y sueltas para que salte. Son doce niveles por una repisa de libros, un escritorio y un teclado al amanecer, con sal, sellos, gomas que rebotan y un gato. También: plataformas, runner, juego de caracol, one-button platformer.">
+<meta name="description" content="Mantén, suelta y salta: lleva a Caps de vuelta a su teclado.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2a1020">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Caps">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="loading">
+<canvas id="view" aria-label="Caps, un caracol con una tecla por caparazón"></canvas>
+<div id="fade"></div>
+
+<div id="hud" class="screen" hidden>
+  <button id="pause" class="key small" aria-label="Pausa">Esc</button>
+  <div id="bar" role="progressbar" aria-label="Avance del nivel" aria-valuemin="0" aria-valuemax="100"><i></i><u hidden></u><b></b></div>
+  <div id="slots" aria-label="Teclas rescatadas"></div>
+  <p id="name"></p>
+  <p id="tip" role="status"></p>
+</div>
+
+<main id="title" class="screen" hidden>
+  <h1 class="unseen">Caps vuelve a casa</h1>
+  <p id="titlehint">Mantén pulsado y suelta: Caps ya sabe saltar</p>
+  <nav>
+    <button id="go" class="key big coral">Jugar</button>
+    <button id="tomap" class="key">Niveles</button>
+    <button id="toset" class="key">Ajustes</button>
+  </nav>
+</main>
+
+<section id="map" class="screen panel" hidden aria-labelledby="maptitle">
+  <header><button id="mapback" class="key small">Esc</button><h2 id="maptitle"></h2><p id="count"></p></header>
+  <div id="worlds"></div>
+  <div id="board" aria-label="Teclado con las teclas rescatadas"></div>
+</section>
+
+<section id="card" class="screen" hidden role="dialog" aria-modal="true" aria-labelledby="cardtitle">
+  <div class="plate">
+    <h2 id="cardtitle"></h2>
+    <div id="cardbody"></div>
+    <div id="cardkeys"></div>
+  </div>
+</section>
+
+<div id="load" role="status"><div class="cap"><i></i></div><p>Preparando el escritorio…</p></div>
+<label id="buzz" aria-hidden="true"><input type="checkbox" switch tabindex="-1"></label>
+<script src="../juegos.js" data-on="#title:not([hidden])" data-class="key small" defer></script>
+<script type="module" src="js/main.js" onerror="document.querySelector('#load p').textContent = 'No se ha podido cargar el juego. Comprueba la conexión y vuelve a abrirlo.'"></script>
+</body>
+</html>

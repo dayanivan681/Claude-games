@@ -19,7 +19,7 @@ In Harbor-Hop.html, search for these names to jump to the corresponding code.
 
 Serve the files in this folder together over HTTPS. Open the site in Safari, use Share → Add to Home Screen, then launch the icon while online. Wait for OFFLINE READY and try reopening in Airplane Mode.
 
-index.html contains the same game with service worker registration. sw.js handles offline caching. manifest.webmanifest and the three PNG files define the installed app. Harbor-Hop.html is also the standalone download.
+index.html contains the same game with service worker registration. sw.js handles offline caching. manifest.webmanifest and the three PNG files in icons/ define the installed app. The last script tag loads ../juegos.js, the "‹ Juegos" button back to the games list (shown on the home screen only when the game was opened from the list); the BEST bar moves aside for it. Harbor-Hop.html is also the standalone download.
 
 To update gameplay in both versions, apply your changes to both HTML files. Increment the cache version in sw.js when publishing an update. If you change the game title, adjust the page check in sw.js too.
 

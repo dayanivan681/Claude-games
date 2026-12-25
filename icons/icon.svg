@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Claude Games: a game pad in the colours of the list. The PNG files next to this one are made from it. -->
+  <defs>
+    <radialGradient id="night" cx=".5" cy=".36" r=".78"><stop offset="0" stop-color="#343c86"/><stop offset=".55" stop-color="#181d42"/><stop offset="1" stop-color="#0a0c1c"/></radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe588"/><stop offset=".4" stop-color="#ffd23f"/><stop offset="1" stop-color="#f7b924"/></linearGradient>
+    <path id="pad" d="M170 158H342C404 158 436 196 448 256L462 330C470 376 446 404 412 404C384 404 368 388 352 364C340 346 328 336 308 336H204C184 336 172 346 160 364C144 388 128 404 100 404C66 404 42 376 50 330L64 256C76 196 108 158 170 158Z"/>
+  </defs>
+  <rect width="512" height="512" fill="url(#night)"/>
+  <g id="drawing" transform="translate(0 -30)">
+    <use href="#pad" y="22" fill="#a86f0c"/>
+    <use href="#pad" fill="url(#gold)"/>
+    <path d="M150 196h32a8 8 0 0 1 8 8v24h24a8 8 0 0 1 8 8v32a8 8 0 0 1-8 8h-24v24a8 8 0 0 1-8 8h-32a8 8 0 0 1-8-8v-24h-24a8 8 0 0 1-8-8v-32a8 8 0 0 1 8-8h24v-24a8 8 0 0 1 8-8z" fill="#151936"/>
+    <g stroke="#151936" stroke-width="9"><circle cx="314" cy="276" r="29" fill="#7ee0ad"/><circle cx="374" cy="224" r="29" fill="#ff6f5e"/></g>
+  </g>
+</svg>

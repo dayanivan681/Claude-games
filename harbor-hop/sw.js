@@ -1,7 +1,7 @@
 'use strict';
-const name='harbor-hop-9';
+const name='harbor-hop-10';
 const here=new URL('./',self.location.href);
-const files=['./','./manifest.webmanifest','./icon180.png','./icon192.png','./icon512.png','./Harbor-Hop.html'];
+const files=['./','./manifest.webmanifest','./icons/icon-180.png','./icons/icon-192.png','./icons/icon-512.png','./Harbor-Hop.html','../juegos.js'];
 self.addEventListener('install',event=>event.waitUntil((async()=>{
  const cache=await caches.open(name);
  const page=await fetch('./',{cache:'reload'});

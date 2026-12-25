@@ -54,7 +54,7 @@ const LevelGen = (() => {
   function create(opts) {
     const { cols, rows, rules, rng, density, protect } = opts, { EMPTY, HARD, SOFT } = opts.codes;
     const name = opts.layout || weighted(rules.layouts, rng), L = LAYOUTS[name] || LAYOUTS.classic;
-    const n = cols * rows, grid = new Uint8Array(n).fill(EMPTY), skins = new Array(n).fill(null), decals = new Array(n).fill(null);
+    const n = cols * rows, grid = new Uint8Array(n).fill(EMPTY), skins = new Array(n).fill(null), decals = new Array(n).fill(null), pool = new Uint8Array(n);
     const at = (x, y) => y * cols + x, mx = (cols - 1) / 2, my = (rows - 1) / 2;
     const prot = new Set(protect.map(([x, y]) => at(x, y))), near = new Set();
     for (const [x, y] of protect) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) near.add(at(x + dx, y + dy));
@@ -85,7 +85,7 @@ const LevelGen = (() => {
     for (let y = 1; y < rows - 1; y++) for (let x = 1; x < cols - 1; x++) {
       const j = at(x, y); if (grid[j] !== EMPTY || prot.has(j)) continue;
       let p = density * (1 + L.clump * (noise(x, y) * 2 - 1) * 1.3);
-      if (inPlaza(x, y)) { p *= 0.35; if (rules.plazaPool && Math.hypot(x - mx, y - my) < (2 * L.plaza + 1) * 0.36 - 0.2) continue; }
+      if (inPlaza(x, y)) { p *= 0.35; if (rules.plazaPool && Math.hypot(x - mx, y - my) < (2 * L.plaza + 1) * 0.36 - 0.2) { pool[j] = 1; continue; } }
       if (rng() < Math.max(0.04, Math.min(0.92, p))) grid[j] = SOFT;
     }
     // 4. like the classic games, every spawn starts in a small pocket sealed by breakable blocks: nothing can walk
@@ -94,7 +94,7 @@ const LevelGen = (() => {
       const k = at(x + dx, y + dy);
       if (grid[k] === EMPTY && !prot.has(k)) grid[k] = SOFT;
     }
-    return { layout: name, grid, skins, decals };
+    return { layout: name, grid, skins, decals, pool };   // pool: cells under the plaza's pond (kept clear)
   }
 
   // Cells reachable on foot (through EMPTY only) from `start`.

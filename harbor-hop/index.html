@@ -10,8 +10,8 @@
 <title>Harbor Hop • Boston Storm Patrol</title>
 <meta name="claude:search" content="Harbor Hop is a pixel-art arcade flying game: hold to climb and release to glide a little red plane flown by a cat over Boston Harbor, collecting stars and dodging angry storm clouds. It has an endless arcade mode with combos and close-call bonuses, and a nine-route Storm Patrol campaign with rescues, deliveries, rings and a storm king boss. A one-button flappy-style side-scroller.">
 <link rel="manifest" href="./manifest.webmanifest">
-<link rel="icon" href="./icon192.png">
-<link rel="apple-touch-icon" sizes="180x180" href="./icon180.png">
+<link rel="icon" href="./icons/icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png">
 <style>
 *{box-sizing:border-box;-webkit-touch-callout:none;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
 html,body,main,canvas{margin:0;width:100%;height:100%;overflow:hidden;display:block}
@@ -30,7 +30,7 @@ noscript{position:absolute;inset:10%;color:#102044}
 </head>
 <body>
 <main aria-label="Harbor Hop, Boston">
-<canvas aria-label="Fly over Boston Harbor. Hold Space, your mouse or the screen to climb. Release to glide. Collect stars and dodge storm clouds. Press P to pause and M to mute."></canvas>
+<canvas data-screen="home" aria-label="Fly over Boston Harbor. Hold Space, your mouse or the screen to climb. Release to glide. Collect stars and dodge storm clouds. Press P to pause and M to mute."></canvas>
 <div id="inset"></div><div class="sr" role="status" aria-live="polite"></div>
 <noscript>Open this file in a browser with JavaScript enabled to play Harbor Hop.</noscript>
 </main>
@@ -565,10 +565,17 @@ function clearButtons(){
 function get(k,def=0){try{return Number(localStorage.getItem('harbor.hop.'+k))||def}catch{return def}}
 function set(k,v){try{localStorage.setItem('harbor.hop.'+k,v)}catch{}}
 let state='home',best=get('best'),muted=get('mute')!==2,time=0;
+// Canvas room the list's way-back button (../juegos.js) takes at the top left of the home screen
+function backRoom(){
+ const b=state==='home'&&document.getElementById('otros-juegos');
+ return b&&b.offsetWidth?max(0,rn(b.getBoundingClientRect().right*canvas.width/main.clientWidth)-originX-side+5):0
+}
 function bestBar(){
- const z=hud,x=side+1,y=topPad+1;
+ const back=backRoom(),x=side+1+back,y=topPad+1;
  let num=label(String(best).padStart(4,"0"),MILK,0);
  let w=max(66,num.width*1.5+40);
+ // beside the way-back button it shrinks, if it must, to stay clear of the help button
+ const z=back?max(.8,min(hud,(W-side-63*hud-4-x)/w)):hud;
  roundbox(x,y+2*z,w*z,28*z,5,'#18245268');roundbox(x,y,w*z,28*z,5,INK);roundbox(x+2*z,y+2*z,(w-4)*z,24*z,4,'#375485');roundbox(x+2*z,y+3*z,(w-4)*z,23*z,4,'#23355b');
  centered(trophy,x+14*z,y+14*z,z);
  draw(label('BEST','#86dcfe',0,2),x+28*z,y+4*z,29*z,7*z);draw(num,x+28*z,y+14*z,num.width*1.44*z,10*z)
@@ -581,9 +588,9 @@ function home(t){
  let z=unit,mid=W/2,free=H-topPad-bottomPad,mY=k=>topPad+free*k;
  let tall=clamp((H-322)/160,0,1);
  let sz=min((W-6)/311,free*.00364),ry=mY(.176+tall*.043),py=mY(.506-tall*.042);
- const cornerFit=(mid-side-78*hud-7)/152;
+ const back=backRoom(),cornerFit=(mid-side-78*hud-7-back)/152;
  if(!portrait&&touchDevice&&cornerFit>=.80)sz=min(sz,cornerFit);
- else if(W<300*sz+168*z||touchDevice&&cornerFit<sz){
+ else if(W<300*sz+168*z+2*back||touchDevice&&cornerFit<sz){
   sz=min(sz,free*.00311);ry=max(ry,topPad+40*hud+24*sz)
  }
  if(touchDevice&&cornerFit<sz&&ry+50*sz>py-41){
@@ -768,7 +775,7 @@ function restoreFlight(){
  }catch{}
 }
 function change(mode){
- controls.pointer=null;controls.key=false;state=mode;stamp=time;
+ controls.pointer=null;controls.key=false;state=mode;stamp=time;canvas.dataset.screen=mode;
  live.textContent=({home:'Harbor Hop. Choose Campaign or Arcade.',chart:'Choose a route.',hangar:'Hangar. Spend stars to upgrade your plane.',landing:'Flight complete.',help:'Hold to climb, release to glide. Buy upgrades with stars in Campaign. Avoid storm clouds.',ready:'Hold Space, the screen or the mouse button to take off.',paused:'Paused. Choose resume when ready.',over:'Flight complete. Score '+(flight?.score||0)+'. Best '+best+'.',flying:'Flying.'})[mode];
 }
 function startMenu(){forgetFlight();flight=null;change('home')}
@@ -1924,5 +1931,6 @@ function landing(){
 
 resize();restoreFlight();render();requestAnimationFrame(run);
 </script>
+<script src="../juegos.js" data-on="canvas[data-screen=home]" defer></script>
 </body>
 </html>
