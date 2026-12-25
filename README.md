@@ -1,6 +1,70 @@
 # Claude Games
 
-La página principal (`index.html`) enlaza a los juegos. Cada juego es una PWA independiente: se instala en la pantalla de inicio y funciona sin conexión.
+La página principal (`index.html`) es una app con la lista de juegos: la abres, eliges uno y el botón «‹ Juegos» te devuelve a la lista. Una vez instalada, guarda todos los juegos y funcionan sin conexión. Cada juego es también una PWA independiente que se puede instalar por separado.
+
+### Instalar en el iPhone
+
+1. Abre `https://<usuario>.github.io/Claude-games/` en Safari.
+2. Compartir → **Agregar a inicio**.
+3. Abre la app una vez con conexión, hasta que diga que todos los juegos están guardados.
+
+Cada app guarda su propio progreso: lo jugado en Safari, en un juego instalado aparte o en un artefacto no pasa a esta.
+
+### Añadir un juego
+
+1. Su carpeta, con `index.html`, `manifest.webmanifest`, `sw.js` e `icons/icon-192.png`. Todos los juegos guardan sus copias sin conexión en el mismo sitio: la suya (`CACHE`) empieza por el nombre del juego, solo borra las suyas e incluye `../juegos.js`.
+2. Su tarjeta en `index.html`. La lista guarda sola el juego y su icono.
+3. Una línea al final de su página, para poder volver a la lista. `data-on` es el selector CSS de su primera pantalla: el botón se ve ahí y nunca mientras se juega. Con `data-class` usa el estilo de botón del propio juego.
+
+   ```html
+   <script src="../juegos.js" data-on="#title:not([hidden])" defer></script>
+   ```
+
+| Archivo | Qué hace |
+| --- | --- |
+| `index.html` | La lista. Instalada como app, pide a cada juego que se guarde |
+| `sw.js` | Abre la lista sin conexión; no toca los juegos |
+| `juegos.js` | El botón «‹ Juegos», solo si el juego se abrió desde la lista |
+| `manifest.webmanifest`, `icons/` | Nombre e icono de la app; los PNG salen de `icons/icon.svg` |
+
+## Caps vuelve a casa (`caps/`)
+
+Juego de saltos en 3D con un solo botón. Caps es un caracol original que lleva una tecla por caparazón: mientras mantienes pulsado se agacha y carga el muelle, y al soltar salta, más alto cuanto más has mantenido. Cruza una repisa, un escritorio y un teclado gigantes para volver a su sitio.
+
+- **12 niveles**, uno por tecla de función, en tres mundos: La repisa (F1–F4), El escritorio (F5–F8) y El teclado (F9–F12). Hay puntos de control: al caer se vuelve al último, sin vidas ni fin de partida.
+- **36 teclas que rescatar**, tres por nivel. Se guardan en el teclado de *Niveles*, que se toca como un piano; con las 36 vuelve la Ñ.
+- **Obstáculos**: huecos, techos bajos, sal, gomas que rebotan, teclas sueltas que se hunden, sellos, teclas que suben y bajan, flechas que lanzan y un gato que persigue.
+- **Controles**: tocar, hacer clic o cualquier tecla. Esc o P hacen pausa y R vuelve al punto de control. Con mando, los botones de acción y Start.
+- **Ajustes**: música, efectos, guía de salto y vibración. Si el sistema pide menos movimiento, el juego lo respeta.
+
+Instalar: abre `https://<usuario>.github.io/Claude-games/caps/` en Safari → Compartir → **Agregar a inicio**. Funciona sin conexión.
+
+### Código
+
+Módulos sin paso de compilación, cargados desde `caps/js/main.js`:
+
+| Archivo | Rol |
+|---|---|
+| `caps/js/physics.js` | **Reglas.** Movimiento, saltos y choques en 2D, a 120 pasos por segundo fijos, sin DOM ni Three.js. |
+| `caps/js/levels.js` | **Datos.** Los 12 niveles, escritos de izquierda a derecha (`run`, `gap`, `salt`, `stamp`…). |
+| `caps/js/scene.js` | **Presentación.** Los tres lugares, lo que se mueve, la cámara y la luz. |
+| `caps/js/hero.js` | Caps: mueve las piezas reales de su modelo (cabeza, ojos, pupilas y la tecla). |
+| `caps/js/caps-model.js` | `caps/models/caps.glb` como texto. Lo escribe `build-model.mjs`; no se edita a mano. |
+| `caps/js/kit.js`, `fx.js`, `glyphs.js` | Piezas del decorado, efectos y el alfabeto dibujado para el juego. |
+| `caps/js/title.js` | Portada. |
+| `caps/js/sound.js` | Música y efectos sintetizados, sin archivos. |
+| `caps/js/main.js` | Arranque, menús, controles, guardado y bucle. Con `#debug` en la URL expone `window.caps` para pruebas. |
+| `caps/sw.js` | Copia para jugar sin conexión. Un archivo nuevo del juego se añade a su lista. |
+
+### Herramientas
+
+```sh
+node caps/tools/check-levels.mjs                  # gana los 12 niveles con la física del juego y mide su margen de error
+node caps/tools/build-model.mjs caps-built.json   # rehace el modelo desde la exportación de 3D Builds
+node caps/tools/make-artifact.mjs <carpeta vacía> # prepara la versión que se abre como artefacto de Claude
+```
+
+Después de tocar la física o un nivel, pasa `check-levels.mjs`: si un nivel deja de poder ganarse, lo dice. Three.js r170 (licencia MIT) está en `caps/vendor/`.
 
 ## Gremlins a Bordo (`gremlins/`)
 
@@ -56,10 +120,13 @@ La lógica del juego y la presentación están separadas:
 | `bomberman/js/levels.js` | **Lógica.** `LevelGen` genera cada nivel con una semilla (siempre el mismo diseño por nivel): distribución (`classic`, `grove`, `clearings`, `plaza`), obstáculos extra con conectividad garantizada, densidad de bloques con claros y matorrales, y la lista de enemigos. |
 | `bomberman/js/board.js` | **Presentación.** `Board` pinta el mundo: todo lo estático se hornea una vez por nivel en el fondo; por frame solo dibuja bloques destructibles y luces ambientales. |
 | `bomberman/js/board3d.js` | **Presentación 3D.** Diorama WebGL (Three.js) del mismo mundo y nivel: solo se re-renderiza cuando cambia el tablero; en landscape la cámara sigue al héroe moviendo un lienzo sobredimensionado por CSS (sin re-render). Si no hay WebGL se usa `board.js`. |
+| `bomberman/js/forest3d.js` | **Presentación 3D.** El Bosque (mundo 1) con objetos esculpidos: pilares tallados, pilas de leña, muralla con búhos guardianes, plaza de piedra y el escenario de alrededor (arroyo con puente, campamento, setas, árboles, faroles). Reemplaza el kit procedural de `board3d.js`; si los modelos no llegan, el bosque procedural sigue funcionando. |
+| `bomberman/js/enemies3d.js` | **Presentación 3D.** Los 8 enemigos y los 4 jefes como modelos esculpidos con esqueleto: caminan, vuelan, parpadean, siguen al héroe con la mirada, atacan, se congelan y se carbonizan. Cada uno es una sola malla. Se descargan cuando el tablero ya está en pantalla; si no llegan, quedan los enemigos procedurales de `chars3d.js`. |
+| `bomberman/models/` | Modelos y texturas del bosque (≈1.4 MB) y de los enemigos (≈1.2 MB comprimidos). Los generan `bomberman/tools/forest_kit.py` y `bomberman/tools/enemy_kit.py` con Blender en modo headless; las instrucciones están al inicio de cada script. |
 | `bomberman/js/fx3d.js` | **Presentación 3D.** Capa ligera y transparente con bombas, explosiones y power-ups en 3D, vistos con la cámara del tablero: sombras reales del sol para personajes, bombas y cartas, marcas de suelo (hielo, arena movediza, géiseres de lava, avisos de los jefes, quemaduras que se desvanecen), onda expansiva y destellos al recoger ítems o caer un jugador. Sin ella se dibujan en 2D. |
-| `bomberman/js/chars3d.js` | **Presentación 3D.** Personajes animados y procedurales: el héroe de Bomblast (casco de color con visor oscuro y ojos luminosos, auriculares, mecha encendida) y los rivales con la misma figura y sus accesorios, más los enemigos y jefes con caras pintadas que cambian de expresión. |
+| `bomberman/js/chars3d.js` | **Presentación 3D.** Personajes animados y procedurales: el héroe de Bomblast (casco de color con visor oscuro y ojos luminosos, auriculares, mecha encendida) y los rivales con la misma figura y sus accesorios. Coloca a los enemigos de `enemies3d.js` en el tablero (giro, golpes, hielo, muerte) y tiene versiones procedurales de reserva. |
 | `bomberman/index.html` | Reglas del juego, personajes, HUD, audio y controles. |
 
 **Mundos:** Bosque (niveles 1–5), Desierto (6–10), Nieve (11–15) y Volcán (16–20); cada quinto nivel es un jefe y después del 20 el recorrido vuelve a empezar, más difícil. En Batalla se puede elegir el mundo (o al azar).
 
-**Agregar un mundo nuevo:** copia una entrada de `WORLDS`, cambia colores, luz y reglas, y añade `{ from: <nivel>, world: '<id>' }` a `CAMPAIGN`. En 3D, `scene3d.theme` elige el kit de `board3d.js` (`forest`, `desert`, `snow`, `volcano`: texturas del piso, pilares y bloques, escenario, obstáculos, lámparas y partículas); un tema nuevo se agrega en `themeKit()`.
+**Agregar un mundo nuevo:** copia una entrada de `WORLDS`, cambia colores, luz y reglas, y añade `{ from: <nivel>, world: '<id>' }` a `CAMPAIGN`. En 3D, `scene3d.theme` elige el kit de `board3d.js` (`forest`, `desert`, `snow`, `volcano`: texturas del piso, pilares y bloques, escenario, obstáculos, lámparas y partículas); un tema nuevo se agrega en `themeKit()`. Un mundo con modelos propios se registra con `Board3D.addPack('<id>', paquete)` (ver `forest3d.js`) y ajusta su luz en `scene3d.sculpted`.

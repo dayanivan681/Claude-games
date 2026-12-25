@@ -4,7 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Claude Games</title>
+<meta name="description" content="Elige un juego y juega, también sin conexión.">
 <meta name="theme-color" content="#0a0c1c">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Claude Games">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
 <style>
 :root { --bg: #0a0c1c; --ink: #ffffff; --muted: #a9b2da; --gold: #ffd23f; --card: #151936; color-scheme: dark; }
 * { box-sizing: border-box; }
@@ -23,7 +31,7 @@ a.game {
   border: 1px solid rgba(255, 255, 255, 0.1);
 }
 a.game:focus-visible, a.game:hover { border-color: var(--gold); outline: none; }
-a.game img { width: 72px; height: 72px; border-radius: 16px; image-rendering: pixelated; }
+a.game img { width: 72px; height: 72px; border-radius: 16px; }
 a.game b { display: block; font-size: 19px; }
 a.game span { display: block; color: var(--muted); font-size: 14px; line-height: 1.35; margin-top: 4px; }
 p { margin: 0; color: var(--muted); font-size: 13px; text-align: center; line-height: 1.5; }
@@ -41,8 +49,34 @@ p { margin: 0; color: var(--muted); font-size: 13px; text-align: center; line-he
       <img src="gremlins/icons/icon-192.png" alt="">
       <div><b>Gremlins a Bordo</b><span>Sobrevive a los gremlins en un vuelo nocturno. Ideal para jugar offline en el avión.</span></div>
     </a>
+    <a class="game" href="caps/">
+      <img src="caps/icons/icon-192.png" alt="" style="image-rendering:auto">
+      <div><b>Caps vuelve a casa</b><span>Saltos en 3D con un solo botón por un escritorio gigante.</span></div>
+    </a>
   </div>
-  <p>En el iPhone: abre un juego en Safari → Compartir → Agregar a inicio.</p>
+  <p id="hint">En el iPhone: abre esta página en Safari → Compartir → Agregar a inicio. Quedan todos los juegos en una sola app.</p>
 </main>
+<script>
+const hint = document.getElementById('hint'), games = [...document.querySelectorAll('a.game')].map(a => a.href);
+const installed = navigator.standalone || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
+// juegos.js looks for this before offering the way back to the list
+try { sessionStorage.setItem('claude-games', '1'); } catch { /* private window: the browser still has its own way back */ }
+
+// Saves the list on this device and, once it is installed as an app, every game too: they all open without a connection.
+async function save(folder) {
+  try {
+    const reg = await navigator.serviceWorker.register(`${folder}sw.js`), sw = reg.active || reg.installing || reg.waiting;
+    while (sw.state !== 'activated' && sw.state !== 'redundant') await new Promise(done => sw.addEventListener('statechange', done, { once: true }));
+  } catch { /* no connection: what was saved before still counts */ }
+  return !!await caches.match(folder);
+}
+async function saveAll() {
+  if (location.hash === '#sin-conexion') hint.textContent = 'Ese juego aún no está guardado aquí. Ábrelo una vez con conexión.';
+  else if (installed) hint.textContent = 'Guardando los juegos en este dispositivo…';
+  const saved = await Promise.all([new URL('./', location).href, ...(installed ? games : [])].map(save));
+  if (installed && location.hash !== '#sin-conexion') hint.textContent = saved.every(Boolean) ? 'Todos los juegos están guardados: funcionan sin conexión.' : 'Sin conexión solo se abren los juegos ya guardados.';
+}
+if ('serviceWorker' in navigator && window.top === window && (location.protocol === 'https:' || location.hostname === 'localhost')) addEventListener('load', saveAll);
+</script>
 </body>
 </html>

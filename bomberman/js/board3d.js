@@ -2,6 +2,7 @@
 // Presentation only, like board.js: a lit 3D diorama of the arena built from the same world data
 // (worlds.js) and level plan (levels.js). The game keeps every rule and still draws characters and effects in
 // its 2D layer on top (bombs, blasts and power-ups go to the 3D layer in fx3d.js); project() tells it where each tile lands.
+// The forest (world 1) swaps the procedural kit below for sculpted models and its own scenery: see forest3d.js.
 // The scene is re-rendered only when the board changes (a block breaks or falls), during those short
 // animations, or on resize — an idle frame costs the GPU nothing.
 //
@@ -35,7 +36,7 @@ const Board3D = (() => {
   let renderer = null, composer = null, bloom = null, focus = null, scene, camera, sun, fill, sky, canvas = null, onLost = null;
   let world = null, cfg = null, kit = null, worldGroup = null, levelGroup = null, plan = null;
   let soft = null, softAo = null, hardAo = null, pillars = null, pcaps = null, dropping = null, prevGrid = null, lamps = [];
-  let W = 1, H = 1, dirty = true, shakeCss = '';
+  let W = 1, H = 1, dirty = true, shakeCss = '', packs = {}, glints = [];   // packs: sculpted worlds by id, once loaded
   const VP = new THREE.Matrix4(), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
   const kits = {};
 
@@ -342,6 +343,21 @@ const Board3D = (() => {
     const i = mesh.count++; mesh.setMatrixAt(i, M4); if (color) mesh.setColorAt(i, color); return i;
   }
 
+  // Soft contact-shadow decal under blocks and posts, and a plain round spot for glows.
+  const aoPlane = () => new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  function aoDecal(opacity) {
+    const c = cv(128), g = c.getContext('2d');
+    g.shadowColor = '#000'; g.shadowBlur = 22; g.fillStyle = '#000'; g.beginPath(); g.roundRect(30, 30, 68, 68, 14); g.fill(); g.fill();
+    return new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, opacity, color: '#000' });
+  }
+  function softSpot() {
+    const c = cv(64), g = c.getContext('2d'), rg = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    rg.addColorStop(0, 'rgba(255,255,255,1)'); rg.addColorStop(0.45, 'rgba(255,255,255,0.45)'); rg.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = rg; g.fillRect(0, 0, 64, 64);
+    return new THREE.CanvasTexture(c);
+  }
+  // What a sculpted world (forest3d.js) borrows from this renderer.
+  const tools = { hsh, rng, vnoise, fbm, cv, lin, mixC, tex, normalFrom, paint, stoneTex, mat4, inst, put, aoPlane, aoDecal, softSpot, renderer: () => renderer };
+
   // ---------- per-world kit: textures, materials, models ----------
   function makeKit(w) {
     const f = w.floor, k = { mats: {}, geo: {} }, sc = w.scene3d, o = w.outside;
@@ -378,13 +394,7 @@ const Board3D = (() => {
     k.mats.glass = std({ color: lin(o.lantern.light), emissive: lin(o.lantern.glow), emissiveIntensity: 6, roughness: 0.3 });
     k.mats.cobble = pair(stoneTex(o.path, 53), 2.5, 1, { roughness: 0.85 });
     const H = sc.heights;
-    {
-      const c = cv(128), g = c.getContext('2d');
-      g.shadowColor = '#000'; g.shadowBlur = 22; g.fillStyle = '#000'; g.beginPath(); g.roundRect(30, 30, 68, 68, 14); g.fill(); g.fill();
-      const t = new THREE.CanvasTexture(c);
-      k.mats.ao = new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, opacity: 0.75, color: '#000' });
-      k.geo.ao = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-    }
+    k.mats.ao = aoDecal(0.75); k.geo.ao = aoPlane();
     k.geo.slab = roundedBox(0.95, 0.16, 0.95, 0.05, 2);
     k.geo.pillar = pillow(roundedBox(0.9, H.pillar, 0.9, 0.13, 3), 0.9, H.pillar, 0.9, 0.07);
     k.geo.cut = [1, 2, 3].map(cutStone);
@@ -651,7 +661,8 @@ const Board3D = (() => {
   // ---------- static scenery around the arena (per world) ----------
   function buildWorld() {
     if (worldGroup) { scene.remove(worldGroup); worldGroup.traverse(o => { if (o.isInstancedMesh) o.dispose(); }); }
-    worldGroup = new THREE.Group(); scene.add(worldGroup);
+    worldGroup = new THREE.Group(); scene.add(worldGroup); glints = [];
+    if (kit.sculpted) { ({ lamps, glints } = packs[world.id].buildWorld(worldGroup, kit, world)); return; }
     const k = kit, o = world.outside, sc = world.scene3d, cols = 15, rows = 13, Hh = sc.heights;
     // forest floor
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(90, 90), k.mats.ground);
@@ -726,9 +737,27 @@ const Board3D = (() => {
 
   // ---------- the arena for one level ----------
   function buildLevel(st) {
-    if (levelGroup) { scene.remove(levelGroup); levelGroup.traverse(o => { if (o.isInstancedMesh) o.dispose(); }); }
+    if (levelGroup) { scene.remove(levelGroup); levelGroup.traverse(o => { if (o.isInstancedMesh) o.dispose(); else if (o.userData.once) o.geometry.dispose(); }); }   // once: made for that level alone
     levelGroup = new THREE.Group(); scene.add(levelGroup);
-    const k = kit, { cols, rows, grid, HARD, SOFT } = st, n = cols * rows, Hh = world.scene3d.heights, pl = st.plan;
+    if (kit.sculpted) { ({ pillars, hardAo } = packs[world.id].buildLevel(levelGroup, st, kit, world)); pcaps = null; }
+    else layFloor(st);
+    // destructible blocks: one slot per cell, shown or hidden by sync()
+    // Bricks don't cast into the shadow map (a soft offset decal stands in), so breaking one never re-bakes the shadows.
+    const k = kit, n = st.cols * st.rows;
+    soft = new THREE.InstancedMesh(k.geo.brick, k.mats.brick, n); soft.frustumCulled = false; soft.castShadow = false; soft.receiveShadow = true;
+    softAo = new THREE.InstancedMesh(k.geo.ao, k.mats.ao, n); softAo.frustumCulled = false; softAo.renderOrder = 1; levelGroup.add(softAo);
+    for (let j = 0; j < n; j++) soft.setColorAt(j, C.setRGB(1, 1, 1));
+    soft.visible = softAo.visible = !fxLayer;
+    levelGroup.add(soft);
+    dropping = inst(k.geo.pillar, k.mats.pillar, 8);
+    levelGroup.add(dropping);
+    prevGrid = new Uint8Array(n).fill(255);
+    for (const m of levelGroup.children) if (m.isInstancedMesh) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+    dirty = true;
+  }
+  // Floor, plaza and everything indestructible, from the procedural kit.
+  function layFloor(st) {
+    const k = kit, { cols, rows, grid, HARD } = st, n = cols * rows, pl = st.plan;
     const skin = j => (pl && pl.skins[j]) || 'pillar', paved = j => pl && pl.decals[j] === 'paving';
     // turf slabs (four texture variants) or flagstones on the plaza
     const slabs = k.mats.grass.map(m => inst(k.geo.slab, m, n, false)), flags = inst(k.geo.flag, k.mats.paving, n * 3, false);
@@ -791,18 +820,6 @@ const Board3D = (() => {
       } else addPillar(x, y, pmoss);
     }
     levelGroup.add(pillars, hardAo, rocks, stumpS, stumpT, roots, pmoss, ...[obs, obsGlow, pcaps].filter(Boolean));
-    // destructible blocks: one slot per cell, shown or hidden by sync()
-    // Bricks don't cast into the shadow map (a soft offset decal stands in), so breaking one never re-bakes the shadows.
-    soft = new THREE.InstancedMesh(k.geo.brick, k.mats.brick, n); soft.frustumCulled = false; soft.castShadow = false; soft.receiveShadow = true;
-    softAo = new THREE.InstancedMesh(k.geo.ao, k.mats.ao, n); softAo.frustumCulled = false; softAo.renderOrder = 1; levelGroup.add(softAo);
-    for (let j = 0; j < n; j++) soft.setColorAt(j, C.setRGB(1, 1, 1));
-    soft.visible = softAo.visible = !fxLayer;
-    levelGroup.add(soft);
-    dropping = inst(k.geo.pillar, k.mats.pillar, 8);
-    levelGroup.add(dropping);
-    prevGrid = new Uint8Array(n).fill(255);
-    for (const m of levelGroup.children) if (m.isInstancedMesh) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
-    dirty = true;
   }
   function addPillar(x, y, mossMesh) {
     const t = 0.88 + hsh(x, y, 5) * 0.2, h = world.scene3d.heights.pillar;
@@ -848,7 +865,7 @@ const Board3D = (() => {
     return changed || anim ? 1 : 0;
   }
   // Where a block's soft shadow decal sits: nudged away from the sun.
-  function sunDrop() { const f = world.scene3d.sun.from, l = Math.hypot(f[0], f[2]) || 1; return [-f[0] / l * 0.13, -f[2] / l * 0.13]; }
+  function sunDrop() { const f = kit.light.sun.from, l = Math.hypot(f[0], f[2]) || 1; return [-f[0] / l * 0.13, -f[2] / l * 0.13]; }
   function put1(mesh, i, x, y, z, s) { M4.compose(V.set(x, y, z), Q.identity(), S.set(s, s, s)); mesh.setMatrixAt(i, M4); }
 
   // ---------- camera ----------
@@ -960,9 +977,11 @@ const Board3D = (() => {
     return true;
   }
   function setWorld(w) {
-    if (!renderer || w === world) return;
-    world = w; const sc = w.scene3d;
-    kit = kits[w.id] || (kits[w.id] = makeKit(w));
+    const pack = packs[w.id];
+    if (!renderer || (w === world && !kit.sculpted === !pack)) return;   // same world, unless its models have just arrived
+    world = w; const sc = Object.assign({}, w.scene3d, pack && w.scene3d.sculpted);
+    kit = kits[w.id]; if (!kit || !kit.sculpted !== !pack) kit = kits[w.id] = pack ? pack.makeKit(w) : makeKit(w);
+    kit.light = sc; focus.uniforms.strength.value = sc.blur === undefined ? 3.5 : sc.blur;
     scene.background = lin(sc.fog); scene.fog.color = lin(sc.fog);
     renderer.toneMappingExposure = sc.exposure;
     sky.color = lin(sc.sky.color); sky.groundColor = lin(sc.sky.ground); sky.intensity = sc.sky.intensity;
@@ -1003,6 +1022,11 @@ const Board3D = (() => {
     if (!world) return;
     const M = world.light.motes, lc = world.outside.lantern.glow;
     lamps.forEach((l, i) => { toScreen(l.x, l.y, l.z, AP); const u = project(l.x, l.z)[2]; emit(AP[0], AP[1], u * (0.95 + 0.07 * Math.sin(t * 7 + i)), lc, 0.55 + 0.1 * Math.sin(t * 11 + i * 3) + 0.07 * Math.sin(t * 29 + i)); });
+    // steady glows [x, y, z, colour, size, alpha] and, with a speed, quick sparkles (sun on the stream)
+    glints.forEach(([x, y, z, col, size, al, sp], i) => {
+      const a = sp ? al * Math.pow(Math.max(0, Math.sin(t * sp + i * 2.4)), 9) : al * (0.85 + 0.15 * Math.sin(t * 1.7 + i)); if (a < 0.03) return;
+      toScreen(x, y, z, AP); if (AP[0] > -40 && AP[0] < W + 40 && AP[1] > -40 && AP[1] < H + 40) emit(AP[0], AP[1], project(x, z)[2] * size, col, a);
+    });
     for (let i = 0; i < M.count; i++) {
       const sp = 0.15 + hsh(i, 3, 77) * 0.25, x0 = 1 + hsh(i, 1, 77) * 13, z0 = 1 + hsh(i, 2, 77) * 11;
       let x, y, z, a, size = 0.15;
@@ -1026,11 +1050,17 @@ const Board3D = (() => {
   function view() {
     if (!renderer || !soft) return null;
     if (!fxLayer) { fxLayer = true; soft.visible = softAo.visible = false; dirty = true; }
-    return { camera, panX, panY, world, brick: { geo: kit.geo.brick, mat: kit.mats.brick, h: world.scene3d.heights.brick },
-      ao: { geo: kit.geo.ao, mat: kit.mats.ao, off: sunDrop() }, wall: { h: world.scene3d.heights.wall }, pillar: { geo: kit.geo.pillar, mat: kit.mats.pillar, h: world.scene3d.heights.pillar } };
+    const h = world.scene3d.heights;
+    return { camera, panX, panY, world, light: kit.light, brick: { geos: kit.geo.bricks || [kit.geo.brick], pick: kit.pickBrick, pieces: kit.pieces, mat: kit.mats.brick, h: h.brick },
+      ao: { geo: kit.geo.ao, mat: kit.mats.ao, off: sunDrop() }, wall: { h: h.wall }, pillar: { geo: kit.geo.pillar, mat: kit.mats.pillar, h: h.pillar }, occluders: kit.occluders, flow: kit.flow, fires: kit.fires };
   }
-  return { init, setWorld, resize, build, frame, project, ambient, view, debug: () => ({ scene, camera, renderer, invalidate: () => { dirty = true; } }) };
+  return { init, setWorld, resize, build, frame, project, ambient, view, tools, addPack: (id, p) => { packs[id] = p; }, debug: () => ({ scene, camera, renderer, invalidate: () => { dirty = true; } }) };
 })();
 
-window.Board3D = Board3D;
-window.dispatchEvent(new Event('board3d-ready'));
+// The forest's models come first, so the 3D board opens in its final look. A slow or broken download never keeps the
+// player waiting: the procedural forest stands in, and the models take over at the next level once they are here.
+const models = import('./forest3d.js').then(m => m.load(Board3D.tools)).then(p => Board3D.addPack('forest', p)).catch(() => {});
+Promise.race([models, new Promise(r => setTimeout(r, 7000))]).then(() => {
+  window.Board3D = Board3D;
+  window.dispatchEvent(new Event('board3d-ready'));
+});

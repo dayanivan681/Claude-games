@@ -1,8 +1,8 @@
 // Offline cache for the flight. Cache first, so the game opens instantly with no network, on a plane's
 // captive-portal wifi too; the cache is refreshed in the background whenever a real connection answers.
-const CACHE = 'gremlins-v3';
+const CACHE = 'gremlins-v4';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './js/texts.js', './js/data.js', './js/art.js', './js/audio.js', './js/game.js', './js/render.js', './js/ui.js',
-  './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-512-maskable.png'];
+  './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-512-maskable.png', '../juegos.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => Promise.allSettled(ASSETS.map(a => fetch(a, { cache: 'no-cache' }).then(r => { if (r.ok && !r.redirected) return c.put(a, r); })))).then(() => self.skipWaiting()));

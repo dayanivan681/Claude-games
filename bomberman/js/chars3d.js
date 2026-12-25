@@ -4,6 +4,9 @@
 // enemy objects are read each frame; nothing here changes game state (except winding down the cosmetic
 // bomb-placing crouch timer, as the 2D painter did).
 //
+// The enemies are sculpted models (enemies3d.js) once use(pack) hands them over; the simpler ones built here stand in
+// when they can't be loaded.
+//
 // Look: Bomblast's own bombers — a coloured helmet with a dark glass visor and glowing eyes, ear pods and (the
 // hero) a lit fuse on top; a jumpsuit with matching limbs and knee pads, a round-buckled belt and chunky gloves
 // and boots; rivals add a crest, a headband or a crown and cape. Enemies wear painted scowling faces (slanted brows, glowing pupils, teeth and fangs) that change as they hunt, get hit and die.
@@ -371,6 +374,7 @@ export function makeChars(scene, env) {
     if (mode === 'worried') line([[-0.045, 0.12], [-0.015, 0.105], [0.015, 0.12], [0.045, 0.105]], 0.02);
   }
   const FACE_YAW = [0, -Math.PI / 2, Math.PI / 2, Math.PI];   // DIRS order: down (+z), left, right, up
+  const cheat = a => a * (0.6 + 0.4 * Math.pow(Math.abs(a) / Math.PI, 3));   // like actors on a stage, the sculpted enemies keep both eyes in view when they turn sideways
   const turn = (o, target, dt) => { let d = target - o.yawNow; d = Math.atan2(Math.sin(d), Math.cos(d)); o.yawNow += d * Math.min(1, dt * 14); o.yaw.rotation.y = o.yawNow; };
   function poseBomber(o, p, st, dt) {
     const t = st.t;
@@ -602,13 +606,14 @@ export function makeChars(scene, env) {
       };
     },
   });
+  let pack = null;   // the sculpted models (enemies3d.js), once loaded
   function makeEnemy(e) {
-    const def = e.def, root = new THREE.Group(), tilt = new THREE.Group(), yaw = new THREE.Group(), body = new THREE.Group();
-    root.add(tilt); tilt.add(yaw); yaw.add(body); tilt.rotation.x = -TILT;
+    const def = e.def, root = new THREE.Group(), tilt = new THREE.Group(), yaw = new THREE.Group(), body = new THREE.Group(), real = pack && pack.has(def.id);
+    root.add(tilt); tilt.add(yaw); yaw.add(body); tilt.rotation.x = real ? -0.28 : -TILT;
     const o = { root, tilt, yaw, body, mats: [], eyes: [], float: 0, yawNow: 0, anim: null };
     o.mat = m => { o.mats.push(m); m.userData.base = m.color.clone(); m.userData.op = m.opacity; return m; };
-    (EN[def.id] || EN.globo)(o, def);
-    const big = (def.boss ? 1.75 : 1) * SCALE; root.scale.setScalar(big); o.big = big;
+    if (real) { o.model = pack.make(def.id, env); body.add(o.model.mesh); o.mat(o.model.mat); o.float = o.model.look.float; } else (EN[def.id] || EN.globo)(o, def);
+    const big = (def.boss ? 1.75 : 1) * SCALE * (real ? o.model.look.size : 1); root.scale.setScalar(big); o.big = big;
     o.shadow = new THREE.Mesh(shadowGeo, shadowMat); o.shadow.position.y = 0.012; o.shadow.scale.setScalar(0.6); root.add(o.shadow);
     scene.add(root);
     return o;
@@ -620,22 +625,27 @@ export function makeChars(scene, env) {
     let near = null, nd = 9;
     if (e.alive) for (const p of st.players) if (p.alive) { const d = Math.hypot(p.x - e.x, p.y - e.y); if (d < nd) { nd = d; near = p; } }
     o.hunt = (o.hunt || 0) + ((nd < 2.6 ? 1 : 0) - (o.hunt || 0)) * Math.min(1, dt * 6);
-    turn(o, o.hunt > 0.5 && near ? Math.atan2(near.x - e.x, near.y - e.y) : FACE_YAW[e.di || 0], dt);
-    if (o.anim) o.anim(t, e);
-    const snap = nd < 1.4 ? Math.max(0, Math.sin(t * 11 + e.bob)) : 0;
-    o.body.rotation.x = o.hunt * 0.26 + snap * 0.2 - (e.hitT > 0 ? Math.min(1, e.hitT / 0.5) * 0.45 : 0);   // a hit knocks the boss back
+    const P = o.model, aim = near ? Math.atan2(near.x - e.x, near.y - e.y) : 0, snap = nd < 1.4 ? Math.max(0, Math.sin(t * 11 + e.bob)) : 0, hit = e.hitT > 0 ? Math.min(1, e.hitT / 0.5) : 0;
+    if (e.alive) { const a = o.hunt > 0.5 && near ? aim : FACE_YAW[e.di || 0]; turn(o, P ? cheat(a) : a, dt); }
+    if (P) {
+      P.pose({ t, e, yaw: o.yawNow, hunt: o.hunt, snap, look: near ? Math.atan2(Math.sin(aim - o.yawNow), Math.cos(aim - o.yawNow)) : 0, charge: e.alive ? e.charge || 0 : 0, hit, dead: !e.alive }, dt);
+      if (P.out.length && e.alive && !e.under && !e.frozen && !(e.spawnT > 0)) { o.root.updateMatrixWorld(true); for (const [kind, bone, x, y, z] of P.out) { V.set(x, y, z).applyMatrix4(bone.matrixWorld); out.push([kind, V.x, V.y, V.z]); } }
+    } else if (o.anim) o.anim(t, e);
+    o.body.rotation.x = (o.hunt * 0.26 + snap * 0.2) * (P ? 0.35 : 1) - hit * 0.45;   // a hit knocks the boss back
     o.body.position.z = o.hunt * 0.04 + snap * 0.08;
     if (o.face) {
       const mode = !e.alive ? 'dead' : e.hitT > 0 ? 'hurt' : o.hunt > 0.5 ? 'hunt' : 'idle';
       if (mode !== o.face.mode) { o.face.mode = mode; const tx = enemyFaceTex(e.def.id, mode, e.def), m = o.face.m; m.map = tx[0]; m.bumpMap = tx[1]; m.clearcoatMap = tx[2]; m.emissiveMap = tx[3]; }
     }
     // frozen by the clock power-up: tinted icy blue, back to its own colours when time runs again
-    if (e.alive && (e.frozen || o.iced)) { o.iced = !!e.frozen; for (const m of o.mats) { m.color.copy(m.userData.base); if (o.iced) m.color.lerp(ICE, 0.55); } }
+    const tint = !e.alive ? '' : e.frozen && !P ? 'ice' : P && hit && Math.floor(t * 20) % 2 ? 'hot' : '';   // (a boss that takes a hit flashes red-hot)
+    if (e.alive && tint !== (o.tint || '')) { o.tint = tint; for (const m of o.mats) { m.color.copy(m.userData.base); if (tint === 'ice') m.color.lerp(ICE, 0.55); else if (tint) m.color.setRGB(2.6, 0.9, 0.7); } }
     let vis = true, sc = o.big;
     o.dig = (o.dig || 0) + ((e.under ? 1 : 0) - (o.dig || 0)) * Math.min(1, dt * 8);   // the scorpion sinks into the sand and climbs back out
-    if (o.dig > 0.01) { sc *= Math.max(0.0001, 1 - o.dig); if (o.dig > 0.97) vis = false; }
+    if (o.dig > 0.01) { if (P) o.root.position.y = -o.dig * o.big; else sc *= Math.max(0.0001, 1 - o.dig); if (o.dig > 0.97) vis = false; }
+    o.shadow.visible = !P || o.dig < 0.4;
     if (e.spawnT > 0) { sc *= Math.max(0.05, 1 - e.spawnT / 0.9); vis = Math.sin(t * 30) > -0.3; }
-    if (e.hitT > 0 && Math.floor(t * 20) % 2) vis = false;
+    if (!P && e.hitT > 0 && Math.floor(t * 20) % 2) vis = false;
     // burning up: flash white, scorch orange → charcoal, shudder, then slump and crumble (fx3d adds fire and ash)
     if (!e.alive) {
       const k = e.deadT, flash = Math.max(0, 1 - k / 0.1), scorch = Math.min(1, Math.max(0, (k - 0.05) / 0.4)), crumble = Math.max(0, (k - 0.55) / 0.6);
@@ -643,8 +653,9 @@ export function makeChars(scene, env) {
         C.copy(m.userData.base).lerp(C2.set(scorch < 0.5 ? '#ff6a14' : '#2a1d18'), scorch < 0.5 ? scorch * 1.6 : 0.8 + (scorch - 0.5) * 0.4);
         m.color.copy(C).lerp(C2.setRGB(3, 2.8, 2.4), flash);
         if (m.emissive) { m.emissive.set('#ff4a0a'); m.emissiveIntensity = scorch > 0.1 && scorch < 0.9 ? Math.sin(scorch * Math.PI) * 0.6 : 0; }
-        if (crumble > 0.3) { m.transparent = true; m.opacity = (m.userData.op ?? 1) * Math.max(0, 1 - (crumble - 0.3) / 0.7); }
+        if (crumble > 0.3) { if (P && !m.transparent) m.needsUpdate = true; m.transparent = true; m.opacity = (m.userData.op ?? 1) * Math.max(0, 1 - (crumble - 0.3) / 0.7); }
       }
+      if (P) P.u.uGlow.value *= 1 - scorch;
       o.body.position.x = k > 0.08 && k < 0.6 ? Math.sin(k * 70) * 0.025 : 0;
       o.yaw.position.y = k < 0.3 ? Math.sin(k / 0.3 * Math.PI) * 0.18 : 0;   // jolts up as the blast hits
       o.body.scale.set(1 + crumble * 0.3, (1 - Math.min(0.1, k * 0.2)) * (1 - crumble * 0.85), 1 + crumble * 0.3);
@@ -660,11 +671,23 @@ export function makeChars(scene, env) {
   }
   // With real cast shadows on, the round contact shadow under each character is fainter.
   function contact(on) { shadowMat.opacity = on ? 0.6 : 1; }
-  function dispose(o) { scene.remove(o.root); for (const m of o.mats || []) m.dispose(); for (const x of o.tex || []) x.dispose(); }
+  // Frees what a character built for itself; the parts all of them share stay loaded.
+  const shared = g => g.userData.keep || [sph, sphLo, cyl, cone, box, cap, ring, shadowGeo, FUSE, helmetGeo, faceGeo, rimGeo].includes(g) || Object.values(enemyPatchCache).includes(g);
+  function dispose(o) {
+    scene.remove(o.root); if (o.model) o.model.dispose(); for (const m of o.mats || []) m.dispose(); for (const x of o.tex || []) x.dispose();
+    o.root.traverse(m => { if (m.geometry && !shared(m.geometry)) m.geometry.dispose(); });
+  }
 
   // ---------- frame ----------
-  const bombers = new Map(), enemies = new Map();
+  const bombers = new Map(), enemies = new Map(), out = [];   // out: sparks, smoke and embers the models give off this frame, for fx3d
+  // Hand over the sculpted enemies: whoever is on the board is rebuilt, and the painted faces are freed.
+  function use(p) {
+    pack = p;
+    for (const [e, o] of enemies) { dispose(o); enemies.delete(e); }
+    for (const k in enemyFaceCache) { enemyFaceCache[k].forEach(x => x.dispose()); delete enemyFaceCache[k]; }
+  }
   function update(st, dt) {
+    out.length = 0;
     const seenP = new Set(), seenE = new Set();
     for (const p of st.players) {
       let o = bombers.get(p); if (!o || o.pal !== p.pal) { if (o) dispose(o); o = casts(makeBomber(p.pal)); o.pal = p.pal; bombers.set(p, o); }
@@ -682,10 +705,10 @@ export function makeChars(scene, env) {
   function samples(pals, defs) {
     const out = [];
     for (const pal of pals) out.push(casts(makeBomber(pal)));
-    for (const def of defs) { out.push(casts(makeEnemy({ def, bob: 0 }))); if (ENEMY_FACES[def.id]) for (const mode of ENEMY_MODES) enemyFaceTex(def.id, mode, def); }
+    for (const def of defs) { out.push(casts(makeEnemy({ def, bob: 0 }))); if (ENEMY_FACES[def.id] && !(pack && pack.has(def.id))) for (const mode of ENEMY_MODES) enemyFaceTex(def.id, mode, def); }
     for (const pal of pals) for (const mode of FACE_MODES) faceTex(pal, pal.style || 'classic', mode);   // paint every expression up front
     return { remove: () => out.forEach(o => scene.remove(o.root)), dispose: () => out.forEach(dispose) };
   }
   contact(true);
-  return { update, samples, contact, textures: () => [...Object.values(faceCache), ...Object.values(enemyFaceCache)].flat() };
+  return { update, samples, contact, use, out, textures: () => [...Object.values(faceCache), ...Object.values(enemyFaceCache), pack ? pack.textures : []].flat() };
 }
