@@ -15,6 +15,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=3">
 <!-- the forest's models and textures download alongside the scripts that use them -->
 <link rel="modulepreload" href="vendor/three.module.min.js">
+<link rel="modulepreload" href="js/kit3d.js">
 <link rel="modulepreload" href="js/forest3d.js">
 <link rel="modulepreload" href="models/forest-kit.js">
 <link rel="preload" as="image" type="image/webp" href="models/forest-s-color.webp" crossorigin>
@@ -778,7 +779,7 @@ let ctx = canvas.getContext('2d');
 const bg = document.createElement('canvas'), bctx = bg.getContext('2d');
 // dprCap: 2× is sharp on any phone; 3× would more than double the pixels every layer fills each frame.
 let dprCap = settings.saver ? 1.25 : 2, W = 0, H = 0, DPR = 1, T = 24, FX = 0, FY = 0, portrait = true;
-const BUILD = 'bomblast-v51';   // this page's build: must match CACHE in sw.js
+const BUILD = 'bomblast-v52';   // this page's build: must match CACHE in sw.js
 let updateReady = false;   // live updates (see checkUpdate)
 let SA = { t: 0, r: 0, b: 0, l: 0 }, ctrl = {};
 const SPR = {}, glowCache = {};
@@ -906,6 +907,8 @@ function enable3D() {
   if (!Board3D.init($('scene'), () => { B3 = null; disableFx(); $('app').classList.remove('three'); layout(); })) { bootDone(); return; }
   B3 = Board3D; $('app').classList.add('three'); enableFx(); layout();
   requestAnimationFrame(() => requestAnimationFrame(bootDone));   // shown once its first frame is drawn
+  // the next sculpted world, after everything the first levels need
+  (F3 ? Promise.resolve() : new Promise(r => setTimeout(r, 4000))).then(() => F3 && F3.foesHere()).then(() => B3 && B3.want('desert'));
 }
 // Opening: the scene stays hidden until the 3D board is up (or can't be, or takes too long). A game started before
 // that waits for it, its button pulsing.
@@ -1040,7 +1043,7 @@ function startStage() {
   cineReset();
   const s = G.stage, p = G.hero;
   if (G.stageNo !== s) { G.stageNo = s; G.stageDeaths = 0; }   // lives lost on this stage (for «Intocable»)
-  G.world = worldForStage(s);
+  G.world = worldForStage(s); if (B3) B3.want(worldForStage(s + 1).id);   // (if its models failed to download, another try)
   resetWorld();
   Object.assign(p, { x: 1, y: 1, alive: true, deadT: 0, active: 0, face: 0, moving: false, shieldT: 0, inv: 0, stunT: 0 });
   G.players = [p];
@@ -1148,8 +1151,8 @@ function newBattle(diff, target, demo) {
 function startRound() {
   cineReset();
   G.round++;
-  const bw = G.mode === 'battle' ? store.get('bworld', 'random') : 'random';   // the demo behind the title tours every world
-  G.world = WORLDS[bw] || pick(battleWorlds());
+  const bw = G.mode === 'battle' ? store.get('bworld', 'random') : 'random', here = w => !w.scene3d.sculpted || (booting ? w.id === 'forest' : !B3 || B3.ready(w.id));
+  G.world = WORLDS[bw] || pick(battleWorlds().filter(here));   // at random: any world whose models are here (the demo behind the title tours them all)
   resetWorld();
   G.players.forEach((p, i) => Object.assign(p, {
     x: CORNERS[i][0], y: CORNERS[i][1], alive: true, deadT: 0, active: 0, bombs: 1, power: 2, speed: 2.8,
@@ -2981,9 +2984,11 @@ function pause() {
 }
 function resume() { G.paused = false; show(null); setMusic(G.musicKey); }
 function act(a, el) {
-  const level = a === 'adventure' || a === 'continue', foes = level && !booting && F3 ? F3.awaitFoes(5000) : null;   // (a level also waits a moment for the enemies' models)
-  if (foes || (booting && (level || a === 'battleStart'))) {
-    bootHold(null); bootHold([a, el]); if (foes) foes.then(() => { if (bootAct) act(...bootAct); }); return;
+  const level = a === 'adventure' || a === 'continue', fight = a === 'battleStart';
+  if (level || fight) {   // a game also waits a moment for its models: the enemies' and its world's
+    const id = fight ? store.get('bworld', 'random') : a === 'continue' ? worldForStage(store.get('lastStage', 1)).id : 'forest';
+    const due = booting ? [] : [level && F3 && F3.awaitFoes(5000), B3 && B3.awaitWorld(id, 5000)].filter(Boolean);
+    if (booting || due.length) { bootHold(null); bootHold([a, el]); if (due.length) Promise.all(due).then(() => { if (bootAct) act(...bootAct); }); return; }
   }
   bootHold(null);
   switch (a) {

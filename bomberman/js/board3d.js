@@ -36,9 +36,17 @@ const Board3D = (() => {
   let renderer = null, composer = null, bloom = null, focus = null, scene, camera, sun, fill, sky, canvas = null, onLost = null;
   let world = null, cfg = null, kit = null, worldGroup = null, levelGroup = null, plan = null;
   let soft = null, softAo = null, hardAo = null, pillars = null, pcaps = null, dropping = null, prevGrid = null, lamps = [];
-  let W = 1, H = 1, dirty = true, shakeCss = '', packs = {}, glints = [];   // packs: sculpted worlds by id, once loaded
+  let W = 1, H = 1, dirty = true, shakeCss = '', glints = [], sparkles = [];   // steady glows and glitter of the scenery, and of the level
   const VP = new THREE.Matrix4(), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
   const kits = {};
+  // Sculpted worlds: a module each, fetched when it's wanted. Until it arrives (or if it never does) the procedural
+  // world stands in, and the models take over at the next level.
+  const MODULES = { forest: () => import('./forest3d.js'), desert: () => import('./desert3d.js') }, packs = {}, coming = {}, held = {};
+  const ready = id => !MODULES[id] || !!packs[id];
+  const want = id => (ready(id) ? Promise.resolve() : coming[id] || (coming[id] = MODULES[id]().then(m => m.load(tools)).then(p => { packs[id] = p; }).catch(() => { delete coming[id]; })));
+  // A promise to hold a level's start for (ms at most, and only once) so it doesn't open in the stand-in; null when
+  // there is nothing to wait for.
+  const awaitWorld = (id, ms) => (ready(id) || held[id] ? null : Promise.race([want(id), new Promise(r => setTimeout(r, ms))]).then(() => { held[id] = true; }));
 
   // ---------- helpers ----------
   const hsh = (x, y, s) => { let h = (x * 374761393 + y * 668265263 + s * 982451653) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
@@ -355,7 +363,7 @@ const Board3D = (() => {
     rg.addColorStop(0, 'rgba(255,255,255,1)'); rg.addColorStop(0.45, 'rgba(255,255,255,0.45)'); rg.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = rg; g.fillRect(0, 0, 64, 64);
     return new THREE.CanvasTexture(c);
   }
-  // What a sculpted world (forest3d.js) borrows from this renderer.
+  // What a sculpted world (forest3d.js, desert3d.js) borrows from this renderer.
   const tools = { hsh, rng, vnoise, fbm, cv, lin, mixC, tex, normalFrom, paint, stoneTex, mat4, inst, put, aoPlane, aoDecal, softSpot, renderer: () => renderer };
 
   // ---------- per-world kit: textures, materials, models ----------
@@ -738,8 +746,8 @@ const Board3D = (() => {
   // ---------- the arena for one level ----------
   function buildLevel(st) {
     if (levelGroup) { scene.remove(levelGroup); levelGroup.traverse(o => { if (o.isInstancedMesh) o.dispose(); else if (o.userData.once) o.geometry.dispose(); }); }   // once: made for that level alone
-    levelGroup = new THREE.Group(); scene.add(levelGroup);
-    if (kit.sculpted) { ({ pillars, hardAo } = packs[world.id].buildLevel(levelGroup, st, kit, world)); pcaps = null; }
+    levelGroup = new THREE.Group(); scene.add(levelGroup); sparkles = [];
+    if (kit.sculpted) { ({ pillars, hardAo, glints: sparkles = [] } = packs[world.id].buildLevel(levelGroup, st, kit, world)); pcaps = null; }
     else layFloor(st);
     // destructible blocks: one slot per cell, shown or hidden by sync()
     // Bricks don't cast into the shadow map (a soft offset decal stands in), so breaking one never re-bakes the shadows.
@@ -793,7 +801,7 @@ const Board3D = (() => {
       const cx = (x0 + x1 + 1) / 2, cz = (y0 + y1 + 1) / 2, R = Math.min(x1 - x0 + 1, y1 - y0 + 1) * 0.36;
       const ring = inst(k.geo.stone, k.mats.paving, 24);
       for (let i = 0; i < 20; i++) { const a = i / 20 * Math.PI * 2; put(ring, cx + Math.cos(a) * R, 0.02, cz + Math.sin(a) * R, 0.5, 0.16, 0.26, -a + Math.PI / 2, C.setRGB(1.05, 1.02, 0.95)); }
-      const bed = new THREE.Mesh(new THREE.CylinderGeometry(R - 0.12, R - 0.12, 0.1, 40), k.pool || k.mats.grass[1]); bed.position.set(cx, -0.04, cz); bed.receiveShadow = true;
+      const bed = new THREE.Mesh(new THREE.CylinderGeometry(R - 0.12, R - 0.12, 0.1, 40), k.pool || k.mats.grass[1]); bed.position.set(cx, -0.04, cz); bed.receiveShadow = bed.userData.once = true;
       levelGroup.add(ring, bed);
       if (!k.pool) {   // the forest's flower bed (other worlds fill the ring with water, ice or lava)
         const bf = inst(k.geo.flower, k.mats.vc, 40, false), bt = inst(k.geo.tuft, k.mats.blade, 60, false), rr = rng(3);
@@ -1022,8 +1030,8 @@ const Board3D = (() => {
     if (!world) return;
     const M = world.light.motes, lc = world.outside.lantern.glow;
     lamps.forEach((l, i) => { toScreen(l.x, l.y, l.z, AP); const u = project(l.x, l.z)[2]; emit(AP[0], AP[1], u * (0.95 + 0.07 * Math.sin(t * 7 + i)), lc, 0.55 + 0.1 * Math.sin(t * 11 + i * 3) + 0.07 * Math.sin(t * 29 + i)); });
-    // steady glows [x, y, z, colour, size, alpha] and, with a speed, quick sparkles (sun on the stream)
-    glints.forEach(([x, y, z, col, size, al, sp], i) => {
+    // steady glows [x, y, z, colour, size, alpha] and, with a speed, quick sparkles (sun on the water)
+    [...glints, ...sparkles].forEach(([x, y, z, col, size, al, sp], i) => {
       const a = sp ? al * Math.pow(Math.max(0, Math.sin(t * sp + i * 2.4)), 9) : al * (0.85 + 0.15 * Math.sin(t * 1.7 + i)); if (a < 0.03) return;
       toScreen(x, y, z, AP); if (AP[0] > -40 && AP[0] < W + 40 && AP[1] > -40 && AP[1] < H + 40) emit(AP[0], AP[1], project(x, z)[2] * size, col, a);
     });
@@ -1051,16 +1059,17 @@ const Board3D = (() => {
     if (!renderer || !soft) return null;
     if (!fxLayer) { fxLayer = true; soft.visible = softAo.visible = false; dirty = true; }
     const h = world.scene3d.heights;
-    return { camera, panX, panY, world, light: kit.light, brick: { geos: kit.geo.bricks || [kit.geo.brick], pick: kit.pickBrick, pieces: kit.pieces, mat: kit.mats.brick, h: h.brick },
-      ao: { geo: kit.geo.ao, mat: kit.mats.ao, off: sunDrop() }, wall: { h: h.wall }, pillar: { geo: kit.geo.pillar, mat: kit.mats.pillar, h: h.pillar }, occluders: kit.occluders, flow: kit.flow, fires: kit.fires };
+    return { camera, panX, panY, world, light: kit.light, brick: { geos: kit.geo.bricks || [kit.geo.brick], pick: kit.pickBrick, pieces: kit.pieces, debris: kit.debris, mat: kit.mats.brick, h: h.brick },
+      ao: { geo: kit.geo.ao, mat: kit.mats.ao, off: sunDrop() }, wall: { h: h.wall }, pillar: { geo: kit.geo.pillar, mat: kit.mats.pillar, h: h.pillar }, occluders: kit.occluders, flow: kit.flow, fires: kit.fires, lanes: kit.lanes };
   }
-  return { init, setWorld, resize, build, frame, project, ambient, view, tools, addPack: (id, p) => { packs[id] = p; }, debug: () => ({ scene, camera, renderer, invalidate: () => { dirty = true; } }) };
+  return { init, setWorld, resize, build, frame, project, ambient, view, want, ready, awaitWorld, debug: () => ({ scene, camera, renderer, invalidate: () => { dirty = true; } }) };
 })();
 
 // The forest's models come first, so the 3D board opens in its final look. A slow or broken download never keeps the
-// player waiting: the procedural forest stands in, and the models take over at the next level once they are here.
-const models = import('./forest3d.js').then(m => m.load(Board3D.tools)).then(p => Board3D.addPack('forest', p)).catch(() => {});
-Promise.race([models, new Promise(r => setTimeout(r, 7000))]).then(() => {
+// player waiting. The world they left off in, if it's another one, downloads at the same time.
+let left = 1; try { left = JSON.parse(localStorage.getItem('bomblast_lastStage')) || 1; } catch (e) { /* no storage */ }
+Board3D.want(worldForStage(left).id);
+Promise.race([Board3D.want('forest'), new Promise(r => setTimeout(r, 7000))]).then(() => {
   window.Board3D = Board3D;
   window.dispatchEvent(new Event('board3d-ready'));
 });
