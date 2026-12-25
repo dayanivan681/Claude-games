@@ -62,6 +62,14 @@ const WORLDS = {
       heights: { wall: 0.66, pillar: 0.6, brick: 0.6 },
       stone: { pillar: ['#d6dad9', '#8a9192'], wall: ['#b2b8b6', '#646c6a'] }, base: '#1e3d12',
       brick: { colors: ['#de6c2c', '#c4561f', '#e67a38', '#b54c1b'], mortar: '#b07446' },
+      // with the sculpted models (forest3d.js): late sun from the front-left, a hazy green distance, less blur
+      sculpted: {
+        sun: { color: '#ffd9a0', intensity: 3.9, from: [-7, 10, 3.6] },
+        sky: { color: '#dfeaff', ground: '#5d6a32', intensity: 0.95 },
+        fill: { color: '#a9c4ff', intensity: 0.35 },
+        fog: '#7f9a52', exposure: 1.12, blur: 1.05,
+        critters: { leaves: 12, butterflies: 4 },
+      },
     },
     levels: {
       layouts: [['classic', 4], ['grove', 3], ['clearings', 3], ['plaza', 2]],

@@ -660,7 +660,12 @@ export function makeChars(scene, env) {
   }
   // With real cast shadows on, the round contact shadow under each character is fainter.
   function contact(on) { shadowMat.opacity = on ? 0.6 : 1; }
-  function dispose(o) { scene.remove(o.root); for (const m of o.mats || []) m.dispose(); for (const x of o.tex || []) x.dispose(); }
+  // Frees what a character built for itself; the parts all of them share stay loaded.
+  const shared = g => [sph, sphLo, cyl, cone, box, cap, ring, shadowGeo, FUSE, helmetGeo, faceGeo, rimGeo].includes(g) || Object.values(enemyPatchCache).includes(g);
+  function dispose(o) {
+    scene.remove(o.root); for (const m of o.mats || []) m.dispose(); for (const x of o.tex || []) x.dispose();
+    o.root.traverse(m => { if (m.geometry && !shared(m.geometry)) m.geometry.dispose(); });
+  }
 
   // ---------- frame ----------
   const bombers = new Map(), enemies = new Map();
