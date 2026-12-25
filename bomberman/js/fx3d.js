@@ -15,6 +15,14 @@ const Fx3D = (() => {
   const V = new THREE.Vector3(), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), C = new THREE.Color();
   const UP = new THREE.Vector3(0, 1, 0), AX = new THREE.Vector3();
   let K = null, chars = null;   // shared geometries and materials; the 3D characters (chars3d.js)
+  // The enemies' models (enemies3d.js) download once the board is up, so they never delay the opening. They step in at a
+  // quiet moment, behind the title or in a level's intro, because it takes compiling their shaders.
+  let sculpted = null, coming = null, foes = false;   // the models to hand over; the download under way; are the enemies' shaders warm?
+  const fetchFoes = () => { coming = import('./enemies3d.js').then(m => m.load()).then(p => { sculpted = p; }).catch(() => {}).finally(() => { coming = null; }); };
+  // On a first visit the player can be faster than that download: a promise to hold a level's start for (ms at most,
+  // and only once), so it doesn't open with the stand-ins; null when there is nothing to wait for.
+  let held = false;
+  const awaitFoes = ms => (coming && !held ? Promise.race([coming, new Promise(r => setTimeout(r, ms))]).then(() => { held = true; }) : null);
   const ICON_R = 0.32;   // half-size of the board area an item icon canvas covers (the card face is ±0.3)
 
   // Soft round blob used for contact shadows and floor glows.
@@ -645,7 +653,7 @@ const Fx3D = (() => {
     Object.assign(sun.shadow.camera, { left: -10.5, right: 10.5, top: 10.5, bottom: -10.5, near: 2, far: 40 }); sun.shadow.camera.updateProjectionMatrix();
     catcher = new THREE.Mesh(new THREE.PlaneGeometry(15, 13).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: 0.32, depthWrite: false }));
     catcher.position.set(7.5, 0.006, 6.5); catcher.receiveShadow = true; catcher.renderOrder = -6; scene.add(catcher);
-    K = makeKit(); chars = makeChars(scene, K.env);
+    K = makeKit(); chars = makeChars(scene, K.env); fetchFoes();
     cv.addEventListener('webglcontextlost', e => { e.preventDefault(); renderer = null; if (onLost) onLost(); }, false);
     return true;
   }
@@ -685,7 +693,8 @@ const Fx3D = (() => {
     const css = shx || shy ? `translate3d(${shx.toFixed(2)}px,${shy.toFixed(2)}px,0)` : '';
     if (css !== shakeCss) { canvas.style.transform = css; shakeCss = css; }
     const dt = st.dt = Math.min(0.05, Math.max(0, st.t - lastT)); lastT = st.t;
-    if (!warm) { updateBlocks(st, view); prewarm(st, view); }
+    if (sculpted && (st.phase !== 'play' || st.mode === 'demo' || !warm)) { chars.use(sculpted); sculpted = null; warm = false; }
+    if (!warm || (!foes && st.enemies.length)) { updateBlocks(st, view); prewarm(st, view); }
     let busy = !!st.exit || !!(wallsAo && wallsAo.count) || st.players.length > 0 || st.enemies.length > 0 || st.bombs.length > 0 || st.explosions.length > 0 || st.burning.length > 0 || st.burns.length > 0 || parts.length > 0;
     if (!busy) for (let j = 0; j < st.items.length; j++) if (st.items[j] && st.grid[j] === st.EMPTY) { busy = true; break; }
     if (!busy) {
@@ -697,6 +706,7 @@ const Fx3D = (() => {
     // cards lean back toward the camera, a little less than facing it so their bevel catches the light
     const el = Math.atan2(bc.position.y, Math.hypot(bc.position.z - 6.5, bc.position.x - 7.5));
     updateOccluders(st, view); chars.update(st, dt); updateWalls(st, view); updateBombs(st); updateCards(st, el - 0.22); updateBlocks(st, view); updateFlames(st, view); updatePortal(st); updateFalling(st, view); updateDecals(st, dt); updateBursts(st); updateCritters(st, view); updateFlow(st, view);
+    for (const [kind, x, y, z] of chars.out) { if (kind === 'spark') sparks.push([x, y, z, 1]); else if (kind === 'smoke') smoke(x, y, z, 0.07, 0.35, 0.55, 0.2, 0.9); else ember(x, y, z, R3() * 0.6, 0.6 + Math.random() * 0.8, 0.6 + Math.random() * 0.8, 0.4 + Math.random() * 0.4); }
     stepParts(dt); drawParts();
     renderer.render(scene, camera); drawn = true;
   }
@@ -707,8 +717,8 @@ const Fx3D = (() => {
   // recompile its shader mid-game — a visible hitch on phones.
   let warmKeep = null;
   function prewarm(st, view) {
-    warm = true;
-    const b = makeBomb(), c = makeCard('bomb', st), cs = chars.samples(st.pals, st.enemyDefs), pm = pillarMesh(view);
+    warm = true; foes = !coming || st.enemies.length > 0;   // behind the title there are no enemies: theirs can wait for the models
+    const b = makeBomb(), c = makeCard('bomb', st), cs = chars.samples(st.pals, foes ? st.enemyDefs : []), pm = pillarMesh(view);
     if (!DEC.ice) decalKit();
     const all = [K.puffOut, K.puffIn, K.armOut, K.armIn, K.embers, K.smoke, K.ash, ...(K.chunkMeshes || []), ...Object.values(DEC), ...(bricks || []), ...critterMeshes(view), pm].filter(Boolean), keep = all.map(m => m.count);
     all.forEach(m => { m.count = Math.max(1, m.count); });
@@ -796,7 +806,7 @@ const Fx3D = (() => {
   function eachSpark(cb) {
     for (const s of sparks) { SP.set(s[0], s[1], s[2]).project(camera); cb((SP.x + 1) / 2 * W, (1 - SP.y) / 2 * H, s[3]); }
   }
-  return { init, resize, frame, eachSpark, setShadows, ICON_R, debug: () => ({ scene, renderer, camera, sun, catcher, parts, cards }) };
+  return { init, resize, frame, eachSpark, setShadows, awaitFoes, ICON_R, debug: () => ({ scene, renderer, camera, sun, catcher, parts, cards, coming }) };
 })();
 
 window.Fx3D = Fx3D;
