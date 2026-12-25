@@ -1,6 +1,9 @@
 // Offline cache: network first (always the latest build when online), cached copy when offline.
-const CACHE = 'bomblast-v49';   // = BUILD in index.html
-const ASSETS = ['./', './index.html', './js/worlds.js', './js/levels.js', './js/board.js', './js/board3d.js', './js/fx3d.js', './js/chars3d.js', './vendor/utils/BufferGeometryUtils.js', './vendor/three.module.min.js', './vendor/postprocessing/EffectComposer.js', './vendor/postprocessing/RenderPass.js', './vendor/postprocessing/ShaderPass.js', './vendor/postprocessing/MaskPass.js', './vendor/postprocessing/Pass.js', './vendor/postprocessing/UnrealBloomPass.js', './vendor/postprocessing/OutputPass.js', './vendor/shaders/CopyShader.js', './vendor/shaders/LuminosityHighPassShader.js', './vendor/shaders/OutputShader.js', './manifest.webmanifest', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png', './icons/hero.png'];
+const CACHE = 'bomblast-v50';   // = BUILD in index.html
+const ASSETS = [
+  './arcade.css', './art/LilitaOne.ttf', './art/isla.webp', './art/bomblast.webp', './art/icons.webp',
+  './js/daily.js', './icons/icon-512-maskable.png',
+  './', './index.html', './js/worlds.js', './js/levels.js', './js/board.js', './js/board3d.js', './js/fx3d.js', './js/chars3d.js', './vendor/utils/BufferGeometryUtils.js', './vendor/three.module.min.js', './vendor/postprocessing/EffectComposer.js', './vendor/postprocessing/RenderPass.js', './vendor/postprocessing/ShaderPass.js', './vendor/postprocessing/MaskPass.js', './vendor/postprocessing/Pass.js', './vendor/postprocessing/UnrealBloomPass.js', './vendor/postprocessing/OutputPass.js', './vendor/shaders/CopyShader.js', './vendor/shaders/LuminosityHighPassShader.js', './vendor/shaders/OutputShader.js', './manifest.webmanifest', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png', './icons/hero.png'];
 
 self.addEventListener('install', e => {
   // one missing file (e.g. a host that won't serve .glb) must not block installing the update

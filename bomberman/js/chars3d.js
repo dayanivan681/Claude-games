@@ -209,7 +209,60 @@ export function makeChars(scene, env) {
   }
 
   // ---------- bombers ----------
+  // Chispa shares the locomotion, shield and hit reactions of the other rigs.
+  const scarfGeo = new THREE.TorusGeometry(.278, .063, 8, 32);
+  const smileGeo = new THREE.TorusGeometry(.116, .026, 8, 22, 2.1);
+  function makeChispa(pal) {
+    const root = new THREE.Group(), tilt = new THREE.Group(), yaw = new THREE.Group(), body = new THREE.Group();
+    root.add(tilt); tilt.add(yaw); yaw.add(body); tilt.rotation.x = -TILT;
+    const red = M('redSilk', () => satin('#ff132a')), shell = M('shell', () => glossy('#171d45', { envMapIntensity: .48 }));
+    const white = M('suitWhite', () => satin('#f7f7fb'));
+    const head = new THREE.Group(), antenna = new THREE.Group(), tail = new THREE.Group();
+    body.add(head); head.add(antenna, tail);
+    mesh(sph, shell, head, 0, 0, 0, .355);
+    head.rotation.x = -.51;
+    const eyes = [-1, 1].map(s => {
+      const brow = decal(head, new THREE.Vector3(.355,.355,.355), s * .36, .06);
+      mesh(sph, white, brow, 0, 0, 0, .092, .128, .036);
+      mesh(sphLo, INK, brow, -s * .022, -.008, .033, .046, .084, .018);
+      mesh(sphLo, SHINE, brow, -s * .032, .032, .051, .014, .019, .01);
+      mesh(box, INK, brow, 0, .098, .048, .205, .044, .021).rotation.z = s * .55;
+      return brow;
+    });
+    const grin = mesh(smileGeo, white, head, 0, -.046, .343);
+    grin.rotation.set(.24, 0, -Math.PI/2 - 1.05);
+    mesh(cyl, INK, head, 0, .352, 0, .092, .084, .092);
+    antenna.position.y = .38;
+    capsule(antenna, GOLD, .023, .17, .038, .064, 0).rotation.z = -.5;
+    const spark = mesh(sphLo, M('hot', () => new THREE.MeshBasicMaterial({ color: '#ffdb17', toneMapped: false })), antenna, .08, .14, 0, .05);
+    mesh(scarfGeo, red, head, 0, -.226, 0).rotation.x = Math.PI/2;
+    tail.position.set(.2,-.18,-.14);
+    for (const s of [-1, 1]) mesh(sphLo, red, tail, .12, .05 * s, -.15, .068, .049, .267).rotation.set(s * .26, -.58, 0);
+    const legs = [], arms = [];
+    for (const s of [-1, 1]) {
+      const hip = new THREE.Group(), sh = new THREE.Group();
+      body.add(hip, sh); legs.push(hip); arms.push({ sh });
+      hip.position.set(s * .124, .36, 0);
+      capsule(hip, INK, .047, .31, 0, -.13, 0);
+      mesh(sph, white, hip, 0, -.321, .05, .124, .048, .182);
+      mesh(sph, red, hip, 0, -.268, .05, .125, .092, .183);
+      mesh(box, white, hip, 0, -.193, .102, .142, .024, .047);
+      sh.position.set(s * .29, .625, 0);
+      capsule(sh, INK, .04, .22, 0, -.105, 0);
+      mesh(sph, white, sh, 0, -.231, .08, .103, .106, .105);
+      mesh(sphLo, white, sh, -s * .054, -.172, .134, .058);
+    }
+    const shield = mesh(sph, M('bubble', () => new THREE.MeshBasicMaterial({ color: '#3df5ff', transparent: true, opacity: .24, depthWrite: false })), body, 0, .56, 0);
+    const halo = mesh(ring, M('halo', () => new THREE.MeshBasicMaterial({ color: pal.trim, transparent: true, depthWrite: false })), root, 0, .018, 0, .38);
+    halo.rotation.x = Math.PI/2;
+    const shadow = mesh(shadowGeo, shadowMat, root, 0, .012, 0);
+    scene.add(root);
+    return { root, yaw, body, legs, arms, head, headY: .64, armZ: .49, eyes, antenna, spark, tail, shield,
+      ring: halo, shadow, style: pal.style, yawNow: 0, lx: null, ly: 0, av: 0, ao: 0, mv: 0, bob: 0 };
+  }
+
   function makeBomber(pal) {
+    if (pal.style === 'chispa') return makeChispa(pal);
     const style = pal.style || 'classic', root = new THREE.Group(), tilt = new THREE.Group(), yaw = new THREE.Group(), body = new THREE.Group();
     root.add(tilt); tilt.add(yaw); yaw.add(body); tilt.rotation.x = -TILT; root.scale.setScalar(SCALE);
     // Bomblast's own bomber: a coloured helmet with a dark visor and glowing eyes, ear pods, a lit fuse on top,
@@ -384,7 +437,7 @@ export function makeChars(scene, env) {
     const sp = Math.hypot(vx, vz);
     o.av += ((-Math.min(6, sp) * 0.06 - o.ao) * 170 - o.av * 9) * dt; o.ao = Math.max(-0.45, Math.min(0.45, o.ao + o.av * dt));
     if (o.antenna) { o.antenna.rotation.x = o.style === 'ninja' ? 0.3 + o.mv * 0.6 + Math.sin(t * 14) * 0.1 * o.mv : -o.ao; if (o.antenna.userData.cape) o.antenna.userData.cape.rotation.x = -o.mv * 0.35 - Math.sin(t * 9) * 0.04 * o.mv; }
-    if (o.spark) { const f = 0.8 + 0.35 * Math.sin(t * 37 + o.bob) * Math.sin(t * 23); o.spark.scale.setScalar(p.alive ? f : 0.0001); }   // the fuse spark crackles
+    if (o.spark && o.style !== 'chispa') { const f = 0.8 + 0.35 * Math.sin(t * 37 + o.bob) * Math.sin(t * 23); o.spark.scale.setScalar(p.alive ? f : 0.0001); }   // the fuse spark crackles
     const ph = (p.moving ? p.walk : 0) * Math.PI, sw = Math.sin(ph), cw = Math.cos(ph);
     const crouch = p.placeT > 0 ? Math.sin(Math.max(0, p.placeT) / 0.22 * Math.PI) : 0;
     let bob = p.moving ? Math.abs(cw) * 0.04 : Math.sin(t * 2.6 + o.bob) * 0.008, armUp = 0;
@@ -402,6 +455,11 @@ export function makeChars(scene, env) {
     o.head.position.y = (o.headY ?? 0.91) + (p.moving ? cw * (o.headBob ?? 0.008) : 0);
     // eyes: blink, squint when dancing or dead
     const blink = Math.sin(t * 1.3 + o.bob * 3) > 0.985;
+    if (o.style === 'chispa') {
+      o.spark.scale.setScalar(.05 + .014 * Math.sin(27 * t));
+      o.tail.rotation.x = .25 + .3 * o.mv + Math.sin(t * 10) * .16;
+      for (const eye of o.eyes) eye.scale.y = blink ? .14 : 1;
+    }
     if (o.faceMat) {   // the sprite's expressions: dead ×, happy arcs, worried when standing in a blast's path, blink
       let danger = false;
       if (p.alive && st.danger && !p.calm) { const j = Math.round(p.y) * st.cols + Math.round(p.x); danger = j >= 0 && j < st.danger.length && st.danger[j] < 1.2; }
