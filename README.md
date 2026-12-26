@@ -90,6 +90,14 @@ Roguelite de supervivencia para iPhone (PWA offline, se adapta a cualquier panta
 
 Pruebas automáticas: `?bot&speed=8` juega solo; `?zone=3&zt=160` empieza en la zona 4 cerca del jefe.
 
+## Harbor Hop (`harbor-hop/`)
+
+Juego de vuelo pixel art en un solo archivo HTML (PWA offline). Mantén presionado para subir y suelta para planear sobre el puerto de Boston; recoge estrellas y esquiva nubes de tormenta.
+
+- **Campaña Storm Patrol:** 9 rutas con rescates, entregas, anillos y un jefe final; medallas, Hangar de mejoras y modo Gale.
+- **Arcade sin fin:** combos por estrellas seguidas (hasta x5), bonos por pasar rozando una tormenta, tormentas que se mueven más a partir de la puerta 30 y música propia.
+- `index.html` es la versión instalable; `Harbor-Hop.html` es la misma versión para descargar. Los cambios van en ambos archivos y se sube la versión de caché en `sw.js`. Solo `index.html` lleva el botón «‹ Juegos» (`../juegos.js`): sale en la portada, y el marcador BEST se corre a su derecha.
+
 ## Bomblast (`bomberman/`)
 
 Juego estilo Bomberman para iPhone, hecho como PWA (se instala en la pantalla de inicio y funciona sin conexión).
