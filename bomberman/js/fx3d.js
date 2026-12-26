@@ -327,9 +327,21 @@ const Fx3D = (() => {
   const DRAW = {
     scorch: g => { radial(g, [[0, 'rgba(18,10,6,0.85)'], [0.45, 'rgba(26,16,10,0.6)'], [0.8, 'rgba(30,20,14,0.18)'], [1, 'rgba(30,20,14,0)']]);
       for (let i = 0; i < 7; i++) { const a = i * 2.39, d = 0.35 + (i % 3) * 0.14; g.fillStyle = 'rgba(12,8,6,0.35)'; g.beginPath(); g.arc(Math.cos(a) * d, Math.sin(a) * d, 0.16 + (i % 2) * 0.08, 0, 7); g.fill(); } },
-    ice: g => { g.beginPath(); g.roundRect(-0.94, -0.94, 1.88, 1.88, 0.2); const gr = g.createLinearGradient(-1, -1, 1, 1); gr.addColorStop(0, 'rgba(235,250,255,0.85)'); gr.addColorStop(1, 'rgba(170,220,250,0.7)'); g.fillStyle = gr; g.fill();
-      g.strokeStyle = 'rgba(255,255,255,0.95)'; g.lineWidth = 0.08; g.beginPath(); g.moveTo(-0.6, 0.1); g.lineTo(-0.1, -0.5); g.moveTo(0.05, 0.6); g.lineTo(0.6, 0.05); g.moveTo(-0.3, 0.55); g.lineTo(-0.1, 0.3); g.stroke();
-      g.strokeStyle = 'rgba(120,190,235,0.6)'; g.lineWidth = 0.05; g.beginPath(); g.roundRect(-0.9, -0.9, 1.8, 1.8, 0.18); g.stroke(); },
+    ice: g => {   // a frozen puddle: dark sea-blue glass with a rim of frost, a star where it once cracked and the gleam of the sky
+      const rim = k => { g.beginPath(); for (let i = 0; i <= 72; i++) { const a = i / 72 * 6.2832, r = k * (0.905 + 0.045 * Math.sin(3 * a + 1) + 0.03 * Math.sin(5 * a + 2.2) + 0.02 * Math.sin(8 * a)), q = Math.pow(Math.abs(Math.cos(a)), 4) + Math.pow(Math.abs(Math.sin(a)), 4), R = r / Math.pow(q, 0.17); g.lineTo(Math.cos(a) * R, Math.sin(a) * R); } g.closePath(); };
+      rim(1.02); g.fillStyle = 'rgba(240,250,255,0.95)'; g.fill(); g.save(); rim(0.93); g.clip();
+      const gr = g.createLinearGradient(-0.7, -1, 0.7, 1); gr.addColorStop(0, '#2a9ab4'); gr.addColorStop(0.5, '#0f6690'); gr.addColorStop(1, '#083f6c'); g.fillStyle = gr; g.fillRect(-1, -1, 2, 2);
+      for (let i = 0; i < 8; i++) { const x = h1(i, 1) * 2 - 1, y = h1(i, 2) * 2 - 1, r = 0.2 + h1(i, 3) * 0.4, q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, i & 1 ? 'rgba(4,32,66,0.4)' : 'rgba(92,206,224,0.32)'); q.addColorStop(1, 'rgba(16,100,140,0)'); g.fillStyle = q; g.fillRect(-1, -1, 2, 2); }
+      const line = (w, c, ...p) => { g.strokeStyle = c; g.lineWidth = w; g.lineJoin = 'round'; g.beginPath(); p.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke(); }, cx = 0.16, cy = 0.2;
+      for (const [w, c] of [[0.09, 'rgba(150,226,244,0.22)'], [0.026, 'rgba(240,252,255,0.9)']]) for (let i = 0; i < 6; i++) { const a = i * 1.05 + h1(i, 7) * 0.5, b = a + (h1(i, 8) - 0.5) * 0.5, d = 0.34 + h1(i, 9) * 0.22; line(w, c, [cx, cy], [cx + Math.cos(a) * d, cy + Math.sin(a) * d], [cx + Math.cos(b) * 1.4, cy + Math.sin(b) * 1.4]); if (i & 1) line(w * 0.8, c, [cx + Math.cos(a) * d, cy + Math.sin(a) * d], [cx + Math.cos(a + 0.5) * (d + 0.3), cy + Math.sin(a + 0.5) * (d + 0.3)]); }
+      g.lineCap = 'round'; line(0.12, 'rgba(255,255,255,0.7)', [-0.62, -0.12], [-0.1, -0.64]); line(0.06, 'rgba(255,255,255,0.55)', [-0.44, -0.02], [-0.12, -0.34]); g.restore(); },
+    frost: g => {   // what a yeti's stomp leaves (slow going, not slippery): hoarfrost, a pale bloom of feathery crystals
+      const gr = g.createRadialGradient(0, 0, 0, 0, 0, 1); [[0, 'rgba(188,226,255,0.62)'], [0.55, 'rgba(206,236,255,0.6)'], [0.82, 'rgba(236,249,255,0.5)'], [1, 'rgba(255,255,255,0)']].forEach(([o, c]) => gr.addColorStop(o, c)); g.fillStyle = gr; g.fillRect(-1, -1, 2, 2);
+      g.lineCap = 'round'; g.strokeStyle = 'rgba(255,255,255,0.95)';
+      for (let i = 0; i < 9; i++) {
+        const a = i * 0.698 + h1(i, 1) * 0.3, L = 0.66 + h1(i, 2) * 0.28, cx = Math.cos(a), cy = Math.sin(a); g.lineWidth = 0.034; g.beginPath(); g.moveTo(cx * 0.05, cy * 0.05); g.lineTo(cx * L, cy * L); g.stroke();
+        g.lineWidth = 0.022; for (let k = 2; k < 7; k++) for (const s of [-1, 1]) { const d = L * k / 7, b = 0.05 + (L - d) * 0.42, c = a + s * 0.95; g.beginPath(); g.moveTo(cx * d, cy * d); g.lineTo(cx * d + Math.cos(c) * b, cy * d + Math.sin(c) * b); g.stroke(); }
+      } },
     sand: g => {   // quicksand: a funnel with its left side in shade, as the sun falls on the board
       radial(g, [[0, 'rgba(34,19,8,1)'], [0.14, 'rgba(58,34,15,1)'], [0.45, 'rgba(142,94,48,0.96)'], [0.8, 'rgba(190,138,78,0.66)'], [1, 'rgba(200,150,90,0)']]);
       const lit = g.createLinearGradient(-0.8, 0.15, 0.8, -0.15); lit.addColorStop(0, 'rgba(48,26,10,0.62)'); lit.addColorStop(0.48, 'rgba(70,40,16,0.05)'); lit.addColorStop(1, 'rgba(255,224,164,0.6)');
@@ -361,7 +373,7 @@ const Fx3D = (() => {
       const m = new THREE.InstancedMesh(geo, mat, cap); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
       m.count = 0; m.frustumCulled = false; m.renderOrder = order; scene.add(m); DEC[name] = m;
     };
-    mk('scorch', 200, false, -5); mk('ice', 120, false, -4); mk('sand', 60, false, -4, 256); mk('whirl', 60, false, -4, 256); mk('crater', 8, false, -4); mk('shade', 2, false, -3); mk('wisp', 12, false, -3, 256);
+    mk('scorch', 200, false, -5); mk('ice', 120, false, -4, 256); mk('frost', 60, false, -4, 256); mk('sand', 60, false, -4, 256); mk('whirl', 60, false, -4, 256); mk('crater', 8, false, -4); mk('shade', 2, false, -3); mk('wisp', 12, false, -3, 256);
     mk('glow', 60, true, -3); mk('warn', 80, true, -3); mk('ring', 24, true, -3);
   }
   const hexRGB = h => { const n = parseInt(h.slice(1), 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
@@ -377,7 +389,7 @@ const Fx3D = (() => {
     if (st.scorch) for (let j = 0; j < st.scorch.length; j++) { const v = st.scorch[j]; if (v > 0 && st.grid[j] === E) putDecal(DEC.scorch, X(j), Z(j), 1.08, j * 2.4, 1, 1, 1, Math.min(1, v * 1.6) * 0.9, 0.011); }
     if (st.tile) for (let j = 0; j < st.tile.length; j++) {
       const k = st.tile[j]; if (!k || st.grid[j] !== E) continue;
-      if (k === 1) putDecal(DEC.ice, X(j), Z(j), 0.97, 0, 1, 1, 1, 1, 0.013);
+      if (k === 1) putDecal(DEC.ice, X(j), Z(j), 0.97, h1(j, 3) < 0.5 ? 0 : Math.PI, 1, 1, 1, 1, 0.013);
       else if (k === 2) { putDecal(DEC.sand, X(j), Z(j), 1.04, 0, 1, 1, 1, 1, 0.013); putDecal(DEC.whirl, X(j), Z(j), 0.98, j - t * (0.9 + (j % 3) * 0.25), 1, 1, 1, 1, 0.015); }
       else if (k === 3) {
         const v = st.vents && st.vents.find(v => v.j === j), hot = v && v.t < 1.2 ? 1 - v.t / 1.2 : 0, pulse = 0.5 + 0.2 * Math.sin(t * 3 + j) + hot * 1.2;
@@ -385,7 +397,7 @@ const Fx3D = (() => {
         putDecal(DEC.glow, X(j), Z(j), 0.8 + hot * 1.1, 0, pulse, 0.42 * pulse, 0.08 * pulse, 1, 0.02);
       }
     }
-    if (st.ice) for (let j = 0; j < st.ice.length; j++) { const v = st.ice[j]; if (v > 0 && st.grid[j] === E) putDecal(DEC.ice, X(j), Z(j), 0.99, 0, 1.1, 1.15, 1.2, Math.min(1, v), 0.016); }
+    if (st.ice) for (let j = 0; j < st.ice.length; j++) { const v = st.ice[j]; if (v > 0 && st.grid[j] === E) putDecal(DEC.frost, X(j), Z(j), 1.12, j * 2.4, 1, 1, 1, Math.min(1, v), 0.016); }
     if (st.warns) for (const w of st.warns) { const [r, g, b] = hexRGB(w.col), p = 0.55 + 0.45 * Math.sin(t * 22); putDecal(DEC.warn, X(w.j), Z(w.j), 0.92, 0, r * p, g * p, b * p, 1, 0.021); }
     for (let i = rings.length - 1; i >= 0; i--) {
       const rg = rings[i]; rg.t += dt; const k = rg.t / rg.max;
@@ -441,6 +453,7 @@ const Fx3D = (() => {
       }
       if (Math.random() < st.dt * (small ? 1.2 : 5)) ember(x + R3() * 0.1, y + 0.2, z + R3() * 0.1, R3() * 0.35, 1.1 + Math.random() * 1.1, R3() * 0.35, 0.8 + Math.random() * 0.8);
     }
+    for (const [x, y, z] of view.smokes || []) if (Math.random() < st.dt * 2.2) smoke(x, y, z, 0.13, 0.92, 0.55, 0.06, 2.6 + Math.random());   // a chimney drawing
     li = updateBurns(st, li);
     for (let i = li; i < lights.length; i++) lights[i].intensity = 0;
     for (const m of [...P, ...A]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
@@ -480,13 +493,15 @@ const Fx3D = (() => {
       solid('chunk', x + ox, 0.1 + Math.random() * h * 0.8, z + oz, ox / l * sp, 2.2 + Math.random() * 3.4, oz / l * sp, 0.13 + Math.random() * 0.13, 1.0 + Math.random() * 0.6, i % 3);
     }
     for (let i = 0; i < 9; i++) ember(x + R3() * 0.3, 0.3, z + R3() * 0.3, R3() * 0.6, 0.8 + Math.random() * 1.4, R3() * 0.6, 0.6 + Math.random() * 0.7);
-    for (let i = 0; i < 4; i++) smoke(x, 0.3, z, 0.2, 0.55, 0.8, 0.35, 1.1 + Math.random() * 0.6, 0.04 + i * 0.07);
+    const [shade, warm] = (mix && mix.dust) || [0.55, 0.35]; for (let i = 0; i < 4; i++) smoke(x, 0.3, z, 0.2, shade, 0.8, warm, 1.1 + Math.random() * 0.6, 0.04 + i * 0.07);
   }
   // A sculpted block bursts: its big pieces are thrown clear and roll, splinters scatter around them. What else flies
-  // depends on the block (view.brick.debris): leaves from a stack of firewood, shards from jars, powder from spices.
+  // depends on the block (view.brick.debris): leaves from a stack of firewood, shards from jars, powder from spices, or
+  // whatever a block of ice held (prize: which piece) leaping out whole.
   const FIREWOOD = { logs: 6, chips: 16, leaves: 5 };
-  function splinter(x, z, h, [log, chip, third], { logs, chips, leaves = 0, shards = 0, powder = [] } = FIREWOOD) {
-    const a0 = Math.random() * 6.28;
+  function splinter(x, z, h, pieces, { logs, chips, leaves = 0, shards = 0, powder = [], prize } = FIREWOOD) {
+    const a0 = Math.random() * 6.28, [log, chip, third] = pieces;
+    if (prize) solid('chunk', x, h, z, R3() * 0.7, 5.2 + Math.random(), 0.3 + R3() * 0.6, 1.1, 1.7, prize, pieces[prize].r);
     for (let i = 0; i < logs; i++) {
       const a = a0 + i * 6.3 / logs + R3() * 0.3, sp = 1.1 + Math.random() * 1.5;
       solid('chunk', x + Math.cos(a) * 0.2, 0.18 + (i % 3) * 0.16, z + Math.sin(a) * 0.2, Math.cos(a) * sp, 2.4 + Math.random() * 2.2, Math.sin(a) * sp, 0.5 + Math.random() * 0.16, 0.85 + Math.random() * 0.45, 0, log.r);
@@ -811,15 +826,16 @@ const Fx3D = (() => {
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setIndex(ix); g.computeVertexNormals(); return g;
   }
-  // Streaks of sand slide over the arena's floor (decals, so whatever stands on it hides them); every now and then a
+  // Streaks of sand or snow slide over the arena's floor (decals, so whatever stands on it hides them); every now and then a
   // tumbleweed bowls along one of the world's lanes (view.lanes: points on the ground, from left to right).
   function updateWind(st, view) {
     const has = view.light && view.light.critters, t = st.t, wd = critters.weed; if (wd) wd.count = 0;
     if (!has) return;
+    const [wr, wg, wb] = has.drift || WHITE;   // the streaks are sand unless the world tints them
     for (let i = 0; i < (has.wisps || 0); i++) {
       const m = DEC.wisp, cyc = t * (0.12 + h1(i, 1) * 0.07) + h1(i, 2), k = frac(cyc), n = Math.floor(cyc) * 13 + i, a = -0.09 + (h1(n, 8) - 0.5) * 0.16, x = h1(n, 3) * 14 - 1.5 + k * 4.6;
       M4.compose(V.set(x, 0.028, 1 + h1(n, 4) * 11 - (k - 0.5) * 4.6 * Math.sin(-a) + 0.1 * Math.sin(t * 0.9 + i)), Q.setFromAxisAngle(UP, a), S.set(1.7 + h1(n, 5) * 1.5, 1, 0.5 + h1(n, 6) * 0.4));
-      m.setMatrixAt(m.count, M4); m.instanceColor.setXYZ(m.count, 1, 1, 1); m.geometry.attributes.fade.setX(m.count++, Math.sin(Math.PI * k) * (0.65 + 0.35 * h1(n, 7)));
+      m.setMatrixAt(m.count, M4); m.instanceColor.setXYZ(m.count, wr, wg, wb); m.geometry.attributes.fade.setX(m.count++, Math.sin(Math.PI * k) * (0.65 + 0.35 * h1(n, 7)));
     }
     if (!wd || !has.weeds || !view.lanes) return;
     const cyc = t / 21 + 0.55, n = Math.floor(cyc), k = frac(cyc) * 21 / 8.5; if (k >= 1) return;   // on its way for 8.5 s out of every 21

@@ -20,7 +20,7 @@ export async function load(T) {
 
 function desert(T, geo, sheet) {
   const { hsh, rng, lin, mixC, inst, put } = T;
-  const { V, X, Q, S, M4, C, clamp, smooth, ramp, pal, mesher, leaf, blades, flower, rod, lilyPad, mirror, flagstones, slab, steady, std, centred } = workshop(T);
+  const { V, X, Q, S, M4, C, clamp, smooth, ramp, pal, mesher, leaf, blades, flower, rod, lilyPad, mirror, flagstones, slab, steady, std, centred, sheetOf, flip, ripples } = workshop(T);
 
   // ---------- plants and small things ----------
   const PALM = pal('#2b5a20', '#4f8c2c', '#86b83c', '#d3dc6e'), DRY = pal('#6e4a20', '#b98f4c', '#e6c988'), STRAW = pal('#8a6a30', '#c9a050', '#ecd08a');
@@ -317,25 +317,11 @@ function desert(T, geo, sheet) {
     const [alb, hgt] = k.ripple || (k.ripple = T.paint(256, (u, v, o) => { const q = T.fbm(u * 5 + 0.3 * Math.sin(v * TAU), v * 5, 5, 17, 3), line = Math.pow(1 - Math.abs(q * 2 - 1), 4), c = 196 + line * 34; o[0] = c; o[1] = Math.min(255, c + 12); o[2] = Math.min(255, c + 14); o[3] = 110 + q * 90; }));
     return new THREE.MeshStandardMaterial({ vertexColors: true, map: T.tex(alb, true, repeat), normalMap: T.tex(T.normalFrom(hgt, 1.5), false, repeat), normalScale: new THREE.Vector2(0.45, 0.45), roughness: 0.06, metalness: 0.1, envMap: M.sky, envMapIntensity: 0.8, transparent: true, opacity });
   }
-  // A sheet of water in rings: `edge(angle)` gives its rim, `tone(t)` its colour from the middle (0) to the rim (1),
-  // `soft` how much of it thins out toward the shore.
-  function sheetOf(cx, cz, y, edge, tone, soft = 0, rings = 8, n = 56) {
-    const p = [], c = [], uv = [], ix = [];
-    for (let i = 0; i <= rings; i++) for (let j = 0; j < n; j++) { const a = j / n * TAU, [ex, ez] = edge(a), t = i / rings, x = cx + ex * t, z = cz + ez * t, q = tone(t); p.push(x, y, z); c.push(q.r, q.g, q.b, soft ? 1 - smooth(1 - soft, 1, t) : 1); uv.push(x / 3, z / 3); if (i < rings) { const o = i * n + j, e = i * n + (j + 1) % n; ix.push(o, e, o + n, e, e + n, o + n); } }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 4)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix); g.computeVertexNormals(); return g;
-  }
   function water(group, k, glints) {
     const edge = a => { let e = 1.1; for (let i = 0; i < 12; i++) e += (1.0 - pond(POND[0] + Math.cos(a) * POND[2] * e, POND[1] + Math.sin(a) * POND[3] * e)) * 0.7; e += 0.05; return [Math.cos(a) * POND[2] * e, Math.sin(a) * POND[3] * e]; }, tones = pal('#0f6f86', '#1b93a0', '#4fc0b4', '#b9e6c8');
     const g = sheetOf(POND[0], POND[1], WATER, edge, t => ramp(tones, t * t), 0.16); if (g.attributes.normal.getY(0) < 0) flip(g);
     const mesh = new THREE.Mesh(g, waterMat(k, 0.9, 1)); mesh.receiveShadow = true; group.add(mesh); k.geo.flowPond = ripples([[POND[0], POND[1], WATER + 0.006, edge, 0.8]]);
     for (let i = 0; i < 34; i++) { const a = hsh(i, 1, 9) * TAU, e = Math.sqrt(hsh(i, 2, 9)) * 0.86; glints.push([POND[0] + Math.cos(a) * POND[2] * e, WATER + 0.02, POND[1] + Math.sin(a) * POND[3] * e, '#f4fff4', 0.17, 0.9, 1.3 + hsh(i, 3, 9) * 2]); }
-  }
-  const flip = g => { const a = g.index.array; for (let i = 0; i < a.length; i += 3) { const t = a[i]; a[i] = a[i + 1]; a[i + 1] = t; } g.computeVertexNormals(); };
-  // What the fx layer sets in motion on the water: [across, along, strength] per vertex, fading at the rim.
-  function ripples(sheets) {
-    const p = [], f = [], ix = [], n = 40, rings = 6;
-    for (const [cx, cz, y, edge, k] of sheets) { const o0 = p.length / 3; for (let i = 0; i <= rings; i++) for (let j = 0; j < n; j++) { const a = j / n * TAU, [ex, ez] = edge(a), t = i / rings, x = cx + ex * t, z = cz + ez * t; p.push(x, y, z); f.push(x * 1.7, z * 2.6, k * (1 - smooth(0.6, 1, t))); if (i < rings) { const o = o0 + i * n + j, e = o0 + i * n + (j + 1) % n; ix.push(o, e, o + n, e, e + n, o + n); } } }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('flow', new THREE.Float32BufferAttribute(f, 3)); g.setIndex(ix); g.userData.drift = 0.14; return g;
   }
 
   // ---------- the arena for one level: sand, paving, carved posts and natural obstacles ----------

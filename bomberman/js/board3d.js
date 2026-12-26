@@ -41,7 +41,7 @@ const Board3D = (() => {
   const kits = {};
   // Sculpted worlds: a module each, fetched when it's wanted. Until it arrives (or if it never does) the procedural
   // world stands in, and the models take over at the next level.
-  const MODULES = { forest: () => import('./forest3d.js'), desert: () => import('./desert3d.js') }, packs = {}, coming = {}, held = {};
+  const MODULES = { forest: () => import('./forest3d.js'), desert: () => import('./desert3d.js'), snow: () => import('./snow3d.js') }, packs = {}, coming = {}, held = {};
   const ready = id => !MODULES[id] || !!packs[id];
   const want = id => (ready(id) ? Promise.resolve() : coming[id] || (coming[id] = MODULES[id]().then(m => m.load(tools)).then(p => { packs[id] = p; }).catch(() => { delete coming[id]; })));
   // A promise to hold a level's start for (ms at most, and only once) so it doesn't open in the stand-in; null when
@@ -1060,7 +1060,7 @@ const Board3D = (() => {
     if (!fxLayer) { fxLayer = true; soft.visible = softAo.visible = false; dirty = true; }
     const h = world.scene3d.heights;
     return { camera, panX, panY, world, light: kit.light, brick: { geos: kit.geo.bricks || [kit.geo.brick], pick: kit.pickBrick, pieces: kit.pieces, debris: kit.debris, mat: kit.mats.brick, h: h.brick },
-      ao: { geo: kit.geo.ao, mat: kit.mats.ao, off: sunDrop() }, wall: { h: h.wall }, pillar: { geo: kit.geo.pillar, mat: kit.mats.pillar, h: h.pillar }, occluders: kit.occluders, flow: kit.flow, fires: kit.fires, lanes: kit.lanes };
+      ao: { geo: kit.geo.ao, mat: kit.mats.ao, off: sunDrop() }, wall: { h: h.wall }, pillar: { geo: kit.geo.pillar, mat: kit.mats.pillar, h: h.pillar }, occluders: kit.occluders, flow: kit.flow, fires: kit.fires, smokes: kit.smokes, lanes: kit.lanes };
   }
   return { init, setWorld, resize, build, frame, project, ambient, view, want, ready, awaitWorld, debug: () => ({ scene, camera, renderer, invalidate: () => { dirty = true; } }) };
 })();

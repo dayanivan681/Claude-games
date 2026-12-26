@@ -190,6 +190,11 @@ WORLDS.snow = {
     heights: { wall: 0.66, pillar: 0.6, brick: 0.6 },
     stone: { pillar: ['#bfe6ff', '#5aa2d8'], wall: ['#b4c2d0', '#5e6e7e'] },
     brick: { style: 'ice', colors: ['#9fd2f4', '#86c2ec', '#b4dcf8', '#78b4e2'], mortar: '#eef8ff' },
+    // light for the sculpted kit (snow3d.js), over the values above: a low winter sun from the right, blue shade
+    sculpted: {
+      sun: { color: '#fff0d6', intensity: 3.6, from: [6.5, 9, 4] }, sky: { color: '#a8caff', ground: '#7f9fd0', intensity: 1.15 }, fill: { color: '#8fb6ff', intensity: 0.5 },
+      lamp: { color: '#ffb45a', intensity: 7, distance: 4.5 }, fog: '#b9d0ee', exposure: 1, blur: 1.05, critters: { wisps: 8, drift: [0.95, 1.05, 1.22] },
+    },
   },
   levels: Object.assign(sameLevels([['rock', 3], ['stump', 2]]), { plazaPool: true }),
 };
