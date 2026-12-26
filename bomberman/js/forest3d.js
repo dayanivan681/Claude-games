@@ -6,6 +6,7 @@
 //
 // Breakable things are wood (firewood stacks), everything that stops a blast is stone or plant.
 import * as THREE from '../vendor/three.module.min.js';
+import { sheets, workshop } from './kit3d.js';
 import { OBJS, DATA } from '../models/forest-kit.js';
 
 const COLS = 15, ROWS = 13, TAU = Math.PI * 2;
@@ -13,12 +14,7 @@ const FILES = { s: ['forest-s-color.webp', 'forest-s-normal.webp'], d: ['forest-
 
 // Load the models and their textures; resolves to { makeKit, buildWorld, buildLevel } for board3d.js.
 export async function load(T) {
-  const files = new THREE.TextureLoader(), sheet = {};
-  await Promise.all(Object.entries(FILES).map(async ([id, names]) => {
-    const [map, normalMap] = await Promise.all(names.map(f => files.loadAsync(new URL('../models/' + f, import.meta.url).href)));
-    map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = normalMap.anisotropy = 8;
-    sheet[id] = { map, normalMap };
-  }));
+  const sheet = await sheets(FILES);
   return forest(T, unpack(), sheet);
 }
 
@@ -39,42 +35,9 @@ function unpack() {
 
 function forest(T, geo, sheet) {
   const { hsh, rng, lin, mixC, inst, put } = T;
-  const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-  const X = V(), SIDE = V(), NL = V(), NR = V(), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = V(), C = new THREE.Color();
-  const clamp = t => Math.max(0, Math.min(1, t)), smooth = (a, b, t) => { t = clamp((t - a) / (b - a)); return t * t * (3 - 2 * t); };
-  const ramp = (cs, t) => { t = clamp(t) * (cs.length - 1); const i = Math.min(cs.length - 2, t | 0); return mixC(cs[i], cs[i + 1], t - i); };
-  const pal = (...hex) => hex.map(lin);
+  const { V, X, SIDE, NL, NR, M4, Q, S, C, smooth, ramp, pal, mesher, leaf, blades, flower, rod, lilyPad, mirror, flagstones, slab, steady, std, centred } = workshop(T);
 
-  // ---------- mesh building ----------
-  // Collects vertices (position, normal, colour, uv) and triangles into one geometry.
-  function mesher() {
-    const p = [], n = [], c = [], u = [], ix = [];
-    return {
-      v(a, m, col, k = 1) { p.push(a.x, a.y, a.z); n.push(m.x, m.y, m.z); c.push(col.r * k, col.g * k, col.b * k); u.push(a.x * 0.5, a.z * 0.5); return p.length / 3 - 1; },
-      t(...i) { ix.push(...i); },
-      add(g, color, m4) {   // append a ready-made geometry; color: a Color or (x, y, z, nx, ny, nz) => Color
-        g = g.clone(); if (m4) g.applyMatrix4(m4);
-        const P = g.attributes.position, N = g.attributes.normal, o = p.length / 3;
-        for (let i = 0; i < P.count; i++) this.v(X.fromBufferAttribute(P, i), NL.fromBufferAttribute(N, i), typeof color === 'function' ? color(P.getX(i), P.getY(i), P.getZ(i), N.getX(i), N.getY(i), N.getZ(i)) : color);
-        if (g.index) for (const i of g.index.array) ix.push(o + i); else for (let i = 0; i < P.count; i++) ix.push(o + i);
-        g.dispose();
-      },
-      done() {
-        const g = new THREE.BufferGeometry();
-        for (const [k, a, s] of [['position', p, 3], ['normal', n, 3], ['color', c, 3], ['uv', u, 2]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, s));
-        g.setIndex(ix); return g;
-      },
-    };
-  }
-  // One leaf: two triangles folded along the midrib, shaded with the normal of the crown it belongs to.
-  function leaf(m, at, fwd, up, L, W, light, base, tip, fold = 0.25) {
-    SIDE.crossVectors(fwd, up).normalize();
-    const mid = mixC(base, tip, 0.55);
-    NL.copy(light).addScaledVector(SIDE, -0.4).normalize(); NR.copy(light).addScaledVector(SIDE, 0.4).normalize();
-    const a = m.v(X.copy(at).addScaledVector(fwd, -L / 2), light, base), b = m.v(X.copy(at).addScaledVector(fwd, L / 2), light, tip);
-    const l = m.v(X.copy(at).addScaledVector(SIDE, -W / 2).addScaledVector(up, W * fold), NL, mid), r = m.v(X.copy(at).addScaledVector(SIDE, W / 2).addScaledVector(up, W * fold), NR, mid);
-    m.t(a, r, b, a, b, l);
-  }
+  // ---------- foliage ----------
   // A crown of leaves over a cluster of puffs [x, y, z, radius], with a dark core so no sky shows through.
   const CROWN = pal('#1f5120', '#357d28', '#5fa834', '#9ccb48', '#dcea7e');
   function crown(m, puffs, r, { L = 0.17, W = 0.1, dens = 1900, colors = CROWN } = {}) {
@@ -116,18 +79,6 @@ function forest(T, geo, sheet) {
     }
     return m.done();
   }
-  // Blades that rise and curl over: [height, reach] ranges; dir fixes the way they lean (a mown lawn) or null for a tuft.
-  function blades(m, r, n, place, h0, hv, reach, w0, colors, dir) {
-    const up = V(), b = V();
-    for (let i = 0; i < n; i++) {
-      const [bx, bz] = place(i), a = dir === null ? Math.atan2(bz, bx) + (r() - 0.5) * 0.9 : dir + (r() - 0.5) * 1.5, h = h0 + r() * hv, ln = reach * (0.5 + r()), dx = Math.cos(a), dz = Math.sin(a), tw = a + Math.PI / 2 + (r() - 0.5) * 1.2, w = w0 * (0.7 + r() * 0.6);
-      const px = Math.cos(tw) * w, pz = Math.sin(tw) * w, t = r();
-      up.set(dx * 0.35, 1, dz * 0.35).normalize();
-      const lo = ramp(colors, t * 0.18), mid = ramp(colors, 0.34 + t * 0.2), hi = ramp(colors, 0.66 + t * 0.34);
-      const q = [m.v(b.set(bx - px, 0, bz - pz), up, lo), m.v(b.set(bx + px, 0, bz + pz), up, lo), m.v(b.set(bx + dx * ln * 0.3 - px * 0.8, h * 0.6, bz + dz * ln * 0.3 - pz * 0.8), up, mid), m.v(b.set(bx + dx * ln * 0.3 + px * 0.8, h * 0.6, bz + dz * ln * 0.3 + pz * 0.8), up, mid), m.v(b.set(bx + dx * ln, h, bz + dz * ln), up, hi)];
-      m.t(q[0], q[1], q[3], q[0], q[3], q[2], q[2], q[3], q[4]);
-    }
-  }
   function fern(r, n, L) {
     const m = mesher(), g = pal('#1f5a24', '#3f8f2e', '#83c13e', '#c3e36a'), a0 = r() * 6, p = V(), up = V(), q = V();
     for (let f = 0; f < n; f++) {
@@ -144,18 +95,6 @@ function forest(T, geo, sheet) {
     }
     return m.done();
   }
-  // A flower on its stem; the petals are white so each instance can be tinted.
-  function flower(petals, R, W, h, cup) {
-    const m = mesher(), white = lin('#ffffff'), shade = lin('#d9d4e6'), heart = pal('#e89a1c', '#ffd84a'), green = pal('#3f7f2a', '#6fae3c'), f = V(), up = V(), at = V(), y = V(0, 1, 0);
-    leaf(m, at.set(0, h / 2, 0), y, V(0, 0, 1), h, 0.02, V(0, 1, 0.3).normalize(), green[0], green[1]);
-    leaf(m, at.set(0.03, h * 0.32, 0), f.set(0.8, 0.6, 0), up.set(-0.6, 0.8, 0), 0.08, 0.03, y, green[0], green[1]);
-    for (let i = 0; i < petals; i++) {
-      const a = i / petals * TAU; f.set(Math.cos(a), cup, Math.sin(a)).normalize(); up.set(-Math.cos(a) * cup, 1, -Math.sin(a) * cup).normalize();
-      leaf(m, at.set(0, h, 0).addScaledVector(f, R * 0.6), f, up, R, W, y, shade, white, 0.12);
-    }
-    m.add(new THREE.SphereGeometry(R * 0.32, 7, 4), (px, py) => mixC(heart[0], heart[1], (py - h) * 60), T.mat4(0, h + 0.004, 0, 1, 0.6, 1));
-    return m.done();
-  }
   // Ivy: strands that hang from a wall top (y = 0) with leaves on both sides.
   function ivy(r) {
     const m = mesher(), g = pal('#1f5b22', '#3d8a2c', '#7dbb3f'), out = V(0, 0.25, 1).normalize(), at = V(), f = V(), up = V();
@@ -168,43 +107,6 @@ function forest(T, geo, sheet) {
       }
     }
     return m.done();
-  }
-
-  // ---------- flagstones: Voronoi cells shrunk, rounded and bevelled into slabs ----------
-  function cut(poly, nx, nz, d) {   // keep the part of the polygon where n·p < d
-    const o = [];
-    for (let i = 0; i < poly.length; i++) {
-      const a = poly[i], b = poly[(i + 1) % poly.length], da = a[0] * nx + a[1] * nz - d, db = b[0] * nx + b[1] * nz - d;
-      if (da < 0) o.push(a);
-      if (da < 0 !== db < 0) { const t = da / (da - db); o.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); }
-    }
-    return o;
-  }
-  // pts: [x, z, extra cuts [[nx, nz, d]…], own height]; every stone: a top, a worn rim and its sides
-  function flagstones(m, pts, reach, gap, top, r, tones) {
-    for (const p of pts) {
-      let poly = [[p[0] - reach, p[1] - reach], [p[0] + reach, p[1] - reach], [p[0] + reach, p[1] + reach], [p[0] - reach, p[1] + reach]];
-      for (const [nx, nz, d] of p[2] || []) poly = cut(poly, nx, nz, d - gap / 2);
-      for (const o of pts) {
-        const dx = o[0] - p[0], dz = o[1] - p[1], l = Math.hypot(dx, dz); if (o === p || l > reach * 2.4 || l < 1e-4) continue;
-        poly = cut(poly, dx / l, dz / l, ((p[0] + o[0]) / 2 * dx + (p[1] + o[1]) / 2 * dz) / l - gap / 2);
-      }
-      slab(m, poly, (p[3] === undefined ? top : p[3]) + (r() - 0.5) * 0.02, ramp(tones, r()), r);
-    }
-  }
-  function slab(m, poly, y, col, r, round = 2) {
-    if (poly.length < 3) return;
-    for (let k = 0; k < round; k++) poly = poly.flatMap((a, i) => { const b = poly[(i + 1) % poly.length], q = k ? 0.25 : 0.16; return [[a[0] + (b[0] - a[0]) * q, a[1] + (b[1] - a[1]) * q], [a[0] + (b[0] - a[0]) * (1 - q), a[1] + (b[1] - a[1]) * (1 - q)]]; });
-    let cx = 0, cz = 0; for (const q of poly) { cx += q[0] / poly.length; cz += q[1] / poly.length; }
-    const n = poly.length, up = V(0, 1, 0), nn = V(), pt = V(), rim = [], edge = [], foot = [], tilt = [(r() - 0.5) * 0.06, (r() - 0.5) * 0.06], h = (x, z) => y + (x - cx) * tilt[0] + (z - cz) * tilt[1];
-    const c = m.v(pt.set(cx, h(cx, cz) + 0.004, cz), up, col, 1.06);
-    for (const [x, z] of poly) {
-      const l = Math.hypot(x - cx, z - cz) || 1, ox = (x - cx) / l, oz = (z - cz) / l, b = Math.min(0.03, l * 0.3), ix = x - ox * b, iz = z - oz * b;
-      rim.push(m.v(pt.set(ix, h(ix, iz), iz), nn.set(ox * 0.25, 1, oz * 0.25).normalize(), col, 1));
-      edge.push(m.v(pt.set(x, h(x, z) - 0.022, z), nn.set(ox * 0.9, 0.6, oz * 0.9).normalize(), col, 0.92));
-      foot.push(m.v(pt.set(x, y - 0.1, z), nn.set(ox, 0, oz), col, 0.45));
-    }
-    for (let i = 0; i < n; i++) { const j = (i + 1) % n; m.t(c, rim[j], rim[i], rim[i], rim[j], edge[j], rim[i], edge[j], edge[i], edge[i], edge[j], foot[j], edge[i], foot[j], foot[i]); }
   }
 
   // ---------- the lie of the land ----------
@@ -223,10 +125,8 @@ function forest(T, geo, sheet) {
   }
 
   // ---------- materials and shared geometry ----------
-  // Foliage is shaded with its crown's normals from both sides: undo three's back-face flip.
-  const steady = mat => { mat.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0')); }; mat.customProgramCacheKey = () => 'steady'; return mat; };
   function makeKit(w) {
-    const std = o => new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.9, metalness: 0 }, o)), k = { mats: {}, geo: {}, theme: 'forest', sculpted: true }, Hh = w.scene3d.heights, r = rng(11), o = w.outside;
+    const k = { mats: {}, geo: {}, theme: 'forest', sculpted: true }, Hh = w.scene3d.heights, r = rng(11), o = w.outside;
     const M = k.mats, G = k.geo;
     M.prop = std(Object.assign({ roughness: 0.82 }, sheet.s)); M.dyn = std(Object.assign({ roughness: 0.78 }, sheet.d));
     M.pillar = M.dyn; M.brick = M.dyn;
@@ -240,8 +140,6 @@ function forest(T, geo, sheet) {
     const [sa, sh] = T.stoneTex(['#ffffff', '#a8a8a8'], 47); M.stone = std({ vertexColors: true, map: T.tex(sa, true), normalMap: T.tex(T.normalFrom(sh, 2.6), false), roughness: 0.84 });
     M.ao = T.aoDecal(0.72); G.ao = T.aoPlane();
     M.halo = new THREE.MeshBasicMaterial({ map: T.softSpot(), color: lin('#39d8cf'), transparent: true, opacity: 0.2, depthWrite: false, blending: THREE.AdditiveBlending });
-    // the game places posts and blocks by their centre
-    const centred = (g, h) => g.clone().translate(0, -h / 2, 0);
     G.pillar = centred(geo.pillarA, Hh.pillar); G.pillars = [G.pillar, centred(geo.pillarB, Hh.pillar), centred(geo.pillarC, Hh.pillar)];
     G.bricks = [centred(geo.logsA, Hh.brick), centred(geo.logsB, Hh.brick)]; G.brick = G.bricks[0];
     k.pickBrick = j => { const q = hsh(j, 7, 3); return [q < 0.5 ? 0 : 1, (q * 4 | 0) % 2 ? Math.PI : 0]; };   // which stack, and which way round
@@ -261,7 +159,7 @@ function forest(T, geo, sheet) {
     G.ferns = [fern(rng(81), 9, 0.44), fern(rng(82), 12, 0.5)];
     G.daisy = flower(8, 0.045, 0.03, 0.085, 0.12); G.bell = flower(5, 0.07, 0.06, 0.2, 0.7);
     G.ivy = [ivy(rng(91)), ivy(rng(92))];
-    { const m = mesher(), g = pal('#2f7a35', '#6fb648'), up = V(0, 1, 0), c = m.v(X.set(0, 0.006, 0), up, g[1]), ring = []; for (let i = 0; i <= 15; i++) { const a = 0.25 + i / 15 * (TAU - 0.5); ring.push(m.v(V(Math.cos(a) * 0.15, 0, Math.sin(a) * 0.15), up, mixC(g[0], g[1], 0.3 + 0.4 * (i % 2)))); } for (let i = 0; i < 15; i++) m.t(c, ring[i + 1], ring[i]); G.pad = m.done(); }
+    G.pad = lilyPad();
     G.pane = new THREE.BoxGeometry(0.15, 0.2, 0.15).translate(0.33, 0.965, 0); G.eyes = (() => { const m = mesher(); for (const s of [-1, 1]) m.add(new THREE.SphereGeometry(0.083, 14, 10), C.set('#fff'), T.mat4(s * 0.145, 0.9, 0.236)); return m.done(); })();
     return k;
   }
@@ -381,7 +279,7 @@ function forest(T, geo, sheet) {
 
   // The hero's camp: a striped tent, a ring of stones round the fire (its flames burn in the fx layer) and firewood.
   function camp(group, k, r) {
-    const m = mesher(), cream = lin('#efe3c2'), teal = lin('#2f8f8c'), pole = lin('#8a5a30'), rope = lin('#d9c9a0'), dark = lin('#1c120b'), UPV = V(0, 1, 0);
+    const m = mesher(), cream = lin('#efe3c2'), teal = lin('#2f8f8c'), pole = lin('#8a5a30'), rope = lin('#d9c9a0'), dark = lin('#1c120b');
     const W = 1.02, Hh = 1.5, D = 1.05, du = V(), dv = V(), nn = V(), P = V();
     // a point of the canvas: u along the ridge (0..1), t down the side s; it sags between the poles
     const cloth = (s, u, t, o) => o.set(s * (W * t + 0.07 * t * t * t - 0.09 * Math.sin(Math.PI * t)), Hh * (1 - t) - 0.05 * Math.sin(Math.PI * u) * (1 - t) - 0.06 * Math.sin(Math.PI * t), (u - 0.5) * 2 * D);
@@ -396,8 +294,7 @@ function forest(T, geo, sheet) {
     const tri = (a, b, c, n, col, ka = 1, kb = 1, kc = 1) => m.t(m.v(a, n, col, ka), m.v(b, n, col, kb), m.v(c, n, col, kc));
     for (const s of [-1, 1]) { const n = V(s * 0.35, 0.1, 1).normalize(); tri(V(0, Hh, D), V(s * W * 1.05, 0, D), V(s * 0.62, 0, D + 0.3), n, cream, 0.95, 0.75, 0.8); tri(V(0, Hh, D), V(s * 0.62, 0, D + 0.3), V(s * 0.46, 0.02, D + 0.12), n, teal, 0.95, 0.8, 0.7); }   // the flaps, tied open
     tri(V(0, Hh * 0.97, D - 0.06), V(-W, 0, D - 0.3), V(W, 0, D - 0.3), V(0, 0, 1), dark); tri(V(0, Hh, -D), V(W, 0, -D), V(-W, 0, -D), V(0, 0, -1), cream, 0.9, 0.7, 0.7);
-    const rod = (a, b, rad, col) => { const d = b.clone().sub(a), L = d.length(); m.add(new THREE.CylinderGeometry(rad, rad, L, 6), col, new THREE.Matrix4().compose(a.clone().add(b).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(UPV, d.normalize()), V(1, 1, 1))); };
-    for (const z of [-D, D]) { for (const s of [-1, 1]) rod(V(s * (W + 0.1), 0, z), V(-s * 0.16, Hh + 0.22, z), 0.032, pole); rod(V(0, Hh, z), V(0, 0, z * 1.75), 0.011, rope); rod(V(0, -0.05, z * 1.75), V(0, 0.12, z * 1.78), 0.022, pole); }
+    for (const z of [-D, D]) { for (const s of [-1, 1]) rod(m, V(s * (W + 0.1), 0, z), V(-s * 0.16, Hh + 0.22, z), 0.032, pole); rod(m, V(0, Hh, z), V(0, 0, z * 1.75), 0.011, rope); rod(m, V(0, -0.05, z * 1.75), V(0, 0.12, z * 1.78), 0.022, pole); }
     k.mats.cloth = k.mats.cloth || new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide });
     const tent = new THREE.Mesh(m.done(), k.mats.cloth); tent.position.set(4.75, land(4.75, 22.6), 22.6); tent.rotation.y = 0.62; tent.castShadow = tent.receiveShadow = true;
     // fire: stones, charred ground, crossed logs over the embers
@@ -427,9 +324,7 @@ function forest(T, geo, sheet) {
     const [alb, hgt] = T.paint(256, (u, v, o) => {   // soft caustic lines drifting along the current
       const q = T.fbm(u * 3 + 0.35 * Math.sin(v * TAU), v * 6, 6, 17, 3), line = Math.pow(1 - Math.abs(q * 2 - 1), 4), c = 190 + line * 24; o[0] = c; o[1] = Math.min(255, c + 14); o[2] = Math.min(255, c + 18); o[3] = 110 + q * 90;
     });
-    const env = new THREE.Scene(); env.add(new THREE.Mesh(new THREE.SphereGeometry(10, 24, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, vertexShader: 'varying vec3 p; void main() { p = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: 'varying vec3 p; void main() { vec3 sky = mix(vec3(1.6, 1.1, 0.62), vec3(0.5, 0.78, 1.05), smoothstep(0.1, 0.9, p.y)); float t = smoothstep(0.0, 0.42, p.y + 0.12 * sin(p.x * 9.0) + 0.09 * sin(p.z * 13.0)); gl_FragColor = vec4(mix(vec3(0.07, 0.16, 0.05), sky, t), 1.0); }' })));
-    const pm = new THREE.PMREMGenerator(T.renderer()), envMap = pm.fromScene(env, 0, 0.1, 50).texture; pm.dispose();
+    const envMap = mirror([0.07, 0.16, 0.05], [1.6, 1.1, 0.62], [0.5, 0.78, 1.05]);
     const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, map: T.tex(alb, true), normalMap: T.tex(T.normalFrom(hgt, 1.6), false), normalScale: new THREE.Vector2(0.5, 0.5), roughness: 0.07, metalness: 0.1, envMap, envMapIntensity: 0.85, transparent: true, opacity: 0.88 }));
     mesh.receiveShadow = true; group.add(mesh);
   }

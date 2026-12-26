@@ -6,6 +6,7 @@
 //
 // Model space: feet at y = 0, facing +z, its left side at +x. Bones ending in L have a mirrored R.
 import * as THREE from '../vendor/three.module.min.js';
+import { unpack } from './kit3d.js';
 import { OBJS, DATA } from '../models/enemy-kit.js';
 
 const FILES = ['enemies-color.webp', 'enemies-normal.webp', 'enemies-finish.webp'];   // finish: glow, roughness, metal
@@ -36,7 +37,8 @@ async function open() {
   const files = new THREE.TextureLoader();
   const [map, normalMap, finish] = await Promise.all(FILES.map(f => files.loadAsync(new URL('../models/' + f, import.meta.url).href)));
   map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
-  const geo = unpack(), inverses = {};
+  const geo = unpack({ OBJS, DATA }), inverses = {};
+  for (const id in geo) geo[id].userData.keep = true;   // shared by every enemy of its kind
   const V = new THREE.Vector3();
 
   // ---------- material ----------
@@ -240,30 +242,4 @@ async function open() {
   };
 
   return { has: id => !!OBJS[id] && !!LOOK[id], look: id => LOOK[id], make, textures: [map, normalMap, finish] };
-}
-
-// The meshes travel as differences between neighbours, which compress far better (tools/enemy_kit.py, squeeze).
-function unpack() {
-  const bin = atob(DATA), buf = new Uint8Array(bin.length), geo = {};
-  for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
-  for (const name in OBJS) {
-    const { v, i, at, lo, hi } = OBJS[name]; let p = at;
-    const wide = n => { const a = new Uint16Array(n); for (let k = 0; k < n; k++) a[k] = buf[p + k] | buf[p + n + k] << 8; p += 2 * n; return a; };
-    const track = bits => { const a = wide(v), top = (1 << bits) - 1; for (let k = 0, x = 0; k < v; k++) a[k] = x = x + (a[k] >> 1 ^ -(a[k] & 1)) & top; return a; };
-    const bytes = () => buf.subarray(p, p += v), signed = () => { const a = Int8Array.from(bytes()); for (let k = 1; k < v; k++) a[k] += a[k - 1]; return a; };
-    const ix = wide(i), pos = [track(12), track(12), track(12)], uv = [track(13), track(13)], oct = [signed(), signed()], bn = [bytes(), bytes()], wt = bytes();
-    for (let k = 0, next = 0; k < i; k++) ix[k] = ix[k] ? next - ix[k] : next++;
-    const P = new Float32Array(v * 3), N = new Float32Array(v * 3), U = new Float32Array(v * 2), si = new Uint8Array(v * 4), sw = new Float32Array(v * 4);
-    for (let k = 0; k < v; k++) {
-      for (let c = 0; c < 3; c++) P[k * 3 + c] = lo[c] + pos[c][k] / 4095 * (hi[c] - lo[c]);
-      U[k * 2] = uv[0][k] / 8191; U[k * 2 + 1] = uv[1][k] / 8191;
-      let x = oct[0][k] / 127, y = oct[1][k] / 127; const z = 1 - abs(x) - abs(y), t = max(-z, 0); x += x >= 0 ? -t : t; y += y >= 0 ? -t : t; const l = 1 / Math.hypot(x, y, z);
-      N[k * 3] = x * l; N[k * 3 + 1] = y * l; N[k * 3 + 2] = z * l;
-      si[k * 4] = bn[0][k]; si[k * 4 + 1] = bn[1][k]; sw[k * 4] = 1 - (sw[k * 4 + 1] = wt[k] / 255);
-    }
-    const g = geo[name] = new THREE.BufferGeometry(); g.userData.keep = true;
-    for (const [n, a, size] of [['position', P, 3], ['normal', N, 3], ['uv', U, 2], ['skinIndex', si, 4], ['skinWeight', sw, 4]]) g.setAttribute(n, new THREE.BufferAttribute(a, size));
-    g.setIndex(new THREE.BufferAttribute(ix, 1));
-  }
-  return geo;
 }

@@ -131,6 +131,15 @@ WORLDS.desert = {
     heights: { wall: 0.66, pillar: 0.6, brick: 0.6 },
     stone: { pillar: ['#f4dba6', '#b98c50'], wall: ['#dcb47a', '#8e6436'] },
     brick: { style: 'crate', colors: ['#d08e4c', '#b8783c', '#dc9c5a', '#a8692f'], mortar: '#4a2e14' },
+    // with the sculpted models (desert3d.js): a low golden sun from the front-left, blue shade, warm haze
+    sculpted: {
+      sun: { color: '#ffe0b2', intensity: 4.0, from: [-6.5, 9.5, 3.8] },
+      sky: { color: '#d5e4ff', ground: '#d8a56c', intensity: 1.0 },
+      fill: { color: '#ffc890', intensity: 0.3 },
+      lamp: { color: '#ff8f35', intensity: 5, distance: 4.5 },
+      fog: '#e2ae6a', exposure: 1.05, blur: 1.05,
+      critters: { wisps: 8, weeds: 1 },
+    },
   },
   levels: Object.assign(sameLevels([['rock', 3], ['stump', 2]]), { plazaPool: true }),
 };

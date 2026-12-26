@@ -1306,7 +1306,7 @@ PX = {'e': 340, 'b': 512}           # texture tile of an enemy, of a boss
 EYE = {'e': 72, 'b': 96}            # side of an eye's square in it
 
 
-def squeeze(pos, uv, idx, nrm, bone, wt):
+def squeeze(pos, uv, idx, nrm, bone=None, wt=None):
     """One mesh as bytes that compress well: triangles in an order where neighbours follow each other, vertices in order of
     first use, and every number as the difference from the one before (low bytes first, then high bytes)."""
     V, L = len(pos), idx.tolist(); at = [[] for _ in range(V)]
@@ -1329,8 +1329,9 @@ def squeeze(pos, uv, idx, nrm, bone, wt):
     n = nrm[order] / np.abs(nrm[order]).sum(1, keepdims=True); fold = (1 - np.abs(n[:, 1::-1])) * np.where(n[:, :2] >= 0, 1, -1)   # normals as octahedral pairs
     o = np.round(np.where(n[:, 2:] < 0, fold, n[:, :2]) * 127).astype(int)
     out = split(codes) + b''.join(track(q[order][:, k], 12) for k in range(3)) + b''.join(track(np.round(np.clip(uv[order][:, k], 0, 1) * 8191).astype(int), 13) for k in range(2))
-    out += b''.join((np.diff(o[:, k], prepend=0) & 255).astype('u1').tobytes() for k in range(2)) + b''.join(bone[order][:, k].astype('u1').tobytes() for k in range(2))
-    return out + np.round(wt[order] * 255).astype('u1').tobytes(), len(order)
+    out += b''.join((np.diff(o[:, k], prepend=0) & 255).astype('u1').tobytes() for k in range(2))
+    if bone is not None: out += b''.join(bone[order][:, k].astype('u1').tobytes() for k in range(2)) + np.round(wt[order] * 255).astype('u1').tobytes()   # a creature: two bones and the second one's weight
+    return out, len(order)
 
 
 def pack():

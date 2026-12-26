@@ -14,6 +14,7 @@ const Fx3D = (() => {
   let catcher = null;
   const V = new THREE.Vector3(), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), C = new THREE.Color();
   const UP = new THREE.Vector3(0, 1, 0), AX = new THREE.Vector3();
+  const frac = v => v - Math.floor(v), h1 = (i, k) => frac(Math.sin(i * 127.1 + k * 311.7) * 43758.5453);   // the same "random" number for the same (i, k)
   let K = null, chars = null;   // shared geometries and materials; the 3D characters (chars3d.js)
   // The enemies' models (enemies3d.js) download once the board is up, so they never delay the opening. They step in at a
   // quiet moment, behind the title or in a level's intro, because it takes compiling their shaders.
@@ -23,6 +24,7 @@ const Fx3D = (() => {
   // and only once), so it doesn't open with the stand-ins; null when there is nothing to wait for.
   let held = false;
   const awaitFoes = ms => (coming && !held ? Promise.race([coming, new Promise(r => setTimeout(r, ms))]).then(() => { held = true; }) : null);
+  const foesHere = () => coming || Promise.resolve();
   const ICON_R = 0.32;   // half-size of the board area an item icon canvas covers (the card face is ±0.3)
 
   // Soft round blob used for contact shadows and floor glows.
@@ -106,26 +108,26 @@ const Fx3D = (() => {
       blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
     });
   }
-  // Soft billowing smoke and dust. instanceColor: r = brightness, g = opacity, b = warmth (lit from below by fire).
+  // Soft billowing smoke and dust. instanceColor: r = brightness, g = opacity, b = warmth (lit from below by fire); tint: its hue.
   function smokeMaterial() {
     return new THREE.ShaderMaterial({
       uniforms: { time: { value: 0 } },
       vertexShader: `
-        varying vec3 vN; varying vec3 vV; varying vec3 vP; varying vec3 vC;
+        attribute vec3 tint; varying vec3 vN; varying vec3 vV; varying vec3 vP; varying vec3 vC; varying vec3 vT;
         void main() {
           vec4 wp = modelMatrix * instanceMatrix * vec4(position, 1.0);
-          vP = wp.xyz; vC = instanceColor; vN = normalize(mat3(modelMatrix * instanceMatrix) * normal);
+          vP = wp.xyz; vC = instanceColor; vT = tint; vN = normalize(mat3(modelMatrix * instanceMatrix) * normal);
           vV = normalize(cameraPosition - wp.xyz);
           gl_Position = projectionMatrix * viewMatrix * wp;
         }`,
       fragmentShader: `
-        uniform float time; varying vec3 vN; varying vec3 vV; varying vec3 vP; varying vec3 vC;
+        uniform float time; varying vec3 vN; varying vec3 vV; varying vec3 vP; varying vec3 vC; varying vec3 vT;
         ${NOISE}
         void main() {
           float fr = clamp(dot(normalize(vN), normalize(vV)), 0.0, 1.0);
           float n = n3(vP * 4.0 + vec3(0.0, -time * 0.6, time * 0.3)) * 0.6 + n3(vP * 9.0) * 0.4;
           float lit = 0.62 + 0.38 * clamp(vN.y * 0.5 + 0.5, 0.0, 1.0);
-          vec3 col = vec3(vC.r * lit) * vec3(1.0, 0.96, 0.92) + vec3(0.9, 0.35, 0.08) * vC.b * (1.0 - vN.y) * 0.5;
+          vec3 col = vec3(vC.r * lit) * vec3(1.0, 0.96, 0.92) * vT + vec3(0.9, 0.35, 0.08) * vC.b * (1.0 - vN.y) * 0.5;
           float a = smoothstep(0.05, 0.75, fr) * (0.55 + 0.6 * n) * vC.g;
           gl_FragColor = vec4(col, clamp(a, 0.0, 1.0));
         }`,
@@ -176,7 +178,7 @@ const Fx3D = (() => {
     k.ashGeo = new THREE.BoxGeometry(1, 0.35, 1);
     k.ashMat = new THREE.MeshLambertMaterial({ color: '#ffffff' });
     k.embers = inst(k.ember, k.emberMat, 600); k.embers.renderOrder = 3;
-    k.smoke = inst(k.puffGeo, k.smokeMat, 160); k.smoke.renderOrder = 4;
+    k.smoke = inst(k.puffGeo.clone(), k.smokeMat, 160); k.smoke.geometry.setAttribute('tint', new THREE.InstancedBufferAttribute(new Float32Array(480).fill(1), 3)); k.smoke.renderOrder = 4;
     k.ash = inst(k.ashGeo, k.ashMat, 400);
     k.inst = inst;
     return k;
@@ -310,9 +312,9 @@ const Fx3D = (() => {
   const DEC = {}, rings = [];
   const DECAL_VS = 'attribute float fade; varying vec2 vUv; varying vec3 vCol; varying float vFade; void main() { vUv = uv; vCol = instanceColor; vFade = fade; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }';
   const DECAL_FS = 'uniform sampler2D map; varying vec2 vUv; varying vec3 vCol; varying float vFade; void main() { vec4 t = texture2D(map, vUv); gl_FragColor = vec4(t.rgb * vCol, t.a * vFade); }';
-  function decalTex(draw) {
-    const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
-    g.translate(64, 64); g.scale(64, 64); draw(g); return new THREE.CanvasTexture(c);
+  function decalTex(draw, n = 128) {
+    const c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d');
+    g.translate(n / 2, n / 2); g.scale(n / 2, n / 2); draw(g); return new THREE.CanvasTexture(c);
   }
   const radial = (g, stops, r = 1) => { const gr = g.createRadialGradient(0, 0, 0, 0, 0, r); for (const [k, c] of stops) gr.addColorStop(k, c); g.fillStyle = gr; g.fillRect(-1, -1, 2, 2); };
   const DRAW = {
@@ -321,9 +323,22 @@ const Fx3D = (() => {
     ice: g => { g.beginPath(); g.roundRect(-0.94, -0.94, 1.88, 1.88, 0.2); const gr = g.createLinearGradient(-1, -1, 1, 1); gr.addColorStop(0, 'rgba(235,250,255,0.85)'); gr.addColorStop(1, 'rgba(170,220,250,0.7)'); g.fillStyle = gr; g.fill();
       g.strokeStyle = 'rgba(255,255,255,0.95)'; g.lineWidth = 0.08; g.beginPath(); g.moveTo(-0.6, 0.1); g.lineTo(-0.1, -0.5); g.moveTo(0.05, 0.6); g.lineTo(0.6, 0.05); g.moveTo(-0.3, 0.55); g.lineTo(-0.1, 0.3); g.stroke();
       g.strokeStyle = 'rgba(120,190,235,0.6)'; g.lineWidth = 0.05; g.beginPath(); g.roundRect(-0.9, -0.9, 1.8, 1.8, 0.18); g.stroke(); },
-    sand: g => { radial(g, [[0, 'rgba(60,36,12,0.92)'], [0.5, 'rgba(110,74,32,0.7)'], [0.85, 'rgba(150,104,48,0.25)'], [1, 'rgba(150,104,48,0)']]);
-      g.lineWidth = 0.09; g.lineCap = 'round';
-      for (let i = 0; i < 4; i++) { g.strokeStyle = i % 2 ? 'rgba(245,215,155,0.85)' : 'rgba(90,58,22,0.8)'; g.beginPath(); g.arc(0, 0, 0.2 + i * 0.17, i * 1.7, i * 1.7 + 2.3); g.stroke(); } },
+    sand: g => {   // quicksand: a funnel with its left side in shade, as the sun falls on the board
+      radial(g, [[0, 'rgba(34,19,8,1)'], [0.14, 'rgba(58,34,15,1)'], [0.45, 'rgba(142,94,48,0.96)'], [0.8, 'rgba(190,138,78,0.66)'], [1, 'rgba(200,150,90,0)']]);
+      const lit = g.createLinearGradient(-0.8, 0.15, 0.8, -0.15); lit.addColorStop(0, 'rgba(48,26,10,0.62)'); lit.addColorStop(0.48, 'rgba(70,40,16,0.05)'); lit.addColorStop(1, 'rgba(255,224,164,0.6)');
+      g.globalCompositeOperation = 'source-atop'; g.fillStyle = lit; g.fillRect(-1, -1, 2, 2); g.globalCompositeOperation = 'source-over'; },
+    whirl: g => {   // spiral ridges: turning them makes the sand run down the throat
+      g.lineCap = 'round';
+      for (const [off, w, col] of [[0.16, 0.1, '64,36,14'], [0, 0.075, '250,214,150']]) for (let a = 0; a < 3; a++) for (let i = 0; i < 40; i++) {
+        const at = q => { const r = 0.13 + 0.8 * q, t = a * 2.094 + off + 2.6 * Math.log(r); return [Math.cos(t) * r, Math.sin(t) * r]; }, q = i / 40, [x0, y0] = at(q), [x1, y1] = at(q + 0.027);
+        g.strokeStyle = `rgba(${col},${(0.75 * Math.sin(Math.PI * Math.min(1, q * 1.1 + 0.04))).toFixed(3)})`; g.lineWidth = w * (0.45 + q); g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
+      } },
+    wisp: g => {   // sand in the wind: soft streaks, thickest in the middle
+      for (let i = 0; i < 30; i++) {
+        g.save(); g.translate(h1(i, 4) * 1.1 - 0.55, (h1(i, 1) + h1(i, 2) + h1(i, 3)) * 0.58 - 0.87); g.scale(0.25 + h1(i, 5) * 0.4, 0.035 + 0.07 * h1(i, 7));
+        const gr = g.createRadialGradient(0, 0, 0, 0, 0, 1); gr.addColorStop(0, `rgba(255,238,204,${(0.25 + 0.4 * h1(i, 6)).toFixed(2)})`); gr.addColorStop(1, 'rgba(255,238,204,0)'); g.fillStyle = gr; g.fillRect(-1, -1, 2, 2); g.restore();
+      } },
+    shade: g => radial(g, [[0, 'rgba(70,36,12,0.6)'], [0.5, 'rgba(70,36,12,0.34)'], [1, 'rgba(70,36,12,0)']]),
     crater: g => { g.fillStyle = 'rgba(38,24,20,1)'; g.beginPath(); g.ellipse(0, 0, 0.78, 0.7, 0, 0, 7); g.fill();
       g.strokeStyle = 'rgba(98,62,48,1)'; g.lineWidth = 0.14; g.stroke();
       const gr = g.createRadialGradient(0, 0, 0, 0, 0, 0.55); gr.addColorStop(0, 'rgba(255,150,40,0.9)'); gr.addColorStop(1, 'rgba(120,30,10,0)'); g.fillStyle = gr; g.beginPath(); g.ellipse(0, 0, 0.55, 0.48, 0, 0, 7); g.fill(); },
@@ -333,13 +348,13 @@ const Fx3D = (() => {
   };
   function decalKit() {
     const base = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-    const mk = (name, cap, additive, order) => {
+    const mk = (name, cap, additive, order, px) => {
       const geo = base.clone(); geo.setAttribute('fade', new THREE.InstancedBufferAttribute(new Float32Array(cap), 1));
-      const mat = new THREE.ShaderMaterial({ uniforms: { map: { value: decalTex(DRAW[name]) } }, vertexShader: DECAL_VS, fragmentShader: DECAL_FS, transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending });
+      const mat = new THREE.ShaderMaterial({ uniforms: { map: { value: decalTex(DRAW[name], px) } }, vertexShader: DECAL_VS, fragmentShader: DECAL_FS, transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending });
       const m = new THREE.InstancedMesh(geo, mat, cap); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
       m.count = 0; m.frustumCulled = false; m.renderOrder = order; scene.add(m); DEC[name] = m;
     };
-    mk('scorch', 200, false, -5); mk('ice', 120, false, -4); mk('sand', 60, false, -4); mk('crater', 8, false, -4);
+    mk('scorch', 200, false, -5); mk('ice', 120, false, -4); mk('sand', 60, false, -4, 256); mk('whirl', 60, false, -4, 256); mk('crater', 8, false, -4); mk('shade', 2, false, -3); mk('wisp', 12, false, -3, 256);
     mk('glow', 60, true, -3); mk('warn', 80, true, -3); mk('ring', 24, true, -3);
   }
   const hexRGB = h => { const n = parseInt(h.slice(1), 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
@@ -348,7 +363,7 @@ const Fx3D = (() => {
     Q.setFromAxisAngle(UP, rot); M4.compose(V.set(x, y, z), Q, S.set(size, 1, size));
     m.setMatrixAt(m.count, M4); m.instanceColor.setXYZ(m.count, r, g, b); m.geometry.attributes.fade.setX(m.count, fade); m.count++;
   }
-  function updateDecals(st, dt) {
+  function updateDecals(st, dt, view) {
     if (!DEC.ice) decalKit();
     for (const k in DEC) DEC[k].count = 0;
     const cols = st.cols, E = st.EMPTY, t = st.t, X = j => j % cols + 0.5, Z = j => ((j / cols) | 0) + 0.5;
@@ -356,7 +371,7 @@ const Fx3D = (() => {
     if (st.tile) for (let j = 0; j < st.tile.length; j++) {
       const k = st.tile[j]; if (!k || st.grid[j] !== E) continue;
       if (k === 1) putDecal(DEC.ice, X(j), Z(j), 0.97, 0, 1, 1, 1, 1, 0.013);
-      else if (k === 2) putDecal(DEC.sand, X(j), Z(j), 1.02, j - t * (1.1 + (j % 3) * 0.35), 1, 1, 1, 1, 0.013);
+      else if (k === 2) { putDecal(DEC.sand, X(j), Z(j), 1.04, 0, 1, 1, 1, 1, 0.013); putDecal(DEC.whirl, X(j), Z(j), 0.98, j - t * (0.9 + (j % 3) * 0.25), 1, 1, 1, 1, 0.015); }
       else if (k === 3) {
         const v = st.vents && st.vents.find(v => v.j === j), hot = v && v.t < 1.2 ? 1 - v.t / 1.2 : 0, pulse = 0.5 + 0.2 * Math.sin(t * 3 + j) + hot * 1.2;
         putDecal(DEC.crater, X(j), Z(j), 0.94, j, 1, 1, 1, 1, 0.013);
@@ -370,6 +385,7 @@ const Fx3D = (() => {
       if (k >= 1) { rings.splice(i, 1); continue; }
       const f = (1 - k) * (1 - k) * 1.5; putDecal(DEC.ring, rg.x, rg.z, 0.6 + rg.r * 2 * Math.sqrt(k), 0, f, 0.75 * f, 0.42 * f, 1, 0.024);
     }
+    updateWind(st, view);
     for (const k in DEC) { const m = DEC[k]; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; m.geometry.attributes.fade.needsUpdate = true; }
   }
   // A burst of coloured glints (a power-up picked up, a bomber knocked out).
@@ -409,13 +425,14 @@ const Fx3D = (() => {
         }
       }
     }
-    // fires that burn all the time (a camp): a few tongues over the embers, and now and then a spark
-    for (const [x, y, z, r] of view.fires || []) {
-      for (let s = 0; s < 2; s++) for (let i = 0; i < 4; i++) {
-        const pm = P[s], a = i * 2.1 + st.t * 0.7, w = i ? 0.55 + 0.2 * Math.sin(st.t * (7 + i) + i * 2) : 1; if (pm.count >= pm.instanceMatrix.count) continue;
-        const q = r * w * (s ? 0.62 : 1); M4.compose(V.set(x + (i ? Math.cos(a) * r * 0.55 : 0), y + q * 0.7, z + (i ? Math.sin(a) * r * 0.55 : 0)), Q.identity(), S.set(q, q * 1.5, q)); pm.setMatrixAt(pm.count, M4); pm.setColorAt(pm.count++, C.setRGB(0.72, 0.3, 0));
+    // fires that burn all the time: a few tongues over the embers, and now and then a spark. `small`: a brazier's, one tall lick
+    for (const [x, y, z, r, small] of view.fires || []) {
+      const ph = small ? x * 3.1 + z : 0, tall = small ? 2.5 : 1.5;
+      for (let s = 0; s < 2; s++) for (let i = 0; i < (small ? 3 - s : 4); i++) {
+        const pm = P[s], a = i * 2.1 + st.t * 0.7 + ph, w = i ? 0.55 + 0.2 * Math.sin(st.t * (7 + i) + i * 2 + ph) : 1; if (pm.count >= pm.instanceMatrix.count) continue;
+        const q = r * w * (s ? 0.62 : 1); M4.compose(V.set(x + (i ? Math.cos(a) * r * 0.55 : 0), y + q * tall * 0.47, z + (i ? Math.sin(a) * r * 0.55 : 0)), Q.identity(), S.set(q, q * tall, q)); pm.setMatrixAt(pm.count, M4); pm.setColorAt(pm.count++, C.setRGB(small ? 0.62 : 0.72, small ? 0.55 : 0.3, 0));
       }
-      if (Math.random() < st.dt * 5) ember(x + R3() * 0.1, y + 0.2, z + R3() * 0.1, R3() * 0.35, 1.1 + Math.random() * 1.1, R3() * 0.35, 0.8 + Math.random() * 0.8);
+      if (Math.random() < st.dt * (small ? 1.2 : 5)) ember(x + R3() * 0.1, y + 0.2, z + R3() * 0.1, R3() * 0.35, 1.1 + Math.random() * 1.1, R3() * 0.35, 0.8 + Math.random() * 0.8);
     }
     li = updateBurns(st, li);
     for (let i = li; i < lights.length; i++) lights[i].intensity = 0;
@@ -440,17 +457,17 @@ const Fx3D = (() => {
 
   // ---------- particles: block fragments, embers, smoke, ash ----------
   const parts = [];   // { kind, x, y, z, vx, vy, vz, life, max, s, q, ax, w, v, ... }
-  const R3 = () => Math.random() * 2 - 1;
+  const R3 = () => Math.random() * 2 - 1, WHITE = [1, 1, 1];
   function ember(x, y, z, vx, vy, vz, life) { parts.push({ kind: 'ember', x, y, z, vx, vy, vz, life, max: life, s: 0.02 + Math.random() * 0.025, ph: Math.random() * 6 }); }
-  function smoke(x, y, z, s0, shade, alpha, warm, life, delay = 0) { parts.push({ kind: 'smoke', x: x + R3() * 0.15, y, z: z + R3() * 0.15, vx: R3() * 0.15, vy: 0.45 + Math.random() * 0.4, vz: R3() * 0.15, life, max: life, s: s0, shade, alpha, warm, delay }); }
+  function smoke(x, y, z, s0, shade, alpha, warm, life, delay = 0, tint = WHITE) { parts.push({ kind: 'smoke', x: x + R3() * 0.15, y, z: z + R3() * 0.15, vx: R3() * 0.15, vy: 0.45 + Math.random() * 0.4, vz: R3() * 0.15, life, max: life, s: s0, shade, alpha, warm, delay, tint }); }
   function solid(kind, x, y, z, vx, vy, vz, s, life, v = 0, r = kind === 'ash' ? 0.18 : 0.4) {   // r: how high it rests, per unit of size
     const ax = new THREE.Vector3(R3(), R3(), R3()).normalize();
     parts.push({ kind, x, y, z, vx, vy, vz, s, r, life, max: life, v, q: new THREE.Quaternion().setFromAxisAngle(ax, Math.random() * 6), ax, w: 6 + Math.random() * 12, sx: 0.8 + Math.random() * 0.4, sz: 0.8 + Math.random() * 0.4 });
   }
   // A block shatters: textured fragments burst out and tumble, glowing at first and cooling to dusty brick, then
   // settle and sink away; dust and a few embers rise.
-  function shatter(x, z, h, pieces) {
-    if (pieces) splinter(x, z, h, pieces);
+  function shatter(x, z, h, pieces, mix) {
+    if (pieces) splinter(x, z, h, pieces, mix);
     else for (let i = 0; i < 14; i++) {
       const ox = R3() * 0.32, oz = R3() * 0.32, sp = 1.4 + Math.random() * 2.2, l = Math.hypot(ox, oz) || 1;
       solid('chunk', x + ox, 0.1 + Math.random() * h * 0.8, z + oz, ox / l * sp, 2.2 + Math.random() * 3.4, oz / l * sp, 0.13 + Math.random() * 0.13, 1.0 + Math.random() * 0.6, i % 3);
@@ -458,15 +475,23 @@ const Fx3D = (() => {
     for (let i = 0; i < 9; i++) ember(x + R3() * 0.3, 0.3, z + R3() * 0.3, R3() * 0.6, 0.8 + Math.random() * 1.4, R3() * 0.6, 0.6 + Math.random() * 0.7);
     for (let i = 0; i < 4; i++) smoke(x, 0.3, z, 0.2, 0.55, 0.8, 0.35, 1.1 + Math.random() * 0.6, 0.04 + i * 0.07);
   }
-  // A firewood stack bursts: half logs are thrown clear and roll, splinters and leaves scatter around them.
-  function splinter(x, z, h, [log, chip, leaf]) {
+  // A sculpted block bursts: its big pieces are thrown clear and roll, splinters scatter around them. What else flies
+  // depends on the block (view.brick.debris): leaves from a stack of firewood, shards from jars, powder from spices.
+  const FIREWOOD = { logs: 6, chips: 16, leaves: 5 };
+  function splinter(x, z, h, [log, chip, third], { logs, chips, leaves = 0, shards = 0, powder = [] } = FIREWOOD) {
     const a0 = Math.random() * 6.28;
-    for (let i = 0; i < 6; i++) {
-      const a = a0 + i * 1.05 + R3() * 0.3, sp = 1.1 + Math.random() * 1.5;
+    for (let i = 0; i < logs; i++) {
+      const a = a0 + i * 6.3 / logs + R3() * 0.3, sp = 1.1 + Math.random() * 1.5;
       solid('chunk', x + Math.cos(a) * 0.2, 0.18 + (i % 3) * 0.16, z + Math.sin(a) * 0.2, Math.cos(a) * sp, 2.4 + Math.random() * 2.2, Math.sin(a) * sp, 0.5 + Math.random() * 0.16, 0.85 + Math.random() * 0.45, 0, log.r);
     }
-    for (let i = 0; i < 16; i++) { const a = Math.random() * 6.28, sp = 1.6 + Math.random() * 3; solid('chunk', x + Math.cos(a) * 0.2, 0.1 + Math.random() * h, z + Math.sin(a) * 0.2, Math.cos(a) * sp, 2 + Math.random() * 4, Math.sin(a) * sp, 0.45 + Math.random() * 0.75, 0.7 + Math.random() * 0.6, 1, chip.r); }
-    for (let i = 0; i < 5; i++) solid('ash', x + R3() * 0.3, h, z + R3() * 0.3, R3() * 1.4, 1.6 + Math.random() * 1.6, R3() * 1.4, 0.8 + Math.random() * 0.4, 1.3 + Math.random() * 0.9, 2, leaf.r);
+    const burst = (n, v, r, s0, s1) => { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, sp = 1.6 + Math.random() * 3; solid('chunk', x + Math.cos(a) * 0.2, 0.1 + Math.random() * h, z + Math.sin(a) * 0.2, Math.cos(a) * sp, 2 + Math.random() * 4, Math.sin(a) * sp, s0 + Math.random() * s1, 0.7 + Math.random() * 0.6, v, r); } };
+    burst(chips, 1, chip.r, 0.45, 0.75); burst(shards, 2, third.r, 0.7, 0.7);
+    for (let i = 0; i < leaves; i++) solid('ash', x + R3() * 0.3, h, z + R3() * 0.3, R3() * 1.4, 1.6 + Math.random() * 1.6, R3() * 1.4, 0.8 + Math.random() * 0.4, 1.3 + Math.random() * 0.9, 2, third.r);
+    powder.forEach((hex, i) => {   // each heap goes up in a cloud of its own colour
+      const px = x + (i & 1 ? 0.2 : -0.2), pz = z + (i & 2 ? 0.2 : -0.2), tint = hexRGB(hex), a = Math.atan2(pz - z, px - x);
+      for (let n = 0; n < 8; n++) { solid('ash', px, h, pz, Math.cos(a) * 1.2 + R3() * 1.3, 1.6 + Math.random() * 2.2, Math.sin(a) * 1.2 + R3() * 1.3, 0.035 + Math.random() * 0.035, 0.8 + Math.random() * 0.8); parts[parts.length - 1].hex = hex; }
+      for (let n = 0; n < 2; n++) smoke(px + Math.cos(a) * 0.12 * n, h + n * 0.1, pz + Math.sin(a) * 0.12 * n, 0.15, 1, 0.85, 0, 0.8 + Math.random() * 0.5, n * 0.06, tint);
+    });
   }
   function stepParts(dt) {
     for (let i = parts.length - 1; i >= 0; i--) {
@@ -499,6 +524,7 @@ const Fx3D = (() => {
         M4.compose(V.set(p.x, p.y - (1 - sink) * p.s * 0.5, p.z), p.q, S.set(s * p.sx, s, s * p.sz));
         m.setMatrixAt(m.count, M4);
         if (leaf) m.setColorAt(m.count, C.setRGB(0.32 + 0.3 * p.sx * p.sx, 0.5, 0.1));
+        else if (p.hex) m.setColorAt(m.count, C.set(p.hex));
         else if (p.kind === 'ash') { const c = 0.16 + 0.1 * (1 - k); m.setColorAt(m.count, C.setRGB(c * 1.1, c, c * 0.95)); }
         else { const heat = Math.pow(Math.max(0, 1 - k * 2.6), 1.6), dust = 0.62 + 0.38 * (1 - k); m.setColorAt(m.count, C.setRGB(dust + heat * 2.6, dust * 0.92 + heat * 1.1, dust * 0.85 + heat * 0.25)); }
         m.count++;
@@ -515,10 +541,10 @@ const Fx3D = (() => {
         if (sm.count >= sm.instanceMatrix.count) continue;
         const s = p.s * (1 + k * 2.4), a = p.alpha * Math.min(1, k * 6) * (1 - k);
         M4.compose(V.set(p.x, p.y, p.z), Q.identity(), S.set(s, s * 0.85, s)); sm.setMatrixAt(sm.count, M4);
-        sm.setColorAt(sm.count, C.setRGB(p.shade, a, p.warm * (1 - k))); sm.count++;
+        sm.setColorAt(sm.count, C.setRGB(p.shade, a, p.warm * (1 - k))); sm.geometry.attributes.tint.setXYZ(sm.count++, ...p.tint);
       }
     }
-    for (const m of [...ch, em, sm, as]) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
+    for (const m of [...ch, em, sm, as]) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; } sm.geometry.attributes.tint.needsUpdate = true;
   }
 
   // ---------- breaking blocks ----------
@@ -531,9 +557,10 @@ const Fx3D = (() => {
       let o = burning.get(b); if (!o) { o = { done: false }; burning.set(b, o); }
       if (o.done) continue;
       const x = b.x + 0.5, z = b.y + 0.5;
-      if (b.t >= 0.12) { o.done = true; shatter(x, z, h, view.brick.pieces); continue; }
+      const [v, ry] = pickOf(view)(b.y * st.cols + b.x), bm = bms[v];
+      if (b.t >= 0.12) { o.done = true; shatter(x, z, h, view.brick.pieces, view.brick.debris && view.brick.debris[v]); continue; }
       const k = b.t / 0.12, sw = 1 + k * 0.08;   // heats up and swells for a moment before it bursts
-      const [v, ry] = pickOf(view)(b.y * st.cols + b.x), bm = bms[v]; if (bm.count >= bm.instanceMatrix.count) continue;
+      if (bm.count >= bm.instanceMatrix.count) continue;
       M4.compose(V.set(x, h / 2 * sw, z), Q.setFromAxisAngle(UP, ry), S.set(sw, sw, sw)); bm.setMatrixAt(bm.count, M4);
       bm.setColorAt(bm.count, C.setRGB(1 + 0.9 * k, 1 + 0.25 * k, 1 - 0.15 * k)); bm.count++;
     }
@@ -705,7 +732,7 @@ const Fx3D = (() => {
     }
     // cards lean back toward the camera, a little less than facing it so their bevel catches the light
     const el = Math.atan2(bc.position.y, Math.hypot(bc.position.z - 6.5, bc.position.x - 7.5));
-    updateOccluders(st, view); chars.update(st, dt); updateWalls(st, view); updateBombs(st); updateCards(st, el - 0.22); updateBlocks(st, view); updateFlames(st, view); updatePortal(st); updateFalling(st, view); updateDecals(st, dt); updateBursts(st); updateCritters(st, view); updateFlow(st, view);
+    updateOccluders(st, view); chars.update(st, dt); updateWalls(st, view); updateBombs(st); updateCards(st, el - 0.22); updateBlocks(st, view); updateFlames(st, view); updatePortal(st); updateFalling(st, view); updateDecals(st, dt, view); updateBursts(st); updateCritters(st, view); updateFlow(st, view);
     for (const [kind, x, y, z] of chars.out) { if (kind === 'spark') sparks.push([x, y, z, 1]); else if (kind === 'smoke') smoke(x, y, z, 0.07, 0.35, 0.55, 0.2, 0.9); else ember(x, y, z, R3() * 0.6, 0.6 + Math.random() * 0.8, 0.6 + Math.random() * 0.8, 0.4 + Math.random() * 0.4); }
     stepParts(dt); drawParts();
     renderer.render(scene, camera); drawn = true;
@@ -746,26 +773,57 @@ const Fx3D = (() => {
     for (const f of st.falling || []) { const k = Math.min(1, f.t / 0.35); at(f.j, (1 - k * k) * 5); }
     pm.instanceMatrix.needsUpdate = true; pm.instanceColor.needsUpdate = true;
   }
-  // ---------- falling leaves and butterflies ----------
+  // ---------- what the wind and the wild bring: leaves and butterflies, blown sand and a tumbleweed ----------
   // Pure functions of time, so they cost no state: leaves tumble down from the crowns, butterflies wander over the
   // clearing. They cast real shadows, which is what makes them read as being up in the air.
-  let critters = null;
+  const critters = {};
   const LEAF_TINT = [[0.55, 0.19, 0.02], [0.42, 0.08, 0.015], [0.3, 0.3, 0.03], [0.58, 0.3, 0.03], [0.14, 0.28, 0.03]], WING_TINT = [[1, 0.36, 0.03], [0.13, 0.4, 1], [1, 0.82, 0.25], [0.95, 0.2, 0.42]], EU = new THREE.Euler();
-  const frac = v => v - Math.floor(v), h1 = (i, k) => frac(Math.sin(i * 127.1 + k * 311.7) * 43758.5453);
-  function critterMeshes(view) {
-    if (!view || !view.light || !view.light.critters) return [];
-    if (!critters) {
-      const quad = (pts, col) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts.flat(), 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col.flat(), 3)); g.setIndex(pts.length === 4 ? [0, 1, 2, 0, 2, 3] : [0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5]); g.computeVertexNormals(); return g; };
-      const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), flat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), w = [1, 1, 1], d = [0.3, 0.22, 0.2], m = [0.75, 0.75, 0.75];
-      const leaf = quad([[0, 0, -0.085], [0.045, 0.012, 0], [0, 0, 0.085], [-0.045, 0.012, 0]], [m, w, w, w]);
-      const wing = quad([[0, 0, 0], [0.02, 0, -0.1], [0.12, 0, -0.12], [0.13, 0, -0.02], [0.09, 0, 0.07], [0.015, 0, 0.06]], [d, m, d, w, d, m]);
-      critters = [K.inst(leaf, mat, 24), K.inst(wing, flat, 16)]; for (const q of critters) q.castShadow = true;
+  function critterMeshes(view) {   // the ones this world has, made the first time they are needed
+    const has = view && view.light && view.light.critters; if (!has) return [];
+    const quad = (pts, col) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts.flat(), 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col.flat(), 3)); g.setIndex(pts.length === 4 ? [0, 1, 2, 0, 2, 3] : [0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5]); g.computeVertexNormals(); return g; };
+    const mk = (name, geo, mat, cap) => { const m = critters[name] = K.inst(geo, mat, cap); m.castShadow = true; };
+    if (has.leaves && !critters.leaf) {
+      const w = [1, 1, 1], d = [0.3, 0.22, 0.2], m = [0.75, 0.75, 0.75];
+      mk('leaf', quad([[0, 0, -0.085], [0.045, 0.012, 0], [0, 0, 0.085], [-0.045, 0.012, 0]], [m, w, w, w]), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), 24);
+      mk('wing', quad([[0, 0, 0], [0.02, 0, -0.1], [0.12, 0, -0.12], [0.13, 0, -0.02], [0.09, 0, 0.07], [0.015, 0, 0.06]], [d, m, d, w, d, m]), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), 16);
     }
-    return critters;
+    if (has.weeds && !critters.weed) mk('weed', tumbleweed(), new THREE.MeshLambertMaterial({ vertexColors: true }), 2);
+    return [has.leaves && critters.leaf, has.leaves && critters.wing, has.weeds && critters.weed].filter(Boolean);
+  }
+  // A ball of dry twigs: arcs round a common centre, each a thin three-sided tube.
+  function tumbleweed() {
+    const p = [], c = [], ix = [], A = new THREE.Vector3(), B = new THREE.Vector3(), N = new THREE.Vector3(), P = new THREE.Vector3(), T = new THREE.Vector3();
+    for (let i = 0; i < 26; i++) {
+      N.set(h1(i, 1) - 0.5, h1(i, 2) - 0.5, h1(i, 3) - 0.5).normalize(); A.set(-N.z, 0, N.x).normalize(); B.crossVectors(N, A);
+      const r = 0.17 + 0.12 * Math.sqrt(h1(i, 4)), off = (h1(i, 5) - 0.5) * 0.16, a0 = h1(i, 6) * 6.28, a1 = a0 + 1.8 + h1(i, 7) * 2.6, t = 0.35 + 0.65 * h1(i, 8), o = p.length / 3, n = 9;
+      for (let j = 0; j <= n; j++) {
+        const a = a0 + (a1 - a0) * j / n, q = r * (0.9 + 0.16 * h1(i * 11 + j, 9)); T.copy(A).multiplyScalar(Math.cos(a)).addScaledVector(B, Math.sin(a)); P.copy(T).multiplyScalar(q).addScaledVector(N, off);
+        for (let e = 0; e < 3; e++) { const b = e * 2.094, w = 0.011; p.push(P.x + (T.x * Math.cos(b) + N.x * Math.sin(b)) * w, P.y + (T.y * Math.cos(b) + N.y * Math.sin(b)) * w, P.z + (T.z * Math.cos(b) + N.z * Math.sin(b)) * w); c.push(0.62 * t, 0.36 * t, 0.13 * t); }
+        if (j < n) for (let e = 0; e < 3; e++) { const v = o + j * 3 + e, u = o + j * 3 + (e + 1) % 3; ix.push(v, u, v + 3, u, u + 3, v + 3); }
+      }
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setIndex(ix); g.computeVertexNormals(); return g;
+  }
+  // Streaks of sand slide over the arena's floor (decals, so whatever stands on it hides them); every now and then a
+  // tumbleweed bowls along one of the world's lanes (view.lanes: points on the ground, from left to right).
+  function updateWind(st, view) {
+    const has = view.light && view.light.critters, t = st.t, wd = critters.weed; if (wd) wd.count = 0;
+    if (!has) return;
+    for (let i = 0; i < (has.wisps || 0); i++) {
+      const m = DEC.wisp, cyc = t * (0.12 + h1(i, 1) * 0.07) + h1(i, 2), k = frac(cyc), n = Math.floor(cyc) * 13 + i, a = -0.09 + (h1(n, 8) - 0.5) * 0.16, x = h1(n, 3) * 14 - 1.5 + k * 4.6;
+      M4.compose(V.set(x, 0.028, 1 + h1(n, 4) * 11 - (k - 0.5) * 4.6 * Math.sin(-a) + 0.1 * Math.sin(t * 0.9 + i)), Q.setFromAxisAngle(UP, a), S.set(1.7 + h1(n, 5) * 1.5, 1, 0.5 + h1(n, 6) * 0.4));
+      m.setMatrixAt(m.count, M4); m.instanceColor.setXYZ(m.count, 1, 1, 1); m.geometry.attributes.fade.setX(m.count++, Math.sin(Math.PI * k) * (0.65 + 0.35 * h1(n, 7)));
+    }
+    if (!wd || !has.weeds || !view.lanes) return;
+    const cyc = t / 21 + 0.55, n = Math.floor(cyc), k = frac(cyc) * 21 / 8.5; if (k >= 1) return;   // on its way for 8.5 s out of every 21
+    const lane = view.lanes[n % view.lanes.length], q = k * (lane.length - 1), i = Math.min(lane.length - 2, Math.floor(q)), f = q - i, L = e => lane[i][e] + (lane[i + 1][e] - lane[i][e]) * f, x = L(0), hop = Math.abs(Math.sin(x * 1.15 + n)) * 0.34 * (0.55 + 0.45 * Math.sin(x * 0.7));
+    M4.compose(V.set(x, L(1) + 0.27 + hop, L(2)), Q.setFromEuler(EU.set(x * 0.5, 0, -x / 0.3, 'ZYX')), S.set(1.1, 1.1, 1.1)); wd.setMatrixAt(0, M4); wd.setColorAt(0, C.setRGB(1, 1, 1)); wd.count = 1; wd.instanceMatrix.needsUpdate = wd.instanceColor.needsUpdate = true;
+    putDecal(DEC.shade, x + 0.12 + hop * 0.5, L(2) - hop * 0.25, 0.85 + hop * 0.5, 0, 1, 1, 1, 0.95 - hop, L(1) + 0.05);
   }
   function updateCritters(st, view) {
-    const ms = critterMeshes(view); if (!ms.length) { if (critters) for (const m of critters) m.count = 0; return; }
-    const [lv, wg] = ms, t = st.t, { leaves, butterflies } = view.light.critters; lv.count = wg.count = 0;
+    critterMeshes(view);
+    const { leaf: lv, wing: wg } = critters, t = st.t, { leaves = 0, butterflies = 0 } = (view.light && view.light.critters) || {}; if (!lv) return;
+    lv.count = wg.count = 0; if (!leaves) return;
     for (let i = 0; i < leaves; i++) {
       const sp = 0.075 + h1(i, 1) * 0.05, cyc = t * sp + h1(i, 2), k = frac(cyc), n = Math.floor(cyc) * 7 + i, y = 0.05 + 3.4 * Math.pow(1 - Math.min(1, k / 0.86), 0.9), air = y > 0.06 ? 1 : 0;
       const s = Math.min(1, k * 12, (1 - k) * 9), sway = Math.sin(t * 1.7 + i * 2.1) * 0.35 * air;
@@ -777,22 +835,22 @@ const Fx3D = (() => {
       const [x, z] = path(a), [x2, z2] = path(a + 0.02), y = 0.95 + 0.22 * Math.sin(t * 2.6 + i * 2) + 0.12 * Math.sin(t * 5.3 + i), flap = 0.35 + 0.95 * Math.sin(t * 21 + i * 1.3), head = Math.atan2(x2 - x, z2 - z) + Math.PI;
       for (const side of [1, -1]) { Q.setFromEuler(EU.set(0.25, head, side * flap, 'YXZ')); M4.compose(V.set(x, y, z), Q, S.set(side * 1.25, 1.25, 1.25)); wg.setMatrixAt(wg.count, M4); wg.setColorAt(wg.count++, C.setRGB(...WING_TINT[i % 4])); }
     }
-    for (const m of ms) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
+    for (const m of [lv, wg]) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
   }
   // ---------- running water ----------
   // The board is a still picture; ripples of light sliding over its stream (view.flow) make it run.
   let flow = null;
   function flowMesh(view) {
     if (flow) flow.visible = !!view.flow;
-    if (!view.flow || (flow && flow.geometry === view.flow)) return flow;
-    if (flow) scene.remove(flow);
+    if (!view.flow) return flow;
+    if (flow) { if (flow.geometry !== view.flow) { flow.geometry = view.flow; flow.material.uniforms.drift.value = view.flow.userData.drift || 0.5; } return flow; }
     flow = new THREE.Mesh(view.flow, new THREE.ShaderMaterial({
-      uniforms: { time: { value: 0 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      uniforms: { time: { value: 0 }, drift: { value: view.flow.userData.drift || 0.5 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
       blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
       vertexShader: 'attribute vec3 flow; varying vec3 f; void main() { f = flow; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `uniform float time; varying vec3 f; ${NOISE}
+      fragmentShader: `uniform float time; uniform float drift; varying vec3 f; ${NOISE}
         void main() {
-          vec2 p = vec2(f.x * 0.6 + 0.12 * sin(f.y * 1.7 + time * 0.8), f.y - time * 0.5);
+          vec2 p = vec2(f.x * 0.6 + 0.12 * sin(f.y * 1.7 + time * 0.8), f.y - time * drift);
           float a = n3(vec3(p * vec2(3.4, 1.9), time * 0.35)), b = n3(vec3(p * vec2(7.0, 3.6) + 9.0, time * 0.6));
           float line = pow(max(0.0, 1.0 - abs(a * 0.7 + b * 0.3 - 0.5) * 3.6), 9.0), spark = pow(max(0.0, b * a * 1.7 - 0.6), 2.0) * 2.0;
           gl_FragColor = vec4(vec3(0.62, 0.92, 0.86) * (line * 0.2 + spark) * f.z, 0.0);
@@ -806,7 +864,7 @@ const Fx3D = (() => {
   function eachSpark(cb) {
     for (const s of sparks) { SP.set(s[0], s[1], s[2]).project(camera); cb((SP.x + 1) / 2 * W, (1 - SP.y) / 2 * H, s[3]); }
   }
-  return { init, resize, frame, eachSpark, setShadows, awaitFoes, ICON_R, debug: () => ({ scene, renderer, camera, sun, catcher, parts, cards, coming }) };
+  return { init, resize, frame, eachSpark, setShadows, awaitFoes, foesHere, ICON_R, debug: () => ({ scene, renderer, camera, sun, catcher, parts, cards, coming }) };
 })();
 
 window.Fx3D = Fx3D;
