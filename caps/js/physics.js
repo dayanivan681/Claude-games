@@ -3,6 +3,10 @@
 //
 // One button. Press = down: Caps ducks, brakes and winds up the spring in his shell (in the air he drops
 // sooner). Release = up: he jumps, higher the longer the key was held.
+//
+// In the workshop there are keys of light, of two kinds: 0, the sun, and 1, the moon. Only one kind is on, and every
+// jump of his (not a bounce) switches to the other. What is off neither holds him up nor stops him. A key of light only holds up his feet: he goes
+// through it from below.
 
 export const TICK = 1 / 120;
 
@@ -19,7 +23,7 @@ export const TUNE = {
   letter: 0.95, fall: 5,
 };
 
-export const EV = { PRESS: 1, JUMP: 2, LAND: 4, BOUNCE: 8, BUMP: 16, LETTER: 32, CHECK: 64, FAIL: 128, WIN: 256, BOOST: 512, SINK: 1024, CLIMB: 2048, STAND: 4096 };
+export const EV = { PRESS: 1, JUMP: 2, LAND: 4, BOUNCE: 8, BUMP: 16, LETTER: 32, CHECK: 64, FAIL: 128, WIN: 256, BOOST: 512, SINK: 1024, CLIMB: 2048, STAND: 4096, SWAP: 8192 };
 
 const NONE = Object.freeze([]);
 const EPS = 1e-6;
@@ -60,7 +64,9 @@ export function topOf(s, b, tick = s.tick) {
   if (b.sink >= 0) return b.y1 + sinkOffset(s, b, tick);
   return b.y1;
 }
-const gone = (s, b) => b.sink >= 0 && sinkOffset(s, b) < -TUNE.fall - 1;
+/** Something made of light that is switched off now. */
+export const isOff = (s, b) => b.light >= 0 && b.light !== s.lit;
+const gone = (s, b) => isOff(s, b) || (b.sink >= 0 && sinkOffset(s, b) < -TUNE.fall - 1);
 
 // ---- the state of a try ----
 
@@ -69,14 +75,14 @@ export function spawn(w, check = 0, mask = 0) {
   return {
     tick: 0, x: c.x, y: c.y, vx: 0, vy: 0, ground: c.solid, air: 0,
     hold: false, charge: 0, stored: 0, buffer: 0, crouched: false, roofed: false, climb: false, wall: false,
-    boost: 0, paw: w.chase ? c.x - w.chase.lead : -1e9, mask, check, sink: NONE, impact: 0, dead: '', won: false, ev: 0,
+    boost: 0, paw: w.chase ? c.x - w.chase.lead : -1e9, mask, check, sink: NONE, lit: c.lit || 0, impact: 0, dead: '', won: false, ev: 0,
   };
 }
 
 const bucket = (w, x) => w.near[Math.max(0, Math.min(w.near.length - 1, Math.floor(x) - w.nearFrom))];
 
 function clear(s, near, x0, x1, y0, y1) {
-  for (const b of near) if (b.x1 > x0 + EPS && b.x0 < x1 - EPS && b.y0 < y1 - EPS && topOf(s, b) > y0 + EPS && !gone(s, b)) return false;
+  for (const b of near) if (b.x1 > x0 + EPS && b.x0 < x1 - EPS && b.y0 < y1 - EPS && b.kind !== 'lamp' && topOf(s, b) > y0 + EPS && !gone(s, b)) return false;
   return true;
 }
 const holdsUp = (b, x) => x + TUNE.width / 2 > b.x0 + EPS && x - TUNE.rear < b.x1 - EPS;
@@ -103,6 +109,7 @@ export function step(w, s, hold) {
     else if (s.ground >= 0 || s.climb || s.air < T.coyote) {
       s.vy = Math.sqrt(2 * T.gravity * (T.hopLow + (T.hopHigh - T.hopLow) * s.stored));
       s.ground = -1; s.climb = false; s.air = 9; s.buffer = 0; s.ev |= EV.JUMP;
+      if (w.lights) { s.lit = 1 - s.lit; s.ev |= EV.SWAP; }
     } else s.buffer -= TICK;
   }
 
@@ -119,7 +126,7 @@ export function step(w, s, hold) {
   for (const b of near) {
     if (b.x0 < s.x + half - EPS || nx + half <= b.x0 || gone(s, b)) continue;     // only what is in front of him now
     const top = topOf(s, b);
-    if (top <= s.y + EPS || b.y0 >= s.y + h - EPS) continue;
+    if (top <= s.y + EPS || b.y0 >= s.y + h - EPS || (b.kind === 'lamp' && top - s.y > T.ledge)) continue;
     if (top - s.y <= T.lip && clear(s, near, b.x0, b.x0 + 0.4, top, top + h)) { s.y = top; if (grounded) s.ground = b.id; continue; }
     face = Math.min(face, b.x0);
   }
@@ -169,7 +176,7 @@ export function step(w, s, hold) {
     s.vy = Math.max(-T.fallMax, s.vy - T.gravity * (hold ? T.dive : 1) * TICK);
     let ny = s.y + s.vy * TICK;
     if (s.vy > 0) {
-      for (const b of near) if (b.x1 > nx - half + 0.05 && b.x0 < nx + half - 0.02 && b.y0 >= s.y + h - 0.02 && ny + h > b.y0) { ny = b.y0 - h; s.vy = 0; s.ev |= EV.BUMP; }
+      for (const b of near) if (b.x1 > nx - half + 0.05 && b.x0 < nx + half - 0.02 && b.y0 >= s.y + h - 0.02 && ny + h > b.y0 && b.kind !== 'lamp' && !gone(s, b)) { ny = b.y0 - h; s.vy = 0; s.ev |= EV.BUMP; }
       if (ny + h > lid) { ny = Math.max(s.y, lid - h); s.vy = 0; s.ev |= EV.BUMP; }
     } else {
       let on = null, top = -Infinity;
@@ -237,11 +244,11 @@ export function index(w) {
   const xs = w.solids.flatMap(b => [b.x0, b.x1]);
   w.nearFrom = Math.floor(Math.min(...xs)) - 6;
   const n = Math.ceil(Math.max(...xs)) + 12 - w.nearFrom;
-  w.near = []; w.floor = []; w.stamps = w.hazards.filter(z => z.stamp);
+  w.near = []; w.floor = []; w.stamps = w.hazards.filter(z => z.stamp); w.lights = w.solids.some(b => b.light >= 0);
   for (let i = 0; i < n; i++) {
     const x = i + w.nearFrom;
     w.near.push(w.solids.filter(b => b.x1 > x - 2 && b.x0 < x + 3));
-    const around = w.solids.filter(b => b.x1 > x - 5 && b.x0 < x + 6 && b.kind !== 'roof').map(b => b.y1);
+    const around = w.solids.filter(b => b.x1 > x - 5 && b.x0 < x + 6 && b.kind !== 'roof' && b.kind !== 'door').map(b => b.y1);
     w.floor.push(around.length ? Math.min(...around) : (w.floor[i - 1] ?? 0));
   }
   return w;

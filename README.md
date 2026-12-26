@@ -29,13 +29,14 @@ Cada app guarda su propio progreso: lo jugado en Safari, en un juego instalado a
 
 ## Caps vuelve a casa (`caps/`)
 
-Juego de saltos en 3D con un solo botón. Caps es un caracol original que lleva una tecla por caparazón: mientras mantienes pulsado se agacha y carga el muelle, y al soltar salta, más alto cuanto más has mantenido. Cruza una repisa, un escritorio y un teclado gigantes para volver a su sitio.
+Juego de saltos en 3D con un solo botón. Caps es un caracol original que lleva una tecla por caparazón: mientras mantienes pulsado se agacha y carga el muelle, y al soltar salta, más alto cuanto más has mantenido. Cruza una repisa, un escritorio y un teclado gigantes para volver a su sitio, y después un taller de electrónica para recuperar los signos.
 
-- **12 niveles**, uno por tecla de función, en tres mundos: La repisa (F1–F4), El escritorio (F5–F8) y El teclado (F9–F12). Hay puntos de control: al caer se vuelve al último, sin vidas ni fin de partida.
-- **36 teclas que rescatar**, tres por nivel. Se guardan en el teclado de *Niveles*, que se toca como un piano; con las 36 vuelve la Ñ.
-- **Obstáculos**: huecos, techos bajos, sal, gomas que rebotan, teclas sueltas que se hunden, sellos, teclas que suben y bajan, flechas que lanzan y un gato que persigue.
+- **16 niveles**, uno por tecla de función, en cuatro mundos: La repisa (F1–F4), El escritorio (F5–F8), El teclado (F9–F12) y El taller (F13–F16). Hay puntos de control: al caer se vuelve al último, sin vidas ni fin de partida.
+- **48 teclas que rescatar**, tres por nivel. Se guardan en el teclado de *Niveles*, que se toca como un piano; con las 36 primeras vuelve la Ñ y con los 12 signos del taller el teclado se enciende.
+- **Obstáculos**: huecos, techos bajos, sal, gomas que rebotan, teclas sueltas que se hunden, sellos, teclas que suben y bajan, flechas que lanzan, un gato que persigue y, en el taller, luces de sol y de luna: cada salto apaga unas y enciende las otras.
 - **Controles**: tocar, hacer clic o cualquier tecla. Esc o P hacen pausa y R vuelve al punto de control. Con mando, los botones de acción y Start.
-- **Ajustes**: música, efectos, guía de salto y vibración. Si el sistema pide menos movimiento, el juego lo respeta.
+- **Sonido de teclado mecánico**: suena la tecla de Caps, las que pisa, los botones y el teclado de *Niveles*. En los ajustes se elige el interruptor: Clic, Suave o Grave.
+- **Ajustes**: música, efectos, sonido de las teclas, guía de salto y vibración. Si el sistema pide menos movimiento, el juego lo respeta.
 
 Instalar: abre `https://<usuario>.github.io/Claude-games/caps/` en Safari → Compartir → **Agregar a inicio**. Funciona sin conexión.
 
@@ -46,25 +47,27 @@ Módulos sin paso de compilación, cargados desde `caps/js/main.js`:
 | Archivo | Rol |
 |---|---|
 | `caps/js/physics.js` | **Reglas.** Movimiento, saltos y choques en 2D, a 120 pasos por segundo fijos, sin DOM ni Three.js. |
-| `caps/js/levels.js` | **Datos.** Los 12 niveles, escritos de izquierda a derecha (`run`, `gap`, `salt`, `stamp`…). |
-| `caps/js/scene.js` | **Presentación.** Los tres lugares, lo que se mueve, la cámara y la luz. |
+| `caps/js/levels.js` | **Datos.** Los 16 niveles, escritos de izquierda a derecha (`run`, `gap`, `salt`, `lamp`…). |
+| `caps/js/scene.js` | **Presentación.** Los lugares, lo que se mueve, la cámara y la luz. |
+| `caps/js/shop.js` | El taller: su decorado y las luces de sol y de luna. |
 | `caps/js/hero.js` | Caps: mueve las piezas reales de su modelo (cabeza, ojos, pupilas y la tecla). |
 | `caps/js/caps-model.js` | `caps/models/caps.glb` como texto. Lo escribe `build-model.mjs`; no se edita a mano. |
 | `caps/js/kit.js`, `fx.js`, `glyphs.js` | Piezas del decorado, efectos y el alfabeto dibujado para el juego. |
 | `caps/js/title.js` | Portada. |
 | `caps/js/sound.js` | Música y efectos sintetizados, sin archivos. |
+| `caps/js/keys.js` | El sonido de una tecla mecánica, calculado golpe a golpe: sin grabaciones, y cada tecla suena un poco distinta. |
 | `caps/js/main.js` | Arranque, menús, controles, guardado y bucle. Con `#debug` en la URL expone `window.caps` para pruebas. |
 | `caps/sw.js` | Copia para jugar sin conexión. Un archivo nuevo del juego se añade a su lista. |
 
 ### Herramientas
 
 ```sh
-node caps/tools/check-levels.mjs                  # gana los 12 niveles con la física del juego y mide su margen de error
+node caps/tools/check-levels.mjs                  # gana los 16 niveles con la física del juego y mide su margen de error
 node caps/tools/build-model.mjs caps-built.json   # rehace el modelo desde la exportación de 3D Builds
 node caps/tools/make-artifact.mjs <carpeta vacía> # prepara la versión que se abre como artefacto de Claude
 ```
 
-Después de tocar la física o un nivel, pasa `check-levels.mjs`: si un nivel deja de poder ganarse, lo dice. Three.js r170 (licencia MIT) está en `caps/vendor/`.
+Después de tocar la física o un nivel, pasa `check-levels.mjs`: si un nivel deja de poder ganarse, o le falta alguna de sus tres teclas, lo dice. Los niveles nuevos van siempre al final: el progreso de cada jugador se guarda por número de nivel. Three.js r170 (licencia MIT) está en `caps/vendor/`.
 
 ## Gremlins a Bordo (`gremlins/`)
 

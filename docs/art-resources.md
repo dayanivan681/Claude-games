@@ -10,8 +10,8 @@ Every external art resource used or seriously considered for a project in this r
 | Asset | Made with | Project · path | Notes |
 |---|---|---|---|
 | Caps, the keycap snail: 10 meshes, 7,148 triangles, 7 named parts | Original character, modelled as printable solids in Claude's 3D Builds; exported with `caps/tools/build-model.mjs` | Caps · `caps/models/caps.glb` → `caps/js/caps-model.js` | Flat colours, no textures, no skeleton: `caps/js/hero.js` moves the real parts. Integrated and tested in Chromium and in Safari's engine on a Mac (2026-12-25); not yet on an iPhone |
-| Bookshelf, desk, keyboard, cat, props and lettering | Code: bevelled solids with a colour per vertex, and a stroke alphabet drawn for the game | Caps · `caps/js/kit.js`, `scene.js`, `title.js`, `glyphs.js` | No external models, textures or fonts |
-| Music and sound effects | Web Audio synthesis | Caps · `caps/js/sound.js` | No samples |
+| Bookshelf, desk, keyboard, electronics workshop, cat, props and lettering | Code: bevelled solids with a colour per vertex, and a stroke alphabet drawn for the game | Caps · `caps/js/kit.js`, `scene.js`, `shop.js`, `title.js`, `glyphs.js` | No external models, textures or fonts |
+| Music, sound effects and mechanical key clicks | Web Audio synthesis; each click is worked out from the parts of a switch that hit each other | Caps · `caps/js/sound.js`, `keys.js` | No samples |
 | App icons | Rendered from the game's own scene | Caps · `caps/icons/` | 180, 192, 512 and maskable |
 | App icon: a game pad | Drawn by hand as SVG | List of games · `icons/icon.svg` → `icons/*.png` | 180, 192, 512 and maskable (drawing at 80 %) |
 | 3D clay gremlin head (app icon) | Blender 5.3 (bpy), Cycles CPU, `gremlins/tools/icon_gremlin.py` + `make_icons.py` | Gremlins a Bordo · `gremlins/icons/` | Built from primitives in code; no external assets. |

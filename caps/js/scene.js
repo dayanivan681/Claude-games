@@ -1,9 +1,10 @@
-// Everything you see around Caps: the three places (a bookshelf at night, a desk at midnight, a keyboard at dawn),
-// the things that move, the camera and the light. The rules live in physics.js; this file only draws them.
+// Everything you see around Caps: the places (a bookshelf at night, a desk at midnight, a keyboard at dawn, and the
+// workshop, which has its own file, shop.js), the things that move, the camera and the light. The rules live in physics.js; this file only draws them.
 import * as THREE from '../vendor/three.module.min.js';
 import { Mesher, Slices, KeyField, random, shade, matte, gloss, glow, letter, setAbyss, abyss, sunk } from './kit.js';
 import { Bits, Guide, Trail, Motes, glowSprite, glowDisc, beam, footShadow } from './fx.js';
-import { liftOffset, stampOffset, sinkOffset, TICK, TUNE, EV, floorAt } from './physics.js';
+import { shopBlock, shopRoof, shopPlace, spools, lamp, door, shine } from './shop.js';
+import { liftOffset, stampOffset, sinkOffset, isOff, TICK, TUNE, EV, floorAt } from './physics.js';
 
 const PAPER = '#f0e4cc', IVORY = '#f4ecd8', KEY = '#4d6c91', CORAL = '#ee7a5f', MINT = '#8ed1b9', DARK = '#2c3642';
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v)), mix = (a, b, k) => a + (b - a) * k;
@@ -22,10 +23,14 @@ export const LOOKS = [
     sky: ['#f6a88f', '#fbc6a0', '#ffe0b8'], fog: '#fbc4a4', deep: '#f3a78f', near: 7, far: 58,
     sun: '#fff3e0', power: 3.2, from: [-8, 12, 8], above: '#fff2e8', below: '#e8a894', fill: 2.5, rim: '#ffd0a0', rimPower: 1.6, dust: '#ffffff', trail: '#c4f5e2',
   },
+  { // El taller: teal walls late at night; the light from behind is that of the keys that are on
+    sky: ['#1f6066', '#164950', '#0d2c35'], fog: '#1d5a64', deep: '#081a22', near: 1.5, far: 29,
+    sun: '#ffe9cb', power: 3.2, from: [-6, 13, 10], above: '#d8f3ec', below: '#4d7476', fill: 2, rim: '#ffc67a', rimPower: 2.4, dust: '#ffe6b4', trail: '#a7ecd2',
+  },
 ];
 export const BOOKS = ['#b8513e', '#dba24b', '#e9d5ae', '#3b6075', '#94405a', '#c98560', '#6d5b84', '#8a9a5e', '#d06f5a', '#50465f'];
 const NOTES = ['#f5d77a', '#f3a48f', '#f0e4cc', '#e98a72', '#f7e6b4', '#c9b6d8'];
-const ROWS = ['ZXCVBNM', 'ASDFGHJKLÑ', 'QWERTYUIOP', '1234567890'];
+const ROWS = ['ZXCVBNM', 'ASDFGHJKLÑ', 'QWERTYUIOP', '1234567890'], SIGNS = ['¡!¿?', '+-=*', '#%/@', '¿?¡!'];
 
 /** A crystal of salt glitters a little by itself, so that it reads as danger in any light. */
 const crystal = sunk(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.18, emissive: '#9fc4ee', emissiveIntensity: 0.3 }));
@@ -43,7 +48,7 @@ export class Stage {
     this.bits = new Bits(); this.guide = new Guide(); this.trail = new Trail('#a7ecd2'); this.motes = new Motes(); this.foot = footShadow();
     this.scene.add(this.bits.mesh, this.guide.mesh, this.trail.mesh, this.motes.mesh, this.foot);
     this.world = null; this.level = new THREE.Group(); this.scene.add(this.level);
-    this.focus = { x: 0, y: 0, ground: 0 }; this.shake = 0; this.zoom = 1; this.time = 0; this.size = [1, 1];
+    this.focus = { x: 0, y: 0, ground: 0 }; this.thud = 0; this.rolled = 0; this.power = [1, 0]; this.flash = 0; this.shake = 0; this.zoom = 1; this.time = 0; this.size = [1, 1];
     this.skies = LOOKS.map(l => skyTexture(l.sky)); this.still = false;
   }
 
@@ -115,7 +120,7 @@ export class Stage {
   load(w) {
     const kit = this.begin(w), { rnd, salt } = kit, first = w.solids[0], last = w.solids.find(b => b.kind === 'end');
     for (const b of w.solids) {
-      const draw = b.kind === 'roof' ? [shelfRoof, deskRoof, keyRoof] : b.kind === 'end' ? [endKeys, endKeys, endKeys] : b.kind === 'block' ? [shelfBlock, deskBlock, keyBlock] : null;
+      const draw = b.kind === 'roof' ? [shelfRoof, deskRoof, keyRoof, shopRoof] : b.kind === 'end' ? [endKeys, endKeys, endKeys, endKeys] : b.kind === 'block' ? [shelfBlock, deskBlock, keyBlock, shopBlock] : null;
       if (draw) draw[w.world](kit, b);
     }
     PLACES[w.world](kit, first, last);
@@ -124,20 +129,21 @@ export class Stage {
     for (const p of w.pads) this.moving.push(arrowKey(kit, p));
     this.letters = w.letters.map((l, i) => floatingKey(this, l, i));
     this.lights = w.checks.map((c, i) => (i ? checkLight(kit, c) : null));
-    this.goal = goalKey(kit, w.goal, w.n === 11);
+    this.goal = goalKey(kit, w.goal, w.home);
     if (w.chase) this.cat = new Cat(this); else if (rnd() < 0.75 || w.n === 0) sleepingCat(this, mix(first.x1, last.x0, 0.35 + rnd() * 0.3), w);
     this.finish(kit); this.reset({ check: 0, mask: 0, sink: [] });
   }
   /** A new try from a checkpoint: what fell comes back. */
   reset(s) {
     this.trail.clear(); this.guide.set(null, 1); this.letters.forEach((l, i) => { l.gone = !!(s.mask & (1 << i)); l.group.visible = !l.gone; l.pop = 0; });
-    this.lights.forEach((l, i) => l && l.set(i <= s.check)); this.goal.set(0);
+    this.lights.forEach((l, i) => l && l.set(i <= s.check)); this.goal.set(0); this.power = s.lit ? [0, 1] : [1, 0]; this.flash = 0;
   }
 
   // ------------------------------------------------------------------ what happens while playing
   /** Reacts to what the rules say has just happened. */
   event(s, x, y) {
-    const e = s.ev, b = this.bits, ground = this.ground;
+    const e = s.ev, b = this.bits, ground = this.ground; if (e & EV.LAND) this.thud = s.impact;
+    if (e & EV.SWAP) this.flash = 1;
     if (e & EV.JUMP) b.burst({ x: x - 0.3, y, count: 7, colors: ground, size: 0.12, spread: 2.2, up: 1.8, life: 0.45, push: -1 });
     if (e & EV.LAND && s.impact > 5) b.burst({ x, y, count: Math.min(14, 3 + s.impact), colors: ground, size: 0.13, spread: 3, up: 1.7, life: 0.45 });
     if (e & EV.BOUNCE) { this.moving.find(m => m.id === s.hit)?.hit(); b.burst({ x, y, count: 12, colors: ['#f7b7ae', '#f4ecd8'], size: 0.14, spread: 3.4, up: 3.2, life: 0.6 }); }
@@ -157,12 +163,13 @@ export class Stage {
     const k = this.keys, from = this.time; if (!k) return; const c = new THREE.Color('#b9ffe2');
     k.list.forEach((q, i) => { const d = Math.hypot(q.x - x, q.z); q.wave = t => { const p = (t - from) * 9 - d; if (light && p > 0 && !q.lit) { q.lit = true; k.marks.setColorAt(i, c); k.marks.instanceColor.needsUpdate = true; } if (p > 30) q.wave = null; return p > 0 && p < 1.4 ? 1 : 0; }; });
   }
-  get ground() { return [['#e9d5ae', '#c98560', '#8a5a44'], ['#f0e4cc', '#d9a066', '#f5d77a'], ['#6e8fb8', '#f4ecd8', '#4d6c91']][this.world.world]; }
+  get ground() { return [['#e9d5ae', '#c98560', '#8a5a44'], ['#f0e4cc', '#d9a066', '#f5d77a'], ['#6e8fb8', '#f4ecd8', '#4d6c91'], ['#e9b95a', '#5b86c9', '#f4ecd8']][this.world.world]; }
 
   /** Moves everything that moves. s is the state of the rules, x/y/tick the smoothed position and clock. */
   update(dt, s, x, y, tick) {
     this.time += dt; const w = this.world, still = this.still ? 0 : 1;
     if (!w) return;
+    if (w.world === 3) shine(this, s.lit || 0, dt);
     for (const m of this.moving) if (Math.abs(m.x - x) < this.wide + 6) m.update(tick, s, dt, x);
     const t = this.time;
     for (const l of this.letters) {
@@ -173,20 +180,25 @@ export class Stage {
     this.goal.update(dt, t, x);
     if (this.keys) {
       const k = this.keys, on = s.ground >= 0 && !s.dead;
-      for (let i = 0; i < k.list.length; i++) { const q = k.list[i]; k.want[i] = q.wave ? q.wave(t) : on && q.step && Math.abs(q.x - x) < 0.72 && Math.abs(q.y - y) < 0.4 ? 1 : 0; }
+      for (let i = 0; i < k.list.length; i++) {
+        const q = k.list[i], was = k.want[i], now = k.want[i] = q.wave ? q.wave(t) : on && q.step && Math.abs(q.x - x) < 0.72 && Math.abs(q.y - y) < 0.4 ? 1 : 0;
+        if (now === was || (q.wave && (!now || t - this.rolled < 0.034))) continue;      // a wave is many keys: one sound every so often is enough
+        if (q.wave) this.rolled = t; this.noise?.('tread', { voice: i, side: ((q.x - this.focus.x) / this.wide) * 2, hard: this.thud, up: !now });
+      }
       k.update(dt);
     }
+    this.thud = 0;
     if (this.cat) this.cat.update(dt, s, x, y);
     // the shadow under him
     const top = this.under(s, x, y, tick), gap = y - top;
     this.foot.visible = top > -90 && !s.dead; if (this.foot.visible) { this.foot.position.set(x, top + 0.015, 0); const k = clamp(1 - gap / 7, 0.25, 1); this.foot.scale.set(1.75 * k, 1, 1.25 * k); this.foot.material.opacity = 0.55 * k; }
-    this.trail.update(dt, x - 0.55, y, s.ground >= 0 && !s.dead && !w.solids[s.ground].lift && w.solids[s.ground].sink < 0);
+    this.trail.update(dt, x - 0.55, y, s.ground >= 0 && !s.dead && !w.solids[s.ground].lift && w.solids[s.ground].sink < 0 && w.solids[s.ground].kind !== 'lamp');
     this.bits.update(dt); if (still) this.motes.update(dt, this.focus.x + this.wide * 0.2, this.focus.y + 3);
   }
   under(s, x, y, tick) {
     let top = -99;
     for (const b of this.world.near[Math.max(0, Math.min(this.world.near.length - 1, Math.floor(x) - this.world.nearFrom))] || []) {
-      if (b.x0 > x + 0.3 || b.x1 < x - 0.3) continue;
+      if (b.x0 > x + 0.3 || b.x1 < x - 0.3 || isOff(s, b)) continue;
       const t = b.lift ? b.y1 + liftOffset(b.lift, tick) : b.sink >= 0 ? b.y1 + sinkOffset(s, b, tick) : b.y1;
       if (t <= y + 0.05 && t > top) top = t;
     }
@@ -223,13 +235,13 @@ export function lyingBook(m, x0, x1, y0, y1, z0, z1, hex, spine) {
   m.brick(x0 + 0.08, x1 - 0.1, y0 + t, y1 - t, z0 + 0.06, z1 - 0.1, PAPER, 0.86);
 }
 /** Slab with rows of keys on top. `free` says which columns stay empty. */
-function keySlab({ solid, keys, rnd }, b, { rows = [1.02, 0, -1.02, -2.04], free = () => false, tint = KEY, body = '#d9c6ae' } = {}) {
+function keySlab({ solid, keys, rnd }, b, { rows = [1.02, 0, -1.02, -2.04], free = () => false, tint = KEY, body = '#d9c6ae', set = ROWS } = {}) {
   const len = b.x1 - b.x0, n = Math.max(1, Math.round(len / 1.02)), pitch = len / n, m = solid.at(b.x0), y = b.y1, front = rows[0] + 0.72, back = rows[rows.length - 1] - 0.72, shift = Math.floor(rnd() * 5);
   m.box(b.x0, b.x1, y - 1.25, y - 0.46, back, front, body, { bevel: 0.16, low: 0.72 }); m.box(b.x0 + 0.1, b.x1 - 0.1, y - 0.5, y - 0.36, back + 0.12, front - 0.12, DARK, { bevel: 0.04 });
   m.box(b.x0 + 0.35, b.x1 - 0.35, y - 1.6, y - 1.2, back + 0.4, front - 0.35, shade(body, 0.72), { bevel: 0.1 });
   rows.forEach((z, r) => { for (let i = 0; i < n; i++) {
     const x = b.x0 + (i + 0.5) * pitch; if (free(x, z)) continue;
-    const row = ROWS[r % ROWS.length], accent = rnd() < 0.045, hex = accent ? CORAL : shade(tint, 0.93 + rnd() * 0.14);
+    const row = set[r % set.length], accent = rnd() < 0.045, hex = accent ? CORAL : shade(tint, 0.93 + rnd() * 0.14);
     keys.push({ x, y, z, hex, g: row[(i + shift) % row.length], inkHex: IVORY, step: Math.abs(z) < 0.6 });
   } });
 }
@@ -319,8 +331,8 @@ function keyRoof({ solid, rnd }, b) {
 
 // ==================================================================== the end of every level: a big Enter key (or, at last, the empty place)
 function endKeys(kit, b) {
-  const g = kit.w.goal, home = kit.w.n === 11;
-  keySlab(kit, b, { body: '#e6d2ba', free: (x, z) => (home ? Math.abs(x - g.x - 0.1) < 0.95 && Math.abs(z) < 0.6 : x > g.x - 1.35 && x < g.x + 2 && z > -1.6 && z < 1.6) }); legs(kit.solid.at(b.x0), b, -0.6, ['#7b4a3c', '#a06c42', '#c98d7c'][kit.w.world], 0.6);
+  const g = kit.w.goal, home = kit.w.home;
+  keySlab(kit, b, { body: '#e6d2ba', set: kit.w.world === 3 ? SIGNS : ROWS, free: (x, z) => (home ? Math.abs(x - g.x - 0.1) < 0.95 && Math.abs(z) < 0.6 : x > g.x - 1.35 && x < g.x + 2 && z > -1.6 && z < 1.6) }); legs(kit.solid.at(b.x0), b, -0.6, ['#7b4a3c', '#a06c42', '#c98d7c', '#8a5238'][kit.w.world], 0.6);
 }
 function goalKey({ stage, solid }, g, home) {
   const group = new THREE.Group(), m = new Mesher(), sign = new THREE.Group(); let light = 0, press = 0;
@@ -342,6 +354,7 @@ function goalKey({ stage, solid }, g, home) {
 
 // ==================================================================== things that move
 const MOVERS = {
+  lamp, door,
   eraser({ solid, stage, rnd, w }, b) {
     const len = b.x1 - b.x0, cx = (b.x0 + b.x1) / 2, group = new THREE.Group(), m = new Mesher(), h = 1.15; let sq = 0, v = 0;
     m.box(-len / 2, len / 2, -h, 0, -0.95, 0.95, '#f0968a', { bevel: 0.13 }).box(-len * 0.3, len * 0.3, -h - 0.02, 0.025, -0.98, 0.98, IVORY, { bevel: 0.05 }).box(-len * 0.3, -len * 0.12, -h - 0.03, 0.03, -0.985, 0.985, KEY, { bevel: 0.04 }).box(len * 0.12, len * 0.3, -h - 0.03, 0.03, -0.985, 0.985, KEY, { bevel: 0.04 });
@@ -357,7 +370,7 @@ const MOVERS = {
     return { id: b.id, x: cx, update(tick, s) { const at = s.sink[b.sink], age = at >= 0 ? (tick - at) * TICK : -1, o = sinkOffset(s, b, tick), shaking = age >= 0 && o === 0 ? Math.sin(tick * 1.9) * 0.035 * (0.4 + age / TUNE.sinkDelay) : 0; group.visible = o > -14; group.position.set(cx + shaking, b.y1 + o - (age >= 0 ? Math.min(0.06, age) : 0), 0); group.rotation.z = -tilt * Math.min(1, -o / 6); } };
   },
   lift({ solid, stage, rnd, w }, b) {
-    const len = b.x1 - b.x0, cx = (b.x0 + b.x1) / 2, group = new THREE.Group(), m = new Mesher(), low = b.y1 - 5.2, tint = ['#dba24b', '#f3a48f', CORAL][w.world];
+    const len = b.x1 - b.x0, cx = (b.x0 + b.x1) / 2, group = new THREE.Group(), m = new Mesher(), low = b.y1 - 5.2, tint = ['#dba24b', '#f3a48f', CORAL, '#e3a53c'][w.world];
     m.box(-len / 2, len / 2, -0.34, 0, -1.25, 1.2, tint, { bevel: 0.08 }).box(-len / 2 + 0.12, len / 2 - 0.12, -0.62, -0.32, -1.1, 1.05, PAPER, { bevel: 0.04 }); const arrows = letter('lift', 1.15, DARK); arrows.position.y = 0.006; arrows.rotation.y = 0; group.add(m.mesh(matte), arrows);
     const coil = new Mesher().coil(0, 0, 1, 0, 0.78, 0.09, 7, '#c8d2de', { steps: 12, sides: 6 }).mesh(gloss); stage.level.add(group, coil); coil.position.set(cx, low, 0); group.position.x = cx;
     pedestal(solid.at(cx), cx, low, 2.4, rnd, w.world);
@@ -367,11 +380,12 @@ const MOVERS = {
     const len = b.x1 - b.x0, cx = (b.x0 + b.x1) / 2, group = new THREE.Group(), g = rnd.pick([...'ABCDEFGHIJKLMNOPQRSTUVWXYZ']), ch = letter(g, 1.05, IVORY);
     group.add(new Mesher().key(0, -0.95, 0, len - 0.04, 2.3, 0.95, shade('#6d86ad', 0.96 + rnd() * 0.1), { taper: 0.18, cut: 0.16, low: 0.55 }).box(-0.4, 0.4, -4.5, -0.9, -0.4, 0.4, IVORY, { bevel: 0.05 }).mesh(gloss)); ch.position.y = 0.006; group.add(ch); group.position.x = cx; stage.level.add(group);
     const m = solid.at(cx), base = b.y1 - b.lift.amp - 1.1; m.box(b.x0 + 0.02, b.x1 - 0.02, base - 1.1, base, -1.5, 1.35, '#e6d2ba', { bevel: 0.12, low: 0.7 }).brick(cx - 0.35, cx + 0.35, base - 14, base - 1, -0.9, -0.3, '#c98d7c');
-    let down = false; return { id: b.id, x: cx, update(tick, s, dt, x) { const o = liftOffset(b.lift, tick); group.position.y = b.y1 + o; const now = o < -b.lift.amp * 0.8; if (now && !down && Math.abs(x - cx) < stage.wide * 0.7) stage.noise?.('type', Math.abs(x - cx)); down = now; } };
+    let down = false; return { id: b.id, x: cx, update(tick, s, dt, x) { const o = liftOffset(b.lift, tick); group.position.y = b.y1 + o; const now = o < -b.lift.amp * 0.8, far = Math.abs(x - cx); if (now !== down && far < stage.wide * 0.8) stage.noise?.('type', { far, voice: b.id, side: ((cx - x) / stage.wide) * 2, up: down }); down = now; } };
   },
 };
 /** What small things stand on. */
 function pedestal(m, cx, top, len, rnd, world) {
+  if (world === 3) return spools(m, cx, top, len, rnd);
   if (world === 2) { m.box(cx - len / 2 - 0.1, cx + len / 2 + 0.1, top - 0.8, top, -1.2, 1.15, '#e6d2ba', { bevel: 0.12 }).brick(cx - 0.35, cx + 0.35, top - 14, top - 0.7, -0.6, 0.1, '#c98d7c'); return; }
   let y = top; for (let n = 0; y > top - 7; n++) { const h = 0.3 + rnd() * 0.5, o = rnd() * 0.24; m.within({ x: cx, ry: (rnd() - 0.5) * 0.16 }, () => m.box(-len / 2 - o, len / 2 + o, y - h, y, -1.15, 1.1, NOTES[Math.floor(rnd() * NOTES.length)], { bevel: 0.035 })); y -= h + 0.012; }
 }
@@ -434,7 +448,7 @@ function catHead(m, asleep) {
 function sleepingCat(stage, x, w) {
   const m = new Mesher(), group = new THREE.Group(), y = floorAt(w, x) + 0.4;
   m.box(-4.2, 3.6, -2.2, 1.5, -2, 1.6, FUR, { bevel: 0.9 }).box(-3.4, 2.6, 1.1, 2.1, -1.6, 1.2, FUR2, { bevel: 0.5 }); m.within({ x: 3.4, y: -0.5, z: 1.2, ry: -0.25, s: 0.86 }, () => catHead(m, true)); m.box(-4.6, 1.2, -2.2, -1.2, 1.5, 2.5, FUR2, { bevel: 0.4 }).box(0.9, 2, -2.2, -1.15, 1.45, 2.55, IVORY, { bevel: 0.4 });
-  const mesh = m.mesh(matte), base = new Mesher().box(-6, 7, -3.1, -2.2, -3, 3.2, ['#7b4a3c', '#a06c42', '#e6d2ba'][w.world], { bevel: 0.14 }).brick(-5, -4.4, -22, -3, -1, 0, '#5a3a35').brick(5.4, 6, -22, -3, -1, 0, '#5a3a35').mesh(matte); group.add(mesh, base); group.position.set(x, y, -7.5); stage.level.add(group);
+  const mesh = m.mesh(matte), base = new Mesher().box(-6, 7, -3.1, -2.2, -3, 3.2, ['#7b4a3c', '#a06c42', '#e6d2ba', '#8a5238'][w.world], { bevel: 0.14 }).brick(-5, -4.4, -22, -3, -1, 0, '#5a3a35').brick(5.4, 6, -22, -3, -1, 0, '#5a3a35').mesh(matte); group.add(mesh, base); group.position.set(x, y, -7.5); stage.level.add(group);
   stage.moving.push({ x, update() { const k = 1 + Math.sin(stage.time * 1.4) * 0.018; mesh.scale.set(1, k, 1); mesh.position.y = 2.2 * (k - 1); } });
 }
 class Cat {
@@ -459,7 +473,7 @@ class Cat {
 }
 const UP = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3();
 /** The top of what there is under a place. */
-export function groundAt(w, x) { let top = -99; for (const b of w.solids) if (b.kind !== 'roof' && b.x0 - 0.8 < x && b.x1 + 0.8 > x && b.y1 > top) top = b.y1; return top > -90 ? top : floorAt(w, x); }
+export function groundAt(w, x) { let top = -99; for (const b of w.solids) if (b.kind !== 'roof' && b.kind !== 'door' && b.x0 - 0.8 < x && b.x1 + 0.8 > x && b.y1 > top) top = b.y1; return top > -90 ? top : floorAt(w, x); }
 
 // ==================================================================== the room behind
 export const PLACES = [
@@ -494,6 +508,7 @@ export const PLACES = [
     const sun = new THREE.Group(), disc = new THREE.Mesh(new THREE.CircleGeometry(4.6, 48), new THREE.MeshBasicMaterial({ color: '#fffae6', fog: false, toneMapped: false })), halo = glowDisc('#ffe2a8', 34, 0.75); sun.add(disc, halo); halo.position.z = -0.5; stage.level.add(sun);
     stage.moving.push({ get x() { return stage.focus.x; }, update() { sun.position.set(stage.focus.x + stage.wide * (stage.tall ? 0.34 : 0.62), stage.focus.y + mix(1.5, 9, day) + (stage.tall ? 5 : 0), -44); } });
   },
+  shopPlace,                                               // El taller
 ];
 
 function ornament(m, x, y, z, rnd) {
