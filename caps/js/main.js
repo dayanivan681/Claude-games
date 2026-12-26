@@ -1,24 +1,26 @@
-// The game: one button, twelve levels. This file joins the rules (physics.js), the picture (scene.js, hero.js),
+// The game: one button and a level for each function key. This file joins the rules (physics.js), the picture (scene.js, hero.js),
 // the sound and the menus, and keeps what has been won.
 import { TICK, EV, spawn, step, preview } from './physics.js';
-import { buildLevel, LEVEL_LIST, WORLDS } from './levels.js';
+import { buildLevel, HOME, LEVEL_LIST, WORLDS } from './levels.js';
 import { Stage, groundAt } from './scene.js';
 import { Hero, loadCaps } from './hero.js';
 import { Title } from './title.js';
 import { glyphSVG, lettering } from './glyphs.js';
 import * as sound from './sound.js';
 
-const $ = id => document.getElementById(id), LAST = LEVEL_LIST.length - 1, ALL = LEVEL_LIST.length * 3;
+const $ = id => document.getElementById(id), LAST = LEVEL_LIST.length - 1;
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 // ---------------------------------------------------------------- what is remembered
 const SAVE = 'caps.save';
-const save = { done: {}, opts: { music: true, fx: true, buzz: true, guide: true }, last: 0, over: false };
+const save = { done: {}, opts: { music: true, fx: true, buzz: true, guide: true, keys: 'click' }, last: 0, over: false };
 try { const old = JSON.parse(localStorage.getItem(SAVE) || 'null'); if (old) { Object.assign(save, old, { opts: { ...save.opts, ...old.opts }, done: { ...old.done } }); } } catch { /* private window: it just will not remember */ }
 const keep = () => { try { localStorage.setItem(SAVE, JSON.stringify(save)); } catch { /* same */ } };
 const open = n => n === 0 || !!save.done[n - 1] || !!save.done[n];
 const nextLevel = () => { const n = LEVEL_LIST.findIndex(l => !save.done[l.n]); return n < 0 ? LAST : n; };
-const rescued = () => Object.values(save.done).reduce((n, d) => n + [1, 2, 4].filter(b => d.mask & b).length, 0);
+// up to the level where he gets home the lost keys are letters and numbers; after it, signs
+const LETTERS = LEVEL_LIST.slice(0, HOME + 1), SIGNS = LEVEL_LIST.slice(HOME + 1);
+const rescued = list => list.reduce((n, l) => n + [1, 2, 4].filter(b => save.done[l.n]?.mask & b).length, 0), missing = list => list.length * 3 - rescued(list);
 const time = t => { const m = Math.floor(t / 60), s = t - m * 60; return m ? `${m}:${s.toFixed(1).padStart(4, '0')}` : `${s.toFixed(1)} s`; };
 
 // ---------------------------------------------------------------- the state of the game
@@ -28,12 +30,12 @@ let stage, hero, title = null;
 // ---------------------------------------------------------------- one button
 const held = new Set(), queue = [];
 const holding = () => held.size > 0;
-function press(id) { sound.unlock(); if (!held.size) { queue.push(true); if (game.mode === 'title') { title?.press(true); $('titlehint').classList.toggle('off', (title?.jumps || 0) > 1); } } held.add(id); }
-function release(id) { if (held.delete(id) && !held.size) { queue.push(false); if (game.mode === 'title') title?.press(false); } }
+function press(id) { sound.unlock(); if (!held.size) { queue.push(true); if (game.mode === 'title' || game.mode === 'play') sound.play('press'); if (game.mode === 'title') { title?.press(true); $('titlehint').classList.toggle('off', (title?.jumps || 0) > 1); } } held.add(id); }
+function release(id) { if (held.delete(id) && !held.size) { queue.push(false); if (game.mode === 'title' || game.mode === 'play') sound.play('up'); if (game.mode === 'title') title?.press(false); } }
 function letGo() { if (held.size) { held.clear(); queue.push(false); title?.press(false); } }
 const onControl = e => e.target.closest?.('button, input, label, .plate, .panel');
 
-addEventListener('pointerdown', e => { if (e.button > 0 || onControl(e)) { sound.unlock(); return; } e.preventDefault(); press(`p${e.pointerId}`); }, { passive: false });
+addEventListener('pointerdown', e => { if (e.button > 0 || onControl(e)) { sound.unlock(); if (!(e.button > 0) && e.target.closest('button:not([disabled]), .toggles > label') && !e.target.closest('#board')) sound.play('down'); return; } e.preventDefault(); press(`p${e.pointerId}`); }, { passive: false });
 for (const t of ['pointerup', 'pointercancel']) addEventListener(t, e => release(`p${e.pointerId}`));
 for (const t of ['pointerup', 'touchend', 'click']) addEventListener(t, () => sound.unlock(), { passive: true });   // iPhones let sound start when the finger goes up
 addEventListener('contextmenu', e => e.preventDefault());
@@ -75,7 +77,7 @@ async function curtain(fn) { if (game.busy) return; game.busy = true; $('fade').
 const room = () => { if (title && !$('title').hidden) title.room = Math.max(0.5, Math.min(1, $('titlehint').getBoundingClientRect().top / innerHeight)); };
 function toTitle() {
   curtain(() => {
-    game.mode = 'title'; show('title'); title = new Title(stage, Math.min(2, Math.floor(nextLevel() / 4)), noise); hero.appear(); stage.zoom = 1; $('go').textContent = Object.keys(save.done).length ? 'Seguir' : 'Jugar'; $('titlehint').classList.remove('off'); room();
+    game.mode = 'title'; show('title'); title = new Title(stage, LEVEL_LIST[nextLevel()].world, noise); hero.appear(); stage.zoom = 1; $('go').textContent = Object.keys(save.done).length ? 'Seguir' : 'Jugar'; $('titlehint').classList.remove('off'); room();
     sound.music('shelf'); sound.duckMusic(false); document.activeElement?.blur();
   });
 }
@@ -87,6 +89,7 @@ function start(n, from = {}) {
     sound.music(game.w.chase ? 'cat' : WORLDS[game.w.world].id); sound.duckMusic(false); document.activeElement?.blur();
   });
 }
+const go = n => { sound.play('tap'); start(n); };
 /** Puts Caps at a checkpoint. */
 function begin(check, pause) {
   const s = game.s = spawn(game.w, check, game.mask); game.before.x = s.x; game.before.y = s.y; game.acc = 0; game.wait = pause; game.deadFor = 0; game.wonFor = 0; game.fallY = 0; game.spot = null; queue.length = 0;
@@ -97,7 +100,7 @@ function escape() {
   if (game.busy) return;
   if (game.mode === 'play') pause(); else if (game.mode === 'pause') resume(); else if (game.mode === 'map') { sound.play('back'); toTitle(); } else if (game.mode === 'set') { sound.play('back'); game.mode = 'title'; show('title'); }
 }
-function pause() { if (game.s.won) return; letGo(); game.mode = 'pause'; sound.play('back'); sound.duckMusic(true); card('Pausa', toggles(), [['Seguir', resume, 'big coral'], ['Reiniciar nivel', () => start(game.n)], ['Niveles', toMap]]); }
+function pause() { if (game.s.won) return; letGo(); game.mode = 'pause'; sound.play('back'); sound.duckMusic(true); card('Pausa', toggles(), [['Seguir', resume, 'big coral'], ['Reiniciar nivel', () => go(game.n)], ['Niveles', toMap]]); }
 function resume() { sound.play('tap'); sound.duckMusic(false); game.mode = 'play'; show('hud'); document.activeElement?.blur(); if (!game.s.dead) game.wait = Math.max(game.wait, 0.35); }
 function settings() { game.mode = 'set'; card('Ajustes', toggles(), [['Listo', () => { sound.play('back'); game.mode = 'title'; show('title'); }, 'big coral']]); }
 
@@ -109,39 +112,51 @@ function card(name, body, buttons) {
   $('cardkeys').replaceChildren(...buttons.map(([label, fn, cls = '']) => { const b = document.createElement('button'); b.className = `key ${cls}`; b.textContent = label; b.onclick = () => { if (performance.now() - since > 260) fn(); }; return b; }));
   $('card').classList.toggle('win', game.mode === 'card'); show(...(game.mode === 'pause' ? ['hud', 'card'] : ['card'])); const p = $('card').querySelector('.plate'); p.style.animation = 'none'; void p.offsetWidth; p.style.animation = ''; $('cardkeys').firstChild.focus({ preventScroll: true });
 }
-const OPTIONS = [['music', 'Música'], ['fx', 'Efectos'], ['guide', 'Guía de salto'], ['buzz', 'Vibración']];
+const OPTIONS = [['music', 'Música'], ['fx', 'Efectos'], ['guide', 'Guía de salto'], ['buzz', 'Vibración']], KEYS = [['click', 'Clic'], ['soft', 'Suave'], ['deep', 'Grave']];
 function toggles() {
   const box = document.createElement('div'); box.className = 'toggles';
   for (const [id, label] of OPTIONS) {
     const l = document.createElement('label'), i = document.createElement('input'); i.type = 'checkbox'; i.id = `opt-${id}`; i.checked = save.opts[id];
-    i.onchange = () => { save.opts[id] = i.checked; keep(); if (id === 'music' || id === 'fx') sound.setSound(id, i.checked); sound.play('tap'); if (id === 'buzz' && i.checked) buzz(20); }; l.append(label, i); box.append(l);
+    i.onchange = () => { save.opts[id] = i.checked; keep(); if (id === 'music' || id === 'fx') sound.setSound(id, i.checked); if (id === 'fx') mute(); sound.play('tap'); if (id === 'buzz' && i.checked) buzz(20); }; l.append(label, i); box.append(l);
   }
+  // which switch the keys have: each one is heard as it is chosen
+  const pick = document.createElement('div'); pick.className = 'pick'; pick.innerHTML = `<span id="keysname">Teclas</span><div role="radiogroup" aria-labelledby="keysname">${KEYS.map(([id, name]) => `<label><input type="radio" name="keys" value="${id}" ${save.opts.keys === id ? 'checked' : ''}><b>${name}</b></label>`).join('')}</div>`;
+  const mute = () => pick.querySelectorAll('input').forEach(i => { i.disabled = !save.opts.fx; }); mute();
+  pick.onchange = e => { save.opts.keys = e.target.value; keep(); sound.setKeys(save.opts.keys); sound.play('sample'); buzz(12); }; box.append(pick);
   return box;
 }
 function result() {
   const l = LEVEL_LIST[game.n], s = game.s, old = save.done[game.n], best = old ? Math.min(old.time, game.clock) : game.clock, record = old && game.clock < old.time;
-  save.done[game.n] = { time: best, mask: (old?.mask || 0) | s.mask }; const last = game.n === LAST; if (last) save.over = true; keep();
+  save.done[game.n] = { time: best, mask: (old?.mask || 0) | s.mask }; const home = game.n === HOME, last = game.n === LAST; if (home) save.over = true; keep();
   const box = document.createElement('div'); box.style.display = 'contents';
-  const got = [...l.letters].map((c, i) => `<span class="slot ${s.mask & (1 << i) ? 'got' : ''}">${glyphSVG(c, { weight: 2.3 })}</span>`).join(''), total = rescued();
-  box.innerHTML = `<div class="got3">${got}</div><dl class="facts"><div><dt>${record ? 'Nuevo récord' : 'Tiempo'}</dt><dd>${time(game.clock)}</dd></div><div><dt>${game.tries === 1 ? 'Intento' : 'Intentos'}</dt><dd>${game.tries}</dd></div>${old && !record ? `<div><dt>Mejor</dt><dd>${time(best)}</dd></div>` : ''}</dl>${last ? `<p>${total === ALL ? 'Caps está en su sitio y no falta ni una tecla. Mira el teclado: ha vuelto la Ñ.' : `Caps está en su sitio. Quedan ${ALL - total} teclas por rescatar.`}</p>` : ''}`;
-  game.mode = 'card'; sound.music(WORLDS[game.w.world].id); sound.duckMusic(true); const again = ['Repetir', () => start(game.n)], levels = ['Niveles', toMap];
-  card(last ? 'Caps está en casa' : 'Nivel superado', box, last ? [['Ver el teclado', toMap, 'big coral'], again] : [['Siguiente', () => start(game.n + 1), 'big coral'], again, levels]);
+  const got = [...l.letters].map((c, i) => `<span class="slot ${s.mask & (1 << i) ? 'got' : ''}">${glyphSVG(c, { weight: 2.3 })}</span>`).join('');
+  const left = missing(home ? LETTERS : SIGNS), words = !home && !last ? '' : home ? `${left ? `${left === 1 ? 'Queda una tecla' : `Quedan ${left} teclas`} por rescatar` : 'Ha vuelto la Ñ: mírala en el teclado'}. Los signos siguen en el taller.` : left ? `${left === 1 ? 'Queda un signo' : `Quedan ${left} signos`} por rescatar.` : 'Ya están todos los signos. Mira el teclado: se ha encendido.';
+  box.innerHTML = `<div class="got3">${got}</div><dl class="facts"><div><dt>${record ? 'Nuevo récord' : 'Tiempo'}</dt><dd>${time(game.clock)}</dd></div><div><dt>${game.tries === 1 ? 'Intento' : 'Intentos'}</dt><dd>${game.tries}</dd></div>${old && !record ? `<div><dt>Mejor</dt><dd>${time(best)}</dd></div>` : ''}</dl>${words ? `<p>${words}</p>` : ''}`;
+  game.mode = 'card'; sound.music(WORLDS[game.w.world].id); sound.duckMusic(true); const again = ['Repetir', () => go(game.n)], levels = ['Niveles', toMap], board = ['Ver el teclado', toMap];
+  card(home ? 'Caps está en casa' : last ? 'Taller cerrado' : 'Nivel superado', box, home ? [['Ir al taller', () => go(game.n + 1), 'big coral'], board, again] : last ? [[...board, 'big coral'], again] : [['Siguiente', () => go(game.n + 1), 'big coral'], again, levels]);
   game.spot = freeSpot();
 }
 
 // ---------------------------------------------------------------- the levels, on a keyboard
-const BOARD = ['1234567890', 'QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'];
-function toMap() { sound.play('tap'); if (game.mode === 'title') { game.mode = 'map'; drawMap(); show('map'); } else curtain(() => { game.mode = 'map'; drawMap(); show('map'); sound.duckMusic(true); }); }
+const BOARD = ['¡!¿?+-=*#%/@', '1234567890', 'QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'];
+function toMap() { sound.play('tap'); const open = () => { game.mode = 'map'; drawMap(); show('map'); $('map').scrollTop = 0; showNext(); }; if (game.mode === 'title') open(); else curtain(() => { open(); sound.duckMusic(true); }); }
 function drawMap() {
-  const have = new Set(), next = nextLevel(), total = rescued(); for (const l of LEVEL_LIST) [...l.letters].forEach((c, i) => { if (save.done[l.n]?.mask & (1 << i)) have.add(c); });
-  $('maptitle').innerHTML = lettering('Niveles', { weight: 2.4 }); $('count').textContent = `${total} de ${ALL} teclas rescatadas`;
+  const have = new Set(), next = nextLevel(), whole = !missing(LETTERS); for (const l of LEVEL_LIST) [...l.letters].forEach((c, i) => { if (save.done[l.n]?.mask & (1 << i)) have.add(c); });
+  $('maptitle').innerHTML = lettering('Niveles', { weight: 2.4 }); $('count').textContent = `${rescued(LEVEL_LIST)} de ${LEVEL_LIST.length * 3} teclas rescatadas`;
   $('worlds').innerHTML = WORLDS.map((w, i) => `<section><h3>${w.name}</h3><div>${LEVEL_LIST.filter(l => l.world === i).map(l => `<button class="key level w${i} ${l.n === next && open(l.n) ? 'next' : ''}" data-n="${l.n}" ${open(l.n) ? '' : 'disabled'} aria-label="${l.key}, ${l.name}${open(l.n) ? '' : ', cerrado'}">${l.key}<span>${[0, 1, 2].map(k => `<i class="${save.done[l.n]?.mask & (1 << k) ? 'got' : ''}"></i>`).join('')}</span></button>`).join('')}</div></section>`).join('');
-  $('board').innerHTML = BOARD.map((row, r) => { const list = [...row]; if (r === 2 && total === ALL) list.push('Ñ'); const pad = (20 - list.length * 2) / 2; return `<div>${list.map((c, i) => `${have.has(c) || c === 'Ñ' ? `<button class="${c === 'Ñ' ? 'enye' : ''}" data-key="${r * 10 + i}" aria-label="${c}"` : '<span'}${i === 0 && pad ? ` style="grid-column:${pad + 1} / span 2"` : ''}>${glyphSVG(c, { weight: 1.9 })}</${have.has(c) || c === 'Ñ' ? 'button' : 'span'}>`).join('')}</div>`; }).join('');
+  // the signs have a row of their own, of smaller keys; data-key is the note each one gives
+  $('board').innerHTML = BOARD.map((row, r) => { const list = [...row], signs = r === 0; if (r === 3 && whole) list.push('Ñ'); const pad = signs ? 0 : (20 - list.length * 2) / 2; return `<div${signs ? ' class="signs"' : ''}>${list.map((c, i) => `${have.has(c) || c === 'Ñ' ? `<button class="${c === 'Ñ' ? 'enye' : ''}" data-key="${signs ? 8 + i : (4 - r) * 3 + i}" aria-label="${c}"` : '<span'}${i === 0 && pad ? ` style="grid-column:${pad + 1} / span 2"` : ''}>${glyphSVG(c, { weight: 1.9 })}</${have.has(c) || c === 'Ñ' ? 'button' : 'span'}>`).join('')}</div>`; }).join('');
+  $('board').classList.toggle('lit', !missing(SIGNS));
 }
-$('worlds').onclick = e => { const b = e.target.closest('[data-n]'); if (b && !b.disabled) { sound.play('tap'); start(+b.dataset.n); } };
-$('board').onpointerdown = e => { const b = e.target.closest('[data-key]'); if (b) { sound.unlock(); sound.play('piano', +b.dataset.key); } };
+const showNext = () => $('worlds').querySelector('.next')?.scrollIntoView({ block: 'nearest' });
+$('worlds').onclick = e => { const b = e.target.closest('[data-n]'); if (b && !b.disabled) go(+b.dataset.n); };
+// each key of the board goes down with a finger and comes up when that finger leaves, or when it turns out to be scrolling
+const fingers = new Map(), pluck = (i, up) => sound.play('pluck', { i, up }), keyOf = e => +(e.target.closest('[data-key]')?.dataset.key ?? -1), lift = e => { if (fingers.has(e.pointerId)) pluck(fingers.get(e.pointerId), true); fingers.delete(e.pointerId); };
+$('board').onpointerdown = e => { const i = keyOf(e); if (i < 0) return; sound.unlock(); lift(e); fingers.set(e.pointerId, i); pluck(i); };
+$('board').onclick = e => { const i = keyOf(e); if (i < 0 || e.detail) return; sound.unlock(); pluck(i); setTimeout(pluck, 90, i, true); };      // Enter or the space bar: no finger
+for (const t of ['pointerup', 'pointercancel']) addEventListener(t, lift);
 $('mapback').onclick = () => escape();
-$('go').onclick = () => { sound.unlock(); sound.play('tap'); start(nextLevel()); };
+$('go').onclick = () => { sound.unlock(); go(nextLevel()); };
 $('tomap').onclick = toMap; $('toset').onclick = () => { sound.play('tap'); settings(); }; $('pause').onclick = () => escape();
 
 // ---------------------------------------------------------------- while playing
@@ -151,12 +166,14 @@ function hud() {
 }
 function tips(x) { const t = game.s.dead ? game.tip : game.w.tips.find(t => x >= t.x0 && x <= t.x1)?.text || ''; if (t !== game.tip) { game.tip = t; if (t) $('tip').textContent = t; $('tip').classList.toggle('on', !!t); } }
 function noise(name, v) {
-  if (name === 'note') { sound.play('piano', 10 + v * 2); buzz(12); } else if (name === 'all') sound.play('win');
-  else if (name === 'type' || name === 'stamp') { const near = Math.max(0, 1 - v / (stage.wide * 0.8)); sound.play(name, near); if (name === 'stamp' && near > 0.6) buzz(14); } else sound.play(name, v);
+  const near = far => Math.max(0, 1 - far / (stage.wide * 0.8));
+  if (name === 'note') { sound.play('note', v); buzz(12); } else if (name === 'all') sound.play('win');
+  else if (name === 'type') sound.play('type', { ...v, near: near(v.far) });
+  else if (name === 'stamp') { sound.play('stamp', near(v)); if (near(v) > 0.6) buzz(14); } else sound.play(name, v);
 }
 function happen(s) {
   const e = s.ev; if (!e) return;
-  if (e & EV.PRESS && s.ground >= 0) sound.play('press');
+  if (e & EV.SWAP) sound.play('swap', s.lit);
   if (e & EV.JUMP) { sound.play('jump', s.stored); hero.jumped(s.stored); buzz(8); }
   if (e & EV.LAND) { sound.play('land', s.impact); hero.landed(s.impact); }
   if (e & EV.BOUNCE) { sound.play('bounce'); hero.bounced(); buzz(14); }
@@ -166,7 +183,7 @@ function happen(s) {
   if (e & EV.BOOST) { sound.play('boost'); buzz(20); }
   if (e & EV.SINK) sound.play('sink');
   if (e & EV.FAIL) { sound.play(s.dead === 'cat' ? 'paw' : 'fail'); if (s.dead === 'salt') sound.play('fizz'); buzz(40); game.fallV = Math.min(0, s.vy); }
-  if (e & EV.WIN) { const home = game.n === LAST; sound.music(null); sound.play(home ? 'home' : 'win'); buzz([20, 60, 20, 60, 40]); stage.goal.push(); stage.ripple(s.x, home); hero.cheer(); }
+  if (e & EV.WIN) { const home = game.w.home; sound.music(null); sound.play(home ? 'home' : 'win'); buzz([20, 60, 20, 60, 40]); stage.goal.push(); stage.ripple(s.x, home); hero.cheer(); }
 }
 function play(dt) {
   const s = game.s, w = game.w; let a = 1;
@@ -185,8 +202,8 @@ function play(dt) {
     game.deadFor += dt; if (s.dead === 'fall') { game.fallV -= 30 * dt; game.fallY += game.fallV * dt; y += game.fallY; pose.vy = game.fallV; } else if (s.dead !== 'cat') { game.fallV -= 40 * dt; game.fallY += game.fallV * dt; y = Math.max(groundAt(w, x), y + game.fallY); pose.vy = 0; }
     if (game.deadFor > (s.dead === 'fall' ? 0.42 : 0.72)) respawn();
   } else if (s.won) {
-    const was = game.wonFor; game.wonFor += dt; const t = game.wonFor, home = game.n === LAST; pose.vx = 0; pose.hold = t < 0.3; pose.charge = t < 0.3 ? 1 : 0; pose.crouched = t < 0.3; pose.yaw = home ? 0.25 : 0.42; stage.zoom += ((stage.tall ? 0.66 : home ? 0.72 : 0.8) - stage.zoom) * Math.min(1, dt * 2.4);
-    if (home) { x += Math.min(1, t * 3) * (w.goal.x + 0.1 - x); y -= Math.min(1, t * 4) * 0.16; if (Math.floor(t / 1.3) !== Math.floor(was / 1.3) && t < 4.4) { stage.ripple(w.goal.x, true); sound.play('type', 0.8); } } else { y -= stage.goal.depth; }
+    const was = game.wonFor; game.wonFor += dt; const t = game.wonFor, home = game.w.home; pose.vx = 0; pose.hold = t < 0.3; pose.charge = t < 0.3 ? 1 : 0; pose.crouched = t < 0.3; pose.yaw = home ? 0.25 : 0.42; stage.zoom += ((stage.tall ? 0.66 : home ? 0.72 : 0.8) - stage.zoom) * Math.min(1, dt * 2.4);
+    if (home) { x += Math.min(1, t * 3) * (w.goal.x + 0.1 - x); y -= Math.min(1, t * 4) * 0.16; if (Math.floor(t / 1.3) !== Math.floor(was / 1.3) && t < 4.4) stage.ripple(w.goal.x, true); } else { y -= stage.goal.depth; }
     const again = game.mode === 'card' && !home && !calm.matches ? (t - 0.5) % 2.75 : 9, hop = t > 0.5 && t < (home ? 1.2 : 1.6) ? Math.abs(Math.sin((t - 0.5) * 5.7)) * 0.75 : again < 1.1 ? Math.abs(Math.sin(again * 5.7)) * 0.5 : 0; y += hop; pose.ground = hop < 0.05; pose.vy = 0;
     if (was < (home ? 3.6 : 1.75) && t >= (home ? 3.6 : 1.75)) result();
   }
@@ -220,7 +237,7 @@ async function boot(data = {}) {
     done(40); stage = new Stage($('view')); stage.noise = noise; stage.still = calm.matches; calm.onchange = () => { stage.still = calm.matches; };
     const model = loadCaps(); done(85); hero = new Hero(model); stage.scene.add(hero.root);
   } catch (err) { console.error(err); $('load').querySelector('p').textContent = 'No se ha podido abrir el juego. Hace falta un navegador con 3D (WebGL).'; return; }
-  for (const k of ['music', 'fx']) sound.setSound(k, save.opts[k]);
+  for (const k of ['music', 'fx']) sound.setSound(k, save.opts[k]); sound.setKeys(save.opts.keys);
   size(); addEventListener('resize', size); done(100);
   if (Number.isInteger(data.n) && data.n >= 0 && data.n <= LAST) { game.mode = 'title'; start(data.n, data); } else toTitle();
   // one picture even if the page opens out of sight, where frames do not run: with Caps full size, since he only pops in once they do

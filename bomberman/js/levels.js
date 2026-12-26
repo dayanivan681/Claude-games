@@ -112,7 +112,7 @@ const LevelGen = (() => {
 
   // Enemy roster for an adventure stage (tiers index the game's enemy table): more and tougher foes as stages climb.
   function roster(stage, rules, rng) {
-    const r = rules.enemies, count = Math.min(r.base + Math.ceil(stage * r.perStage), r.max), top = Math.min(r.maxTier, Math.floor(stage / r.tierEvery)), out = [];
+    const r = rules.enemies, count = Math.min(r.base + Math.ceil(stage * r.perStage), r.max), top = Math.max(0, r.debut.filter(s => s <= stage).length - 1), out = [];
     for (let i = 0; i < count; i++) out.push(Math.max(0, top - Math.floor(Math.pow(rng(), 1.6) * (top + 1))));
     return out;
   }

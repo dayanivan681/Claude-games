@@ -76,7 +76,7 @@ const WORLDS = {
       firstLayout: 'classic', bossLayout: 'plaza',   // stage 1 teaches on the classic grid; bosses fight on the plaza
       obstacleSkins: [['rock', 2], ['stump', 3]],
       density: { base: 0.5, perStage: 0.004, max: 0.6, boss: 0.24, battle: 0.7 },
-      enemies: { base: 3, perStage: 0.25, max: 7, tierEvery: 3, maxTier: 6 },   // few at a time, like the arcade: clear them one by one
+      enemies: { base: 3, perStage: 0.25, max: 7, debut: [1, 3, 6, 9, 11, 13, 16] },   // few at a time, like the arcade: clear them one by one · debut: the level where each kind first shows up, so every world brings its own
     },
   },
 };
@@ -131,6 +131,15 @@ WORLDS.desert = {
     heights: { wall: 0.66, pillar: 0.6, brick: 0.6 },
     stone: { pillar: ['#f4dba6', '#b98c50'], wall: ['#dcb47a', '#8e6436'] },
     brick: { style: 'crate', colors: ['#d08e4c', '#b8783c', '#dc9c5a', '#a8692f'], mortar: '#4a2e14' },
+    // with the sculpted models (desert3d.js): a low golden sun from the front-left, blue shade, warm haze
+    sculpted: {
+      sun: { color: '#ffe0b2', intensity: 4.0, from: [-6.5, 9.5, 3.8] },
+      sky: { color: '#d5e4ff', ground: '#d8a56c', intensity: 1.0 },
+      fill: { color: '#ffc890', intensity: 0.3 },
+      lamp: { color: '#ff8f35', intensity: 5, distance: 4.5 },
+      fog: '#e2ae6a', exposure: 1.05, blur: 1.05,
+      critters: { wisps: 8, weeds: 1 },
+    },
   },
   levels: Object.assign(sameLevels([['rock', 3], ['stump', 2]]), { plazaPool: true }),
 };
@@ -181,6 +190,11 @@ WORLDS.snow = {
     heights: { wall: 0.66, pillar: 0.6, brick: 0.6 },
     stone: { pillar: ['#bfe6ff', '#5aa2d8'], wall: ['#b4c2d0', '#5e6e7e'] },
     brick: { style: 'ice', colors: ['#9fd2f4', '#86c2ec', '#b4dcf8', '#78b4e2'], mortar: '#eef8ff' },
+    // light for the sculpted kit (snow3d.js), over the values above: a low winter sun from the right, blue shade
+    sculpted: {
+      sun: { color: '#fff0d6', intensity: 3.6, from: [6.5, 9, 4] }, sky: { color: '#a8caff', ground: '#7f9fd0', intensity: 1.15 }, fill: { color: '#8fb6ff', intensity: 0.5 },
+      lamp: { color: '#ffb45a', intensity: 7, distance: 4.5 }, fog: '#b9d0ee', exposure: 1, blur: 1.05, critters: { wisps: 8, drift: [0.95, 1.05, 1.22] },
+    },
   },
   levels: Object.assign(sameLevels([['rock', 3], ['stump', 2]]), { plazaPool: true }),
 };

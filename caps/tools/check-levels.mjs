@@ -9,7 +9,7 @@ import { writeFileSync, mkdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { Worker, isMainThread, parentPort } from 'node:worker_threads';
 import { cpus } from 'node:os';
-import { spawn, step, TUNE, TICK, topOf, stampOffset } from '../js/physics.js';
+import { spawn, step, TUNE, TICK, topOf, floorAt, isOff } from '../js/physics.js';
 import { buildLevel, LEVEL_LIST } from '../js/levels.js';
 
 const EVERY = 5;                                          // the button can change every 5 steps (42 ms)
@@ -35,12 +35,21 @@ const stateKey = (w, s, grain) => {
   k = k * 8 + s.mask;
   k = k * 4 + (s.ground >= 0 ? 2 : 0) + (s.boost > 0 ? 1 : 0);
   k = k * 64 + (sink % 64);
+  if (w.lights) k = k * 2 + s.lit;
   return clock ? `${k},${clock}` : k;
 };
 const clocksOf = w => [
   ...w.solids.filter(b => b.lift).map(b => ({ x0: b.x0, x1: b.x1, period: b.lift.period, phase: b.lift.phase })),
   ...w.hazards.filter(z => z.stamp).map(z => ({ x0: z.x0, x1: z.x1, period: z.stamp.period, phase: z.stamp.phase })),
 ];
+
+/** In the air with nothing left to land on: lights only change with a jump, so what is off stays off until he lands. */
+const doomed = (w, s) => {
+  if (s.ground >= 0 || s.climb) return false;
+  const g = TUNE.gravity, drop = s.y - (Math.min(floorAt(w, s.x), floorAt(w, s.x + 5)) - TUNE.fall), far = s.x + (s.boost > 0 ? TUNE.boostAir : TUNE.airSpeed) * (s.vy + Math.sqrt(Math.max(0, s.vy * s.vy + 2 * g * drop))) / g + 1.2, high = s.y + Math.max(0, s.vy) ** 2 / (2 * g) + TUNE.ledge + 0.1;
+  for (const b of w.solids) if (b.x1 > s.x - 0.6 && b.x0 < far && b.kind !== 'roof' && b.kind !== 'door' && b.kind !== 'wall' && b.y1 - (b.lift ? b.lift.amp : 0) < high && !isOff(s, b)) return false;
+  return true;
+};
 
 /**
  * Looks for a way to win by always going on from the farthest place reached so far. Like a person, it holds or lets go
@@ -60,7 +69,7 @@ export function solve(w, { check = 0, wantAll = true, most = 1500000, from = nul
       if (a !== node.a && node.since < 2) continue;
       const s = { ...node.s }; tried++;
       for (let k = 0; k < EVERY && !s.dead && !s.won; k++) step(w, s, a === 1);
-      if (s.dead) continue;
+      if (s.dead || (w.lights && doomed(w, s))) continue;
       if (s.x > farthest) farthest = s.x;
       const next = { s, prev: node, a, since: a === node.a ? Math.min(2, node.since + 1) : 1 };
       if (s.won || (s.x > until && s.ground >= 0)) {
@@ -82,7 +91,7 @@ export function solve(w, { check = 0, wantAll = true, most = 1500000, from = nul
 /** Replays a run and returns where he was at every step. */
 export function replay(w, path, check = 0) {
   const s = spawn(w, check, 0), track = [];
-  for (const a of path) for (let k = 0; k < EVERY && !s.dead && !s.won; k++) { step(w, s, a === 1); track.push({ x: s.x, y: s.y, hold: a === 1, crouched: s.crouched, ev: s.ev, tick: s.tick }); }
+  for (const a of path) for (let k = 0; k < EVERY && !s.dead && !s.won; k++) { step(w, s, a === 1); track.push({ x: s.x, y: s.y, hold: a === 1, lit: s.lit, crouched: s.crouched, ev: s.ev, tick: s.tick }); }
   return { s, track };
 }
 
@@ -93,13 +102,13 @@ function draw(w, track, file) {
     for (let y = Math.max(0, Math.round((hi - by) * S)); y < Math.min(H, Math.round((hi - ay) * S)); y++)
       for (let x = Math.max(0, Math.round((ax - x0) * S)); x < Math.min(W, Math.round((bx - x0) * S)); x++) { const i = (y * W + x) * 3; px[i] = r; px[i + 1] = g; px[i + 2] = b; }
   };
-  const C = { block: [120, 90, 80], roof: [200, 150, 90], wall: [150, 110, 90], eraser: [240, 120, 140], sink: [90, 120, 170], lift: [90, 160, 120], key: [140, 140, 190], end: [90, 200, 160] };
-  for (const b of w.solids) { rect(b.x0, b.y0, b.x1, b.y1, C[b.kind]); if (b.lift) rect(b.x0, b.y1 + (b.lift.shape === 'key' ? -b.lift.amp : b.lift.amp) - 0.1, b.x1, b.y1 + (b.lift.shape === 'key' ? -b.lift.amp : b.lift.amp), [255, 255, 160]); }
+  const C = { block: [120, 90, 80], roof: [200, 150, 90], wall: [150, 110, 90], eraser: [240, 120, 140], sink: [90, 120, 170], lift: [90, 160, 120], key: [140, 140, 190], end: [90, 200, 160] }, L = [[255, 196, 77], [157, 140, 255]];
+  for (const b of w.solids) { rect(b.x0, b.y0, b.x1, b.y1, b.light >= 0 ? L[b.light] : C[b.kind]); if (b.lift) rect(b.x0, b.y1 + (b.lift.shape === 'key' ? -b.lift.amp : b.lift.amp) - 0.1, b.x1, b.y1 + (b.lift.shape === 'key' ? -b.lift.amp : b.lift.amp), [255, 255, 160]); }
   for (const z of w.hazards) z.kind === 'salt' ? rect(z.x0, z.y0, z.x1, z.y1, [255, 255, 255]) : rect(z.x0, z.y + z.stamp.high, z.x1, z.y + z.stamp.high + 1, [255, 60, 60]);
   for (const p of w.pads) rect(p.x, p.y - 0.25, p.x + p.len, p.y, [255, 160, 40]);
   for (const c of w.checks) rect(c.x - 0.08, c.y, c.x + 0.08, c.y + 2, [80, 220, 255]);
   for (const l of w.letters) rect(l.x - 0.4, l.y - 0.4, l.x + 0.4, l.y + 0.4, [255, 220, 60]);
-  for (const p of track || []) { const h = p.crouched ? TUNE.crouch : TUNE.height; rect(p.x - 0.07, p.y + h / 2 - 0.07, p.x + 0.07, p.y + h / 2 + 0.07, p.hold ? [255, 90, 220] : [120, 255, 200]); }
+  for (const p of track || []) { const h = p.crouched ? TUNE.crouch : TUNE.height; rect(p.x - 0.07, p.y + h / 2 - 0.07, p.x + 0.07, p.y + h / 2 + 0.07, p.hold ? [255, 90, 220] : [120, 255, 200]); if (w.lights) rect(p.x - 0.04, hi - 0.5, p.x + 0.04, hi - 0.1, L[p.lit]); }
   const ppm = `${file}.ppm`; writeFileSync(ppm, Buffer.concat([Buffer.from(`P6\n${W} ${H}\n255\n`), px]));
   execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', ppm, `${file}.png`]);
 }
@@ -108,13 +117,13 @@ function draw(w, track, file) {
 function deadEnds(w) {
   const out = [];
   for (const b of w.solids) {
-    if (b.kind === 'roof') continue;
+    if (b.kind === 'roof' || b.kind === 'lamp') continue;
     const x = b.x0 - TUNE.width / 2;
     for (const g of w.solids) {
-      if (g === b || g.kind === 'roof' || g.kind === 'eraser' || g.sink >= 0 || g.x1 + TUNE.rear <= x || g.x0 >= x + TUNE.width / 2 || g.y1 > b.y1 - TUNE.ledge) continue;
+      if (g === b || g.kind === 'roof' || g.kind === 'eraser' || g.kind === 'door' || g.sink >= 0 || g.x1 + TUNE.rear <= x || g.x0 >= x + TUNE.width / 2 || g.y1 > b.y1 - TUNE.ledge) continue;
       const s = { ...spawn(w, 0, 0), x, y: g.y1, ground: g.id, paw: w.chase ? x - w.chase.far : -1e9 };
       s.y = topOf(s, g);
-      if (!solve(w, { from: s, wantAll: false, until: b.x0 + 3 }).path) out.push(b.x0.toFixed(1));
+      for (const lit of w.lights ? [0, 1] : [0]) if (g.light < 0 || g.light === lit) if (!solve(w, { from: { ...s, lit }, wantAll: false, until: b.x0 + 3 }).path) out.push(`${b.x0.toFixed(1)}${w.lights ? ` (${lit ? 'moon' : 'sun'})` : ''}`);
     }
   }
   return out;
@@ -124,11 +133,13 @@ function check(n) {
   const t0 = Date.now(), w = buildLevel(n), name = `${LEVEL_LIST[n].key} ${w.name}`.padEnd(24);
   const all = solve(w), any = all.path ? all : solve(w, { wantAll: false });
   let line = `${name} ${Math.round(w.end)} long `, bad = 0;
+  if (w.letters.length !== LEVEL_LIST[n].letters.length) { line += `HAS ${w.letters.length} OF ITS ${LEVEL_LIST[n].letters.length} KEYS; `; bad++; }
   if (!any.path) { line += `CANNOT BE WON: he gets as far as ${any.farthest.toFixed(1)}`; bad++; }
   else if (!all.path) { line += `won in ${any.time.toFixed(1)} s, but NOT with the three keys (reached ${all.farthest.toFixed(1)})`; bad++; }
   else line += `won with the three keys in ${all.time.toFixed(1)} s`;
   if (any.path && !quick) {
-    const from = w.checks.map((_, c) => c).slice(1).filter(c => !solve(w, { check: c, wantAll: false }).path);
+    // he may get to a checkpoint with either light on: both must be good
+    const from = w.checks.map((_, c) => c).slice(1).filter(c => (w.lights ? [0, 1] : [0]).some(lit => !solve(w, { from: { ...spawn(w, c), lit }, wantAll: false }).path));
     if (from.length) { line += `; STUCK from checkpoint ${from.join(', ')}`; bad++; }
     const traps = deadEnds(w);
     if (traps.length) { line += `; NO WAY OUT in front of the wall at ${traps.join(', ')}`; bad++; }

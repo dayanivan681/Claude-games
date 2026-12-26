@@ -29,13 +29,14 @@ Cada app guarda su propio progreso: lo jugado en Safari, en un juego instalado a
 
 ## Caps vuelve a casa (`caps/`)
 
-Juego de saltos en 3D con un solo botón. Caps es un caracol original que lleva una tecla por caparazón: mientras mantienes pulsado se agacha y carga el muelle, y al soltar salta, más alto cuanto más has mantenido. Cruza una repisa, un escritorio y un teclado gigantes para volver a su sitio.
+Juego de saltos en 3D con un solo botón. Caps es un caracol original que lleva una tecla por caparazón: mientras mantienes pulsado se agacha y carga el muelle, y al soltar salta, más alto cuanto más has mantenido. Cruza una repisa, un escritorio y un teclado gigantes para volver a su sitio, y después un taller de electrónica para recuperar los signos.
 
-- **12 niveles**, uno por tecla de función, en tres mundos: La repisa (F1–F4), El escritorio (F5–F8) y El teclado (F9–F12). Hay puntos de control: al caer se vuelve al último, sin vidas ni fin de partida.
-- **36 teclas que rescatar**, tres por nivel. Se guardan en el teclado de *Niveles*, que se toca como un piano; con las 36 vuelve la Ñ.
-- **Obstáculos**: huecos, techos bajos, sal, gomas que rebotan, teclas sueltas que se hunden, sellos, teclas que suben y bajan, flechas que lanzan y un gato que persigue.
+- **16 niveles**, uno por tecla de función, en cuatro mundos: La repisa (F1–F4), El escritorio (F5–F8), El teclado (F9–F12) y El taller (F13–F16). Hay puntos de control: al caer se vuelve al último, sin vidas ni fin de partida.
+- **48 teclas que rescatar**, tres por nivel. Se guardan en el teclado de *Niveles*, que se toca como un piano; con las 36 primeras vuelve la Ñ y con los 12 signos del taller el teclado se enciende.
+- **Obstáculos**: huecos, techos bajos, sal, gomas que rebotan, teclas sueltas que se hunden, sellos, teclas que suben y bajan, flechas que lanzan, un gato que persigue y, en el taller, luces de sol y de luna: cada salto apaga unas y enciende las otras.
 - **Controles**: tocar, hacer clic o cualquier tecla. Esc o P hacen pausa y R vuelve al punto de control. Con mando, los botones de acción y Start.
-- **Ajustes**: música, efectos, guía de salto y vibración. Si el sistema pide menos movimiento, el juego lo respeta.
+- **Sonido de teclado mecánico**: suena la tecla de Caps, las que pisa, los botones y el teclado de *Niveles*. En los ajustes se elige el interruptor: Clic, Suave o Grave.
+- **Ajustes**: música, efectos, sonido de las teclas, guía de salto y vibración. Si el sistema pide menos movimiento, el juego lo respeta.
 
 Instalar: abre `https://<usuario>.github.io/Claude-games/caps/` en Safari → Compartir → **Agregar a inicio**. Funciona sin conexión.
 
@@ -46,25 +47,27 @@ Módulos sin paso de compilación, cargados desde `caps/js/main.js`:
 | Archivo | Rol |
 |---|---|
 | `caps/js/physics.js` | **Reglas.** Movimiento, saltos y choques en 2D, a 120 pasos por segundo fijos, sin DOM ni Three.js. |
-| `caps/js/levels.js` | **Datos.** Los 12 niveles, escritos de izquierda a derecha (`run`, `gap`, `salt`, `stamp`…). |
-| `caps/js/scene.js` | **Presentación.** Los tres lugares, lo que se mueve, la cámara y la luz. |
+| `caps/js/levels.js` | **Datos.** Los 16 niveles, escritos de izquierda a derecha (`run`, `gap`, `salt`, `lamp`…). |
+| `caps/js/scene.js` | **Presentación.** Los lugares, lo que se mueve, la cámara y la luz. |
+| `caps/js/shop.js` | El taller: su decorado y las luces de sol y de luna. |
 | `caps/js/hero.js` | Caps: mueve las piezas reales de su modelo (cabeza, ojos, pupilas y la tecla). |
 | `caps/js/caps-model.js` | `caps/models/caps.glb` como texto. Lo escribe `build-model.mjs`; no se edita a mano. |
 | `caps/js/kit.js`, `fx.js`, `glyphs.js` | Piezas del decorado, efectos y el alfabeto dibujado para el juego. |
 | `caps/js/title.js` | Portada. |
 | `caps/js/sound.js` | Música y efectos sintetizados, sin archivos. |
+| `caps/js/keys.js` | El sonido de una tecla mecánica, calculado golpe a golpe: sin grabaciones, y cada tecla suena un poco distinta. |
 | `caps/js/main.js` | Arranque, menús, controles, guardado y bucle. Con `#debug` en la URL expone `window.caps` para pruebas. |
 | `caps/sw.js` | Copia para jugar sin conexión. Un archivo nuevo del juego se añade a su lista. |
 
 ### Herramientas
 
 ```sh
-node caps/tools/check-levels.mjs                  # gana los 12 niveles con la física del juego y mide su margen de error
+node caps/tools/check-levels.mjs                  # gana los 16 niveles con la física del juego y mide su margen de error
 node caps/tools/build-model.mjs caps-built.json   # rehace el modelo desde la exportación de 3D Builds
 node caps/tools/make-artifact.mjs <carpeta vacía> # prepara la versión que se abre como artefacto de Claude
 ```
 
-Después de tocar la física o un nivel, pasa `check-levels.mjs`: si un nivel deja de poder ganarse, lo dice. Three.js r170 (licencia MIT) está en `caps/vendor/`.
+Después de tocar la física o un nivel, pasa `check-levels.mjs`: si un nivel deja de poder ganarse, o le falta alguna de sus tres teclas, lo dice. Los niveles nuevos van siempre al final: el progreso de cada jugador se guarda por número de nivel. Three.js r170 (licencia MIT) está en `caps/vendor/`.
 
 ## Gremlins a Bordo (`gremlins/`)
 
@@ -90,13 +93,21 @@ Roguelite de supervivencia para iPhone (PWA offline, se adapta a cualquier panta
 
 Pruebas automáticas: `?bot&speed=8` juega solo; `?zone=3&zt=160` empieza en la zona 4 cerca del jefe.
 
+## Harbor Hop (`harbor-hop/`)
+
+Juego de vuelo pixel art en un solo archivo HTML (PWA offline). Mantén presionado para subir y suelta para planear sobre el puerto de Boston; recoge estrellas y esquiva nubes de tormenta.
+
+- **Campaña Storm Patrol:** 9 rutas con rescates, entregas, anillos y un jefe final; medallas, Hangar de mejoras y modo Gale.
+- **Arcade sin fin:** combos por estrellas seguidas (hasta x5), bonos por pasar rozando una tormenta, tormentas que se mueven más a partir de la puerta 30 y música propia.
+- `index.html` es la versión instalable; `Harbor-Hop.html` es la misma versión para descargar. Los cambios van en ambos archivos y se sube la versión de caché en `sw.js`. Solo `index.html` lleva el botón «‹ Juegos» (`../juegos.js`): sale en la portada, y el marcador BEST se corre a su derecha.
+
 ## Bomblast (`bomberman/`)
 
 Juego estilo Bomberman para iPhone, hecho como PWA (se instala en la pantalla de inicio y funciona sin conexión).
 
 - **Aventura:** niveles infinitos, 8 tipos de enemigos, portal de salida, power-ups, combos y vidas extra.
 - **Batalla:** tú contra 3 bots (fácil / normal / difícil), muerte súbita y rondas a elegir.
-- Gráficos generados en canvas, música y efectos sintetizados, vibración háptica, joystick táctil.
+- Personajes, enemigos y escenarios esculpidos en 3D, música y efectos sintetizados, vibración háptica, joystick táctil.
 
 ### Instalar en el iPhone
 
@@ -121,12 +132,17 @@ La lógica del juego y la presentación están separadas:
 | `bomberman/js/board.js` | **Presentación.** `Board` pinta el mundo: todo lo estático se hornea una vez por nivel en el fondo; por frame solo dibuja bloques destructibles y luces ambientales. |
 | `bomberman/js/board3d.js` | **Presentación 3D.** Diorama WebGL (Three.js) del mismo mundo y nivel: solo se re-renderiza cuando cambia el tablero; en landscape la cámara sigue al héroe moviendo un lienzo sobredimensionado por CSS (sin re-render). Si no hay WebGL se usa `board.js`. |
 | `bomberman/js/forest3d.js` | **Presentación 3D.** El Bosque (mundo 1) con objetos esculpidos: pilares tallados, pilas de leña, muralla con búhos guardianes, plaza de piedra y el escenario de alrededor (arroyo con puente, campamento, setas, árboles, faroles). Reemplaza el kit procedural de `board3d.js`; si los modelos no llegan, el bosque procedural sigue funcionando. |
-| `bomberman/js/enemies3d.js` | **Presentación 3D.** Los 8 enemigos y los 4 jefes como modelos esculpidos con esqueleto: caminan, vuelan, parpadean, siguen al héroe con la mirada, atacan, se congelan y se carbonizan. Cada uno es una sola malla. Se descargan cuando el tablero ya está en pantalla; si no llegan, quedan los enemigos procedurales de `chars3d.js`. |
-| `bomberman/models/` | Modelos y texturas del bosque (≈1.4 MB) y de los enemigos (≈1.2 MB comprimidos). Los generan `bomberman/tools/forest_kit.py` y `bomberman/tools/enemy_kit.py` con Blender en modo headless; las instrucciones están al inicio de cada script. |
+| `bomberman/js/desert3d.js` | **Presentación 3D.** El Desierto (mundo 2) con objetos esculpidos: pilares con discos de cerámica, cajas de jarras y de especias, muralla con zorros guardianes, estanque de mosaico y el oasis de alrededor (palmeras, dromedario, tienda, braseros, ruinas y una cabeza colosal medio enterrada). |
+| `bomberman/js/snow3d.js` | **Presentación 3D.** La Nieve (mundo 3) con objetos esculpidos: pilares de pizarra con signos de hielo, bloques sacados del lago con un pez o una rama de bayas dentro (que saltan al romperlos), muralla con morsas guardianas, una plaza con un copo de hielo y runas, y alrededor un barco atrapado en un lago helado, una cabaña con la chimenea encendida, piedras rúnicas, abetos, faroles y un mamut dentro del hielo. |
+| `bomberman/js/kit3d.js` | **Presentación 3D.** El taller que comparten los mundos esculpidos y los personajes: descomprime los modelos, prepara sus texturas y fusiona las piezas del escenario. |
+| `bomberman/js/chars3d.js` | **Presentación 3D.** Pone a los personajes en el tablero: dónde están, hacia dónde giran, cuándo parpadean, se congelan, se queman o estallan. Mientras un modelo no llega, una figura sencilla con dos ojos ocupa su lugar; lo que no se pudo descargar se vuelve a pedir al empezar otra partida. |
+| `bomberman/js/bombers3d.js` | **Presentación 3D.** El héroe y sus tres rivales (punk, ninja y rey): exploradores con casco de bomba, bufanda, mochila y botas, con esqueleto y una cara de luz dentro del visor que cambia de expresión. |
+| `bomberman/js/enemies3d.js` | **Presentación 3D.** Los 8 enemigos y los 4 jefes, dos criaturas y un jefe por mundo, hechos de lo que hay en él: Hojarasca, Musgo y Rey Bomba (bosque); Escarabajo, Espíritu de arena y Escorpión (desierto); Ventisca, Geoda y Yeti (nieve); Basalto, Meteoro y Dragón (volcán). Cada uno es una sola malla con esqueleto: camina, vuela, sigue al héroe con la mirada, ataca, se congela y se carboniza. Se descargan cuando el tablero ya está en pantalla. |
+| `bomberman/js/rig3d.js` | **Presentación 3D.** Lo que comparten los dos anteriores: carga del elenco, material (brillo propio, metal, barniz, hielo) y esqueletos. |
+| `bomberman/models/` | Modelos y texturas del bosque (≈1.4 MB), del desierto (≈1.5 MB), de la nieve (≈1.8 MB), de los personajes (≈0.6 MB comprimidos) y de los enemigos (≈1.5 MB comprimidos). Los generan `forest_kit.py`, `desert_kit.py`, `snow_kit.py`, `bomber_kit.py` y `enemy_kit.py`, en `bomberman/tools/`, con Blender en modo headless (`clay.py` es el taller de escultura de los tres últimos); las instrucciones están al inicio de cada script. `flat.webp` son fotos de esos mismos personajes para los equipos sin WebGL: las saca del juego `tools/pictures.mjs`, igual que los retratos y los íconos. |
 | `bomberman/js/fx3d.js` | **Presentación 3D.** Capa ligera y transparente con bombas, explosiones y power-ups en 3D, vistos con la cámara del tablero: sombras reales del sol para personajes, bombas y cartas, marcas de suelo (hielo, arena movediza, géiseres de lava, avisos de los jefes, quemaduras que se desvanecen), onda expansiva y destellos al recoger ítems o caer un jugador. Sin ella se dibujan en 2D. |
-| `bomberman/js/chars3d.js` | **Presentación 3D.** Personajes animados y procedurales: el héroe de Bomblast (casco de color con visor oscuro y ojos luminosos, auriculares, mecha encendida) y los rivales con la misma figura y sus accesorios. Coloca a los enemigos de `enemies3d.js` en el tablero (giro, golpes, hielo, muerte) y tiene versiones procedurales de reserva. |
 | `bomberman/index.html` | Reglas del juego, personajes, HUD, audio y controles. |
 
 **Mundos:** Bosque (niveles 1–5), Desierto (6–10), Nieve (11–15) y Volcán (16–20); cada quinto nivel es un jefe y después del 20 el recorrido vuelve a empezar, más difícil. En Batalla se puede elegir el mundo (o al azar).
 
-**Agregar un mundo nuevo:** copia una entrada de `WORLDS`, cambia colores, luz y reglas, y añade `{ from: <nivel>, world: '<id>' }` a `CAMPAIGN`. En 3D, `scene3d.theme` elige el kit de `board3d.js` (`forest`, `desert`, `snow`, `volcano`: texturas del piso, pilares y bloques, escenario, obstáculos, lámparas y partículas); un tema nuevo se agrega en `themeKit()`. Un mundo con modelos propios se registra con `Board3D.addPack('<id>', paquete)` (ver `forest3d.js`) y ajusta su luz en `scene3d.sculpted`.
+**Agregar un mundo nuevo:** copia una entrada de `WORLDS`, cambia colores, luz y reglas, y añade `{ from: <nivel>, world: '<id>' }` a `CAMPAIGN`. En 3D, `scene3d.theme` elige el kit de `board3d.js` (`forest`, `desert`, `snow`, `volcano`: texturas del piso, pilares y bloques, escenario, obstáculos, lámparas y partículas); un tema nuevo se agrega en `themeKit()`. Un mundo con modelos propios es un módulo que exporta `load(taller)` (ver `desert3d.js`): se añade a `MODULES` en `board3d.js`, ajusta su luz en `scene3d.sculpted` y sus archivos van en la lista `ASSETS` de `sw.js`. Se descarga antes de que haga falta; si no llega, queda el mundo procedural.

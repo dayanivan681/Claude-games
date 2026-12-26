@@ -1,4 +1,4 @@
-// The twelve levels, one per function key. Each one is laid out from left to right with a cursor:
+// The levels, one per function key. Each one is laid out from left to right with a cursor:
 // run/gap/up/down move it, and salt, roofs, letters and so on are placed on the last platform,
 // measured from its left end. Units are "Caps widths" (he is about 1.5 long and 1.2 tall).
 import { index, TUNE } from './physics.js';
@@ -11,7 +11,7 @@ class Layout {
     Object.assign(this, { solids: [], hazards: [], pads: [], letters: [], checks: [], tips: [], goal: null, chase: null });
   }
   solid(x0, x1, y0, y1, extra) {
-    const b = { id: this.solids.length, x0, x1, y0, y1, kind: 'block', lift: null, sink: -1, ...extra };
+    const b = { id: this.solids.length, x0, x1, y0, y1, kind: 'block', lift: null, sink: -1, light: -1, ...extra };
     this.solids.push(b); return b;
   }
   platform(len, extra = {}) {
@@ -30,6 +30,8 @@ class Layout {
   sink(len = 2.2) { return this.platform(len, { kind: 'sink', sink: this.solids.filter(b => b.kind === 'sink').length }); }
   lift(len, amp, period, phase = 0) { return this.platform(len, { kind: 'lift', lift: { shape: 'wave', amp, period, phase } }); }
   key(len, amp, period, phase = 0) { return this.platform(len, { kind: 'key', lift: { shape: 'key', amp, period, phase } }); }
+  /** A key of light: it is only there while its kind (0 the sun, 1 the moon) is on. */
+  lamp(len, kind) { return this.platform(len, { kind: 'lamp', light: kind, y0: this.y - 0.8 }); }
   // ---- on the last platform
   at(dx) { return this.on.left + dx; }
   salt(dx, len = 1) {
@@ -44,23 +46,31 @@ class Layout {
   /** A roof that reaches far up: the only way past is under it. */
   gate(dx, len, clearance = 0.98) { return this.roof(dx, len, clearance, 7); }
   wall(dx, len, h) { this.solid(this.at(dx), this.at(dx) + len, this.on.y1 - 0.05, this.on.y1 + h, { kind: 'wall', left: this.at(dx), right: this.at(dx) + len }); return this; }
+  /** A door of light: closed while its kind is on. */
+  door(dx, kind, h = 5) { this.solid(this.at(dx), this.at(dx) + 1, this.on.y1 - 0.05, this.on.y1 + h, { kind: 'door', light: kind, left: this.at(dx), right: this.at(dx) + 1 }); return this; }
+  /** One more key of light, over or under the way. */
+  also(dx, dy, len, kind) { const x = this.at(dx), y = this.on.y1 + dy, m = this.m; this.solid(x + m, x + len - m, y - 0.8, y, { kind: 'lamp', light: kind, left: x, right: x + len }); return this; }
   stamp(dx, len, period, phase = 0, high = 3.4) {
     const x = this.at(dx), m = this.m;
     this.hazards.push({ kind: 'stamp', x0: x - m, x1: x + len + m, y0: this.on.y1, x, len, y: this.on.y1, stamp: { period, phase, high } }); return this;
   }
   boost(dx, len = 1.2) { this.pads.push({ x0: this.at(dx) - 0.2, x1: this.at(dx) + len + 0.2, x: this.at(dx), len, y: this.on.y1 }); return this; }
   letter(dx, dy) { this.letters.push({ x: this.at(dx), y: this.on.y1 + dy, r: TUNE.letter - this.m / 2 }); return this; }
-  check(dx = 1.5) { this.checks.push({ x: this.at(dx), y: this.on.y1, solid: this.on.id }); return this; }
+  /** `lit` says which light is on when he starts again from here. */
+  check(dx = 1.5, lit = 0) { this.checks.push({ x: this.at(dx), y: this.on.y1, solid: this.on.id, lit }); return this; }
   tip(dx, len, text) { this.tips.push({ x0: this.at(dx), x1: this.at(dx) + len, text }); return this; }
   cat(speed, lead = 6.4, far = 6.4, wait = 1.2) { this.chase = { speed, lead, far, wait }; return this; }
   // ---- the Enter key at the end (or, in the last level, the empty place on the keyboard)
   enter() { this.platform(9, { kind: 'end' }); this.goal = { x: this.on.left + 3.6, y: this.on.y1 }; return this; }
 }
 
+/** The level where he gets home; what comes after it happens somewhere else. */
+export const HOME = 11;
 export const WORLDS = [
   { id: 'shelf', name: 'La repisa' },
   { id: 'desk', name: 'El escritorio' },
   { id: 'keys', name: 'El teclado' },
+  { id: 'shop', name: 'El taller' },
 ];
 
 const LEVELS = [
@@ -174,6 +184,39 @@ const LEVELS = [
     .gap(3).run(3.8).gap(3).run(3.8).up(2).run(13).boost(5.4)
     .gap(6).down(1.4).run(9.5).salt(4.6, 1.2)
     .gap(3).enter().cat(3.4) },
+  // ---------------------------------------------------------------- El taller
+  // After a door of light it is known which light is on, so what comes next can count on it.
+  { name: 'Sol y luna', letters: '+-=', build: l => l
+    .run(35).door(10, 0).door(17.5, 1).tip(1.5, 9, 'Una puerta de luz: salta y se apaga').tip(11.6, 8, 'Cada salto cambia: o sol o luna')
+    .also(31, 2, 4, 1).also(31, 4, 4, 0).tip(24, 12, 'Sube de luz en luz')
+    .up(6).run(11).letter(-1.6, 1.4).check(1.6)
+    .lamp(3.4, 0).lamp(3.4, 1).lamp(3.4, 0).lamp(3.4, 1)
+    .run(18).check(1.4).door(5, 0).tip(6.5, 11, 'Si ya brilla, al saltar se apagará: da antes otro salto')
+    .gap(2.6).lamp(3.8, 1).gap(2.6).run(12).check(1.4).door(4.5, 1).tip(5.8, 8, 'Aquí no saltes: déjate caer')
+    .down(1.5).lamp(4, 0).letter(2.4, 1).down(1.5).lamp(5, 0).gap(2.6).run(9).check(1.4)
+    .gap(2.6).up(0.8).lamp(3.6, 0).gap(2.6).up(0.8).lamp(3.6, 1).gap(2.6).up(0.8).lamp(3.6, 0).letter(-1.2, 3.4).gap(2.6).up(0.8).lamp(3.6, 1).gap(2.8).enter() },
+  { name: 'A media luz', letters: '¿?*', build: l => l
+    .run(16).salt(9.5, 1.2).tip(2, 8, 'Saltar la sal también cambia la luz')
+    .gap(2.6).lamp(3.6, 0).gap(2.6).up(0.9).lamp(3.6, 1).gap(2.6).up(0.9).lamp(3.6, 0).gap(2.6).up(0.9).run(12.5).check(1.4, 1).salt(6, 1.2)
+    .down(1.9).lamp(4.6, 0).also(2.4, 3.1, 3.6, 1).letter(4.6, 5.3).gap(2.6).up(0.6).run(18).check(1.4).gate(4, 2.6).door(10.5, 0)
+    .gap(2.6).lamp(3.6, 0).down(1.4).lamp(3.8, 0).gap(2.6).lamp(3.6, 1).letter(-1.2, 3).down(1.4).lamp(4, 1).gap(2.6).run(14).check(1.4)
+    .also(9.8, 2, 4.2, 0).also(9.8, 4, 4.2, 1).also(9.8, 6, 4.2, 0).up(8).run(11).letter(-0.6, 2.2).salt(5.6, 1.4)
+    .gap(3).enter() },
+  { name: 'Cortocircuito', letters: '¡!#', build: l => l
+    .run(13).tip(2, 9, 'Rebotar no cambia la luz: solo tus saltos')
+    .gap(2.4).eraser(2.4).letter(4.6, 5.9).gap(2).up(3).lamp(4.4, 1).gap(2.6).run(15).check(1.4).door(4.4, 1).boost(8.4).tip(5.6, 8, 'La flecha ya te lanza: no hace falta saltar')
+    .gap(3).down(3).lamp(6, 0).gap(2.6).run(9).check(1.4)
+    .gap(2.6).sink(2.6).gap(2.6).lamp(3.6, 1).letter(5, 3.3).gap(2.6).sink(2.6).gap(2.6).lamp(3.6, 1).gap(2.6).run(12).check(1.4).door(5, 0)
+    .gap(2.4).eraser(2).gap(3).up(2).eraser(2).letter(3.6, 5.9).gap(3).up(2).lamp(4, 0).gap(2.6).lamp(3.6, 1).gap(2.6).run(8)
+    .gap(3).enter() },
+  { name: 'Apaga y vámonos', letters: '%/@', build: l => l
+    .run(19).door(11, 0)
+    .gap(2.8).lamp(4, 0).letter(5.3, 3.2).gap(2.6).lamp(4, 1).gap(2.8).run(13).door(6, 0)
+    .down(1.4).lamp(4, 1).down(1.4).lamp(4, 1).gap(2.8).run(10).check(1.2).salt(5, 1)
+    .lamp(3.4, 0).lamp(3.4, 1).lamp(3.4, 0).letter(3.5, 2.9).lamp(3.4, 1).run(11)
+    .gap(2.4).eraser(2).gap(2.4).up(2.8).lamp(4.4, 0).gap(2.8).run(9).check(1.2).door(4.6, 1)
+    .gap(2.8).lamp(4, 1).down(1.4).lamp(4, 1).letter(5.4, 3.1).gap(2.8).lamp(4, 0).gap(2.8).run(8)
+    .gap(3).enter().cat(3.4) },
 ];
 
 /** Builds a level's world. The same number always gives the same world. */
@@ -182,6 +225,6 @@ export function buildLevel(n, margin = 0) {
   def.build(l);
   const { solids, hazards, pads, letters, checks, tips, goal, chase } = l;
   letters.forEach((p, i) => { p.ch = def.letters[i]; });
-  return index({ n, name: def.name, world: Math.floor(n / 4), solids, hazards, pads, letters, checks, tips, goal, chase, end: l.x });
+  return index({ n, home: n === HOME, name: def.name, world: Math.floor(n / 4), solids, hazards, pads, letters, checks, tips, goal, chase, end: l.x });
 }
 export const LEVEL_LIST = LEVELS.map((d, n) => ({ n, key: `F${n + 1}`, name: d.name, letters: d.letters, world: Math.floor(n / 4) }));
