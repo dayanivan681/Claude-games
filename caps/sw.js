@@ -1,10 +1,10 @@
 // Lets Caps be played offline. The network goes first, so a new version is picked up at once; without it, the
 // copy saved on the device answers.
-const CACHE = 'caps-v1';
+const CACHE = 'caps-v2';
 const FILES = [
   './', './index.html', './style.css', './manifest.webmanifest',
-  './js/main.js', './js/physics.js', './js/levels.js', './js/scene.js', './js/title.js', './js/hero.js', './js/caps-model.js',
-  './js/kit.js', './js/fx.js', './js/glyphs.js', './js/sound.js',
+  './js/main.js', './js/physics.js', './js/levels.js', './js/scene.js', './js/shop.js', './js/title.js', './js/hero.js', './js/caps-model.js',
+  './js/kit.js', './js/fx.js', './js/glyphs.js', './js/sound.js', './js/keys.js',
   './vendor/three.module.min.js',
   './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png',
   '../juegos.js',      // the way back to the list of games
