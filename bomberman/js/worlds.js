@@ -76,7 +76,7 @@ const WORLDS = {
       firstLayout: 'classic', bossLayout: 'plaza',   // stage 1 teaches on the classic grid; bosses fight on the plaza
       obstacleSkins: [['rock', 2], ['stump', 3]],
       density: { base: 0.5, perStage: 0.004, max: 0.6, boss: 0.24, battle: 0.7 },
-      enemies: { base: 3, perStage: 0.25, max: 7, tierEvery: 3, maxTier: 6 },   // few at a time, like the arcade: clear them one by one
+      enemies: { base: 3, perStage: 0.25, max: 7, debut: [1, 3, 6, 9, 11, 13, 16] },   // few at a time, like the arcade: clear them one by one · debut: the level where each kind first shows up, so every world brings its own
     },
   },
 };

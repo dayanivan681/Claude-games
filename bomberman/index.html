@@ -11,11 +11,17 @@
 <meta name="theme-color" content="#0a0c1c">
 <meta name="format-detection" content="telephone=no">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="icons/icon-180.png?v=3">
-<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=3">
-<!-- the forest's models and textures download alongside the scripts that use them -->
+<link rel="apple-touch-icon" href="icons/icon-180.png?v=4">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=4">
+<!-- the forest's and the bombers' models and textures download alongside the scripts that use them -->
 <link rel="modulepreload" href="vendor/three.module.min.js">
 <link rel="modulepreload" href="js/kit3d.js">
+<link rel="modulepreload" href="js/rig3d.js">
+<link rel="modulepreload" href="js/bombers3d.js">
+<link rel="modulepreload" href="models/bomber-kit.js">
+<link rel="preload" as="image" type="image/webp" href="models/bombers-color.webp" crossorigin>
+<link rel="preload" as="image" type="image/webp" href="models/bombers-normal.webp" crossorigin>
+<link rel="preload" as="image" type="image/webp" href="models/bombers-finish.webp" crossorigin>
 <link rel="modulepreload" href="js/forest3d.js">
 <link rel="modulepreload" href="models/forest-kit.js">
 <link rel="preload" as="image" type="image/webp" href="models/forest-s-color.webp" crossorigin>
@@ -157,7 +163,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--
 #toast.show{opacity:1;transform:translate(-50%,0)}
 #toast small{display:block;color:var(--muted);font-size:11px;font-weight:800}
 .logoWrap{position:relative;display:flex;flex-direction:column;align-items:center;animation:bob 3.2s ease-in-out infinite}
-.tHero{position:absolute;right:calc(100% + 6px);bottom:-6px;width:min(26vh,150px);filter:drop-shadow(0 10px 12px rgba(0,0,0,.5));transform:rotate(-8deg);animation:heroBob 2.4s ease-in-out infinite}
+.tHero{position:absolute;right:calc(100% + 6px);bottom:-12px;width:min(23.5vh,150px);filter:drop-shadow(0 10px 12px rgba(0,0,0,.5));transform:rotate(-8deg);animation:heroBob 2.4s ease-in-out infinite}
 @keyframes heroBob{0%,100%{transform:rotate(-8deg) translateY(0)}50%{transform:rotate(-5deg) translateY(-6px)}}
 @media (max-aspect-ratio:1/1){.tHero{display:none}}
 .logoBomb{width:84px;height:84px;margin-bottom:-14px;transform:rotate(-12deg);filter:drop-shadow(0 8px 10px rgba(0,0,0,.5))}
@@ -254,7 +260,7 @@ h2.warn{color:var(--warn)} h2.good{color:var(--good)}
 
   <section class="screen" id="sTitle" hidden>
     <div class="logoWrap">
-      <img class="tHero" src="icons/hero.png?v=1" alt="" aria-hidden="true">
+      <img class="tHero" src="icons/hero.webp?v=1" alt="" aria-hidden="true">
       <svg class="logoBomb" viewBox="0 0 64 64" aria-hidden="true"><defs><radialGradient id="bgB" cx=".35" cy=".35" r=".7"><stop offset="0" stop-color="#7a7f99"/><stop offset=".4" stop-color="#2b2d3d"/><stop offset="1" stop-color="#07070c"/></radialGradient></defs><circle cx="30" cy="37" r="20" fill="url(#bgB)" stroke="#000" stroke-width="2.5"/><rect x="25" y="13" width="12" height="8" rx="2" fill="#3a3d52" stroke="#000" stroke-width="2" transform="rotate(20 31 17)"/><path d="M36 14q6-8 14-5" fill="none" stroke="#e9c48a" stroke-width="3" stroke-linecap="round"/><g class="spark"><circle cx="51" cy="9" r="6" fill="#ffb21f"/><circle cx="51" cy="9" r="3" fill="#fff6c8"/></g><ellipse cx="22" cy="29" rx="6" ry="3.5" fill="#fff" opacity=".55" transform="rotate(-35 22 29)"/></svg>
       <div class="logo"><span class="l1">BOMB</span><span class="l2">LAST</span></div>
     </div>
@@ -429,24 +435,24 @@ function showAchievements() {
 // ================= content tables =================
 // Worlds (materials, lighting, scenery and level rules) live in js/worlds.js; levels are built by js/levels.js
 // and painted by js/board.js. This file keeps the rules of the game.
-const PALS = [   // Bomblast's bombers: helmet, visor-eye, ear-pod, suit and limb colours of their own
-  { name: 'TÚ', style: 'classic', helm: '#ff8a1f', helm2: '#b8500c', eye: '#5ff6ff', pod: '#fff1d6', suit: '#13a596', suit2: '#0b5e57', limb: '#0e7068', shirt: '#fff1d6', ball: '#ffb21f', ball2: '#c2540a', glove: '#ffcb3d', glove2: '#b37a00', boot: '#ffcb3d', boot2: '#b37a00', trim: '#5ff6ff' },
-  { name: 'PUNK', style: 'punk', helm: '#7442f2', helm2: '#36178f', eye: '#ffe14d', pod: '#ffd23f', suit: '#e8283a', suit2: '#7d0d1c', limb: '#5e0a16', shirt: '#fff0e6', ball: '#ffd23f', ball2: '#c27a00', glove: '#ffe066', glove2: '#c28f00', boot: '#3a2a66', boot2: '#170d33', trim: '#ffd23f' },
-  { name: 'NINJA', style: 'ninja', helm: '#262c40', helm2: '#0e1220', eye: '#7af0ff', pod: '#18b65f', suit: '#18b65f', suit2: '#0a5a2e', limb: '#0b4a28', shirt: '#eafff3', ball: '#7af0ff', ball2: '#1d8fb0', band: '#c8303a', glove: '#ffffff', glove2: '#a3b2c4', boot: '#ff8a2a', boot2: '#b04a0a', trim: '#b8ff6a' },
-  { name: 'REY', style: 'king', helm: '#fff6e0', helm2: '#c9a86a', eye: '#ffd23f', pod: '#b36bff', suit: '#ffb81f', suit2: '#945800', limb: '#7a4a00', shirt: '#fff8e6', ball: '#b36bff', ball2: '#55209c', glove: '#ffffff', glove2: '#b3abcc', boot: '#2f6bff', boot2: '#13348f', trim: '#fff2a8' },
+const PALS = [   // the bombers: their look (js/bombers3d.js), the colours of helmet, face and suit, and of the ring at their feet
+  { name: 'TÚ', style: 'classic', helm: '#ff7212', eye: '#5ff6ff', suit: '#0fa394', trim: '#5ff6ff' },
+  { name: 'PUNK', style: 'punk', helm: '#7a35f5', eye: '#ffe14d', suit: '#df2034', trim: '#ffd23f' },
+  { name: 'NINJA', style: 'ninja', helm: '#2a3350', eye: '#7af0ff', suit: '#129a50', trim: '#b8ff6a' },
+  { name: 'REY', style: 'king', helm: '#fff2d4', eye: '#ffd23f', suit: '#ffb21c', trim: '#fff2a8' },
 ];
 const ENEMIES = [
-  { id: 'globo', speed: 1.5, smart: 0, wall: false, pts: 100, col: '#ff8a3d' },
-  { id: 'gota', speed: 2.0, smart: 0.25, wall: false, pts: 200, col: '#3fa9ff' },
-  { id: 'murci', speed: 2.7, smart: 0.1, wall: false, pts: 400, col: '#a55cff' },
-  { id: 'chispa', speed: 2.7, smart: 0.55, wall: false, pts: 800, col: '#ffd23f' },
-  { id: 'fantasma', speed: 1.4, smart: 0.3, wall: true, pts: 1000, col: '#e6ecff' },
-  { id: 'ojo', speed: 2.0, smart: 0.3, wall: true, pts: 2000, col: '#3ddc84' },
-  { id: 'diablo', speed: 2.9, smart: 0.75, wall: false, pts: 4000, col: '#ff4d4d' },
-  { id: 'calavera', speed: 3.2, smart: 0.9, wall: true, pts: 8000, col: '#f3ead8' },
-  { id: 'jefe', name: 'REY BOMBA', title: 'Rey Bomba', speed: 1.35, smart: 0.5, wall: false, pts: 20000, col: '#b04dff', boss: true },
-  { id: 'escorpion', name: 'ESCORPIÓN', title: 'Escorpión', hint: 'se esconde bajo la arena', power: 'burrow', speed: 1.45, smart: 0.5, wall: false, pts: 25000, col: '#e8a030', boss: true },
-  { id: 'yeti', name: 'YETI', title: 'Yeti', hint: 'su pisotón congela', power: 'stomp', speed: 1.25, smart: 0.5, wall: false, pts: 30000, col: '#7cc8ff', boss: true },
+  { id: 'globo', speed: 1.5, smart: 0, wall: false, pts: 100, col: '#ff7a1e' },
+  { id: 'gota', speed: 2.0, smart: 0.25, wall: false, pts: 200, col: '#1fae8c' },
+  { id: 'murci', speed: 2.7, smart: 0.1, wall: false, pts: 400, col: '#2fd6c8' },
+  { id: 'chispa', speed: 2.7, smart: 0.55, wall: false, pts: 800, col: '#f0a050' },
+  { id: 'fantasma', speed: 1.4, smart: 0.3, wall: true, pts: 1000, col: '#7f86ff' },
+  { id: 'ojo', speed: 2.0, smart: 0.3, wall: true, pts: 2000, col: '#e85ad8' },
+  { id: 'diablo', speed: 2.9, smart: 0.75, wall: false, pts: 4000, col: '#ff6a10' },
+  { id: 'calavera', speed: 3.2, smart: 0.9, wall: true, pts: 8000, col: '#ffa01e' },
+  { id: 'jefe', name: 'REY BOMBA', title: 'Rey Bomba', speed: 1.35, smart: 0.5, wall: false, pts: 20000, col: '#ffb030', boss: true },
+  { id: 'escorpion', name: 'ESCORPIÓN', title: 'Escorpión', hint: 'se esconde bajo la arena', power: 'burrow', speed: 1.45, smart: 0.5, wall: false, pts: 25000, col: '#ff6a3a', boss: true },
+  { id: 'yeti', name: 'YETI', title: 'Yeti', hint: 'su pisotón congela', power: 'stomp', speed: 1.25, smart: 0.5, wall: false, pts: 30000, col: '#7cdcff', boss: true },
   { id: 'dragon', name: 'DRAGÓN', title: 'Dragón', hint: 'escupe fuego en línea', power: 'breath', speed: 1.3, smart: 0.5, wall: false, pts: 40000, col: '#ff5a2a', boss: true },
 ];
 const BOSS_OF = { forest: 8, desert: 9, snow: 10, volcano: 11 };
@@ -779,7 +785,7 @@ let ctx = canvas.getContext('2d');
 const bg = document.createElement('canvas'), bctx = bg.getContext('2d');
 // dprCap: 2× is sharp on any phone; 3× would more than double the pixels every layer fills each frame.
 let dprCap = settings.saver ? 1.25 : 2, W = 0, H = 0, DPR = 1, T = 24, FX = 0, FY = 0, portrait = true;
-const BUILD = 'bomblast-v52';   // this page's build: must match CACHE in sw.js
+const BUILD = 'bomblast-v53';   // this page's build: must match CACHE in sw.js
 let updateReady = false;   // live updates (see checkUpdate)
 let SA = { t: 0, r: 0, b: 0, l: 0 }, ctrl = {};
 const SPR = {}, glowCache = {};
@@ -906,9 +912,10 @@ function enable3D() {
   if (B3 || !window.Board3D) return;
   if (!Board3D.init($('scene'), () => { B3 = null; disableFx(); $('app').classList.remove('three'); layout(); })) { bootDone(); return; }
   B3 = Board3D; $('app').classList.add('three'); enableFx(); layout();
-  requestAnimationFrame(() => requestAnimationFrame(bootDone));   // shown once its first frame is drawn
+  // shown once its first frame is drawn, with the characters on it
+  (F3 ? Promise.resolve() : new Promise(r => { window.addEventListener('fx3d-ready', r, { once: true }); setTimeout(r, 4000); })).then(() => requestAnimationFrame(() => requestAnimationFrame(bootDone)));
   // the next sculpted world, after everything the first levels need
-  (F3 ? Promise.resolve() : new Promise(r => setTimeout(r, 4000))).then(() => F3 && F3.foesHere()).then(() => B3 && B3.want('desert'));
+  (F3 ? Promise.resolve() : new Promise(r => setTimeout(r, 4000))).then(() => F3 && F3.castHere()).then(() => B3 && B3.want('desert'));
 }
 // Opening: the scene stays hidden until the 3D board is up (or can't be, or takes too long). A game started before
 // that waits for it, its button pulsing.
@@ -2326,415 +2333,46 @@ function drawFalling() {
     ctx.drawImage(Board.sprite('pillar'), px, py - (1 - k * k) * T * 4, T, T);
   }
 }
-// Glossy ball shading: bright top-left highlight fading to the colour, then a darker rim.
-function gloss(x, y, r, c, c2) {
-  const g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.05, x, y, r * 1.05);
-  g.addColorStop(0, '#ffffff'); g.addColorStop(0.28, c); g.addColorStop(1, c2); return g;
-}
 let renderDt = 1 / 60;
-// The hero: a coloured helmet with a dark visor, glowing eyes, ear pods and a lit fuse on top; a jumpsuit with
-// matching limbs and knee pads, chunky boots and big mitten gloves. Fully animated: two-segment legs and arms that swing
-// and bend, head bob, antenna spring, lean, squash & stretch, idle breathing/glances, crouch on bomb drop.
-function limb(pts, w, col) {
-  ctx.beginPath(); ctx.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]);
-  ctx.strokeStyle = OUT; ctx.lineWidth = w + 0.05; ctx.stroke();
-  ctx.strokeStyle = col; ctx.lineWidth = w; ctx.stroke();
-}
-function boot(x, y, side, pal) {
-  ctx.lineWidth = 0.04; ctx.strokeStyle = OUT;
-  ctx.fillStyle = gloss(x + (side ? 0.04 : 0), y - 0.02, 0.13, pal.boot, pal.boot2);
-  ell(x + (side ? 0.045 : 0), y - 0.035, side ? 0.135 : 0.11, 0.07); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = gloss(x, y - 0.1, 0.08, pal.boot, pal.boot2);
-  rr(ctx, x - 0.06, y - 0.12, 0.12, 0.055, 0.022); ctx.fill(); ctx.stroke();
-}
-function mitt(x, y, pal) {
-  ctx.lineWidth = 0.04; ctx.strokeStyle = OUT;
-  ctx.fillStyle = gloss(x, y, 0.1, pal.glove, pal.glove2); circ(x, y + 0.01, 0.092); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = gloss(x, y - 0.07, 0.06, pal.glove, pal.glove2); rr(ctx, x - 0.055, y - 0.1, 0.11, 0.05, 0.02); ctx.fill(); ctx.stroke();
-}
-// A fluttering strip of cloth (scarf tails, headband ties): a wavy polyline drawn like a limb.
-function ribbon(x, y, ang, len, w, col, ph, amp) {
-  const pts = [], c = Math.cos(ang), sn = Math.sin(ang);
-  for (let i = 0; i <= 5; i++) { const t = i / 5, wv = Math.sin(ph - t * 5) * amp * t; pts.push(x + c * len * t - sn * wv, y + sn * len * t + c * wv); }
-  limb(pts, w, col);
+// ---------- the characters without WebGL ----------
+// With the 3D layer they are models (js/chars3d.js). Without it the board shows pictures of those same models, a sheet
+// downloaded only then (tools/pictures.mjs describes it); until it arrives, a plain figure with two eyes.
+const CAST = [...PALS.map(p => p.style), ...ENEMIES.map(d => d.id)];   // the order they have in the sheet
+let castSheet = null;
+function castPic(id, face, frame, col, eye = '#ffffff') {   // drawn standing at the origin, 1 unit = 1 tile
+  if (!castSheet && !booting && !(B3 && !window.Fx3D && performance.now() < 2e4)) { castSheet = new Image(); castSheet.src = 'models/flat.webp?v=1'; }   // not while the 3D layer may still come
+  if (face === 2) ctx.scale(-1, 1);   // facing right is facing left, mirrored
+  if (!castSheet || !castSheet.naturalWidth) {
+    const r = CAST.indexOf(id) < 12 ? 0.3 : 0.52; ctx.fillStyle = col; circ(0, -r, r); ctx.fill(); ctx.fillStyle = eye;
+    if (face !== 3) for (const s of [-1, 1]) { ell(s * r * 0.36 - (face ? r * 0.3 : 0), -r * 1.15, r * 0.17, r * 0.26); ctx.fill(); }
+    return;
+  }
+  const i = CAST.indexOf(id), v = face === 3 ? 2 : face ? 1 : 0, boss = i >= 12, w = boss ? 198 : 132, h = boss ? 231 : 154, u = boss ? 72 : 88, row = boss ? 8 : 12;
+  const n = i < 4 ? i * 12 + v * 3 + frame : i < 12 ? 24 + i * 6 + v * 2 + frame : (i - 12) * 6 + v * 2 + frame;
+  ctx.drawImage(castSheet, n % row * w, (boss ? 1232 : 0) + Math.floor(n / row) * h, w, h, -w / 2 / u, (boss ? 36 : 24) / u - h / u, w / u, h / u);
 }
 function drawBomber(p) {
-  if (F3) return;   // the bombers are 3D models (js/chars3d.js)
-  const pal = p.pal, dt = Math.min(0.05, renderDt);
-  let alpha = 1, sc = 1, rot = 0, lift = 0;
-  if (!p.alive) {
+  if (F3) return;
+  let a = 1, sc = 1, rot = 0, lift = 0;
+  if (!p.alive) {   // spins up and shrinks away
     const k = p.deadT; if (k > 1.4) return;
-    rot = k * 11; sc = Math.max(0, 1 - Math.max(0, k - 0.45) / 0.95); lift = -k * 0.35; alpha = sc;
+    rot = k * 11; sc = Math.max(0, 1 - Math.max(0, k - 0.45) / 0.95); lift = -k * 0.35; a = sc;
   }
-  if (p.inv > 0 && Math.floor(G.t * 20) % 2) alpha *= 0.35;
-  const cx = SX(p.x), cy = SY(p.y);
-  const vx = p.lx === undefined ? 0 : (p.x - p.lx) / Math.max(dt, 1e-3); p.lx = p.x;
-  p.av = (p.av || 0) + ((-vx * 0.07 - (p.ao || 0)) * 170 - (p.av || 0) * 9) * dt;
-  p.ao = Math.max(-0.3, Math.min(0.3, (p.ao || 0) + p.av * dt));
-  p.lean = (p.lean || 0) + (Math.max(-0.1, Math.min(0.1, vx * 0.025)) - (p.lean || 0)) * Math.min(1, dt * 10);
-  p.mv = (p.mv || 0) + ((p.moving ? 1 : 0) - (p.mv || 0)) * Math.min(1, dt * 6);
-  if (p.placeT > 0) p.placeT -= dt;
-  const crouch = p.placeT > 0 ? Math.sin(p.placeT / 0.22 * Math.PI) : 0;
-  const dance = p.winner || (G.phase === 'clear' && p.human);
-  const ph = (p.moving ? p.walk : 0) * Math.PI, sw = Math.sin(ph), cw = Math.cos(ph);
-  const idle = !p.moving && !dance;
-  let bob = p.moving ? -Math.abs(cw) * 0.05 : Math.sin(G.t * 2.6 + p.bob) * 0.012;
-  if (dance) bob = -Math.abs(Math.sin(G.t * 8 + p.bob)) * 0.24;
-  const squash = p.moving ? 1 - Math.abs(sw) * 0.03 : 1 + Math.sin(G.t * 2.6 + p.bob) * 0.012;
-
-  ctx.save(); ctx.translate(cx, cy + T * 0.36); ctx.scale(T, T);
-  ctx.globalAlpha = 0.3 * alpha; ctx.fillStyle = '#000'; ell(0, 0.02, 0.3 * sc, 0.09 * sc); ctx.fill();
-  if (p.human && p.alive && G.mode !== 'demo') {
-    ctx.globalAlpha = 0.4 + 0.2 * Math.sin(G.t * 4); ctx.strokeStyle = pal.trim; ctx.lineWidth = 0.035; ell(0, 0.02, 0.38, 0.12); ctx.stroke();
-  }
-  ctx.globalAlpha = alpha;
-  ctx.translate(0, lift);
+  if (p.inv > 0 && Math.floor(G.t * 20) % 2) a *= 0.35;
+  if (p.placeT > 0) p.placeT -= Math.min(0.05, renderDt);
+  const cx = SX(p.x), cy = SY(p.y), dance = p.winner || (G.phase === 'clear' && p.human), crouch = p.placeT > 0 ? Math.sin(p.placeT / 0.22 * Math.PI) : 0;
+  const q = 1 - crouch * 0.14 + (p.moving || dance ? 0 : Math.sin(G.t * 2.6 + p.bob) * 0.012);
+  lift -= dance ? Math.abs(Math.sin(G.t * 7 + p.bob)) * 0.2 : p.moving ? Math.abs(Math.cos(p.walk * Math.PI)) * 0.045 : 0;
+  ctx.save(); ctx.translate(cx, cy + T * 0.24); ctx.scale(T, T);
+  ctx.globalAlpha = 0.3 * a; ctx.fillStyle = '#000'; ell(0, 0, 0.3 * sc, 0.13 * sc); ctx.fill();
+  if (p.human && p.alive && G.mode !== 'demo') { ctx.globalAlpha = 0.4 + 0.2 * Math.sin(G.t * 4); ctx.strokeStyle = p.pal.trim; ctx.lineWidth = 0.035; ell(0, 0, 0.38, 0.2); ctx.stroke(); }
+  ctx.globalAlpha = a; ctx.translate(0, lift);
   if (rot) { ctx.translate(0, -0.55); ctx.rotate(rot); ctx.translate(0, 0.55); }
-  ctx.rotate(p.lean || 0);
-  ctx.scale(sc * (1 + crouch * 0.08), sc * squash * (1 - crouch * 0.12));
-  const f = dance ? 0 : p.face, side = f === 1 || f === 2, back = f === 3;
-  if (f === 1) ctx.scale(-1, 1);
-  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-  const hipY = -0.37 + bob * 0.5, shY = -0.59 + bob, LEG = pal.limb || pal.suit2, LEGB = pal.suit2;
-
-  // ---- legs (two segments, bend at the knee) ----
-  const legs = [];
-  if (side) {
-    for (const s2 of [-1, 1]) {
-      const a = s2 * sw * 0.55, up = Math.max(0, s2 * cw) * 0.05 * (p.moving ? 1 : 0);
-      const fx = Math.sin(a) * 0.27, fy = -0.07 - up;
-      legs.push({ hip: [0, hipY], knee: [fx * 0.5 + 0.035, (hipY + fy) / 2 - up * 0.5], foot: [fx, fy], back: s2 < 0 });
-    }
-  } else {
-    for (const s2 of [-1, 1]) {
-      const up = p.moving ? Math.max(0, s2 * sw) * 0.08 : 0;
-      legs.push({ hip: [s2 * 0.07, hipY], knee: [s2 * 0.1, (hipY - 0.07) / 2 - up * 0.6], foot: [s2 * 0.11, -0.07 - up], back: false });
-    }
-  }
-  const drawLeg = l => {
-    limb([l.hip[0], l.hip[1], l.knee[0], l.knee[1], l.foot[0], l.foot[1] - 0.06], 0.085, l.back ? LEGB : LEG);
-    if (!l.back) { ctx.fillStyle = pal.pod || '#fff1d6'; ctx.strokeStyle = OUT; ctx.lineWidth = 0.02; ell(l.knee[0], l.knee[1] + 0.035, 0.04, 0.032); ctx.fill(); ctx.stroke(); }   // knee pad
-    boot(l.foot[0], l.foot[1], side, pal);
-  };
-  // ---- arms (sleeve, forearm, big mitten) ----
-  const swing = p.moving ? sw * 0.09 : (idle ? Math.sin(G.t * 2.6 + p.bob) * 0.008 : 0);
-  const arms = [];
-  if (dance) for (const s2 of [-1, 1]) arms.push({ sh: [s2 * 0.15, shY + 0.03], el: [s2 * 0.27, shY - 0.04], hd: [s2 * 0.36, shY - 0.17] });
-  else if (side) for (const s2 of [-1, 1]) arms.push({ sh: [0.0, shY + 0.03], el: [-s2 * sw * 0.08, shY + 0.11], hd: [-s2 * sw * 0.18 + 0.02, shY + 0.21 - Math.abs(sw) * 0.03], back: s2 > 0 });
-  else for (const s2 of [-1, 1]) {
-    const k = s2 > 0 ? -swing : swing, drop = crouch * 0.08;
-    arms.push({ sh: [s2 * 0.15, shY + 0.03], el: [s2 * 0.21, shY + 0.11 + k * 0.5], hd: [s2 * 0.24, shY + 0.21 + k + drop] });
-  }
-  const drawArm = a => {
-    limb([a.sh[0], a.sh[1], a.el[0], a.el[1], a.hd[0], a.hd[1]], 0.055, a.back ? LEGB : LEG);
-    ctx.lineWidth = 0.04; ctx.strokeStyle = OUT; ctx.fillStyle = a.back ? pal.suit2 : pal.suit;   // short sleeve
-    const mx = a.sh[0] + (a.el[0] - a.sh[0]) * 0.45, my = a.sh[1] + (a.el[1] - a.sh[1]) * 0.45;
-    ell(mx, my, 0.06, 0.055); ctx.fill(); ctx.stroke();
-    mitt(a.hd[0], a.hd[1], pal);
-  };
-  // ---- torso (shirt, open jacket, belt) ----
-  const drawTorso = () => {
-    const top = shY - 0.02, h = hipY - top + 0.02, w2 = side ? 0.13 : 0.155;
-    ctx.lineWidth = 0.04; ctx.strokeStyle = OUT;
-    ctx.fillStyle = LEG; rr(ctx, -0.1, hipY - 0.03, 0.2, 0.08, 0.04); ctx.fill(); ctx.stroke();   // hips
-    const jg = ctx.createLinearGradient(-w2, top, w2, top + h); jg.addColorStop(0, pal.suit); jg.addColorStop(1, pal.suit2);
-    ctx.fillStyle = jg; rr(ctx, -w2, top, w2 * 2, h, 0.08); ctx.fill(); ctx.stroke();
-    if (!back && (pal.style || 'classic') === 'classic') {   // the hero's cream chest plate with its bomb emblem
-      const px = side ? 0.06 : 0, pw = side ? 0.075 : 0.1;
-      ctx.fillStyle = pal.shirt; ell(px, top + h * 0.42, pw, 0.085); ctx.fill(); ctx.lineWidth = 0.025; ctx.stroke();
-      ctx.fillStyle = OUT; circ(px, top + h * 0.44, 0.035); ctx.fill();
-      ctx.fillStyle = '#ffb21f'; circ(px + 0.035, top + h * 0.44 - 0.04, 0.014); ctx.fill();
-    } else if (!back) {
-      const sx = side ? 0.035 : -0.055, swd = side ? 0.08 : 0.11;
-      ctx.fillStyle = pal.shirt; rr(ctx, sx, top + 0.01, swd, h - 0.05, 0.03); ctx.fill();
-      ctx.strokeStyle = pal.trim; ctx.lineWidth = 0.016; ctx.beginPath();
-      if (!side) { ctx.moveTo(-0.058, top + 0.03); ctx.lineTo(-0.058, top + h - 0.06); ctx.moveTo(0.058, top + 0.03); ctx.lineTo(0.058, top + h - 0.06); }
-      else { ctx.moveTo(0.035, top + 0.03); ctx.lineTo(0.035, top + h - 0.06); }
-      ctx.stroke();
-      ctx.fillStyle = pal.suit; ctx.strokeStyle = OUT; ctx.lineWidth = 0.03;
-      for (const s2 of side ? [1] : [-1, 1]) { ctx.beginPath(); ctx.moveTo(s2 * 0.015, top + 0.005); ctx.lineTo(s2 * 0.1, top + 0.005); ctx.lineTo(s2 * 0.06, top + 0.075); ctx.closePath(); ctx.fill(); ctx.stroke(); }
-    }
-    ctx.fillStyle = '#17142a'; ctx.fillRect(-w2 + 0.005, hipY - 0.045, w2 * 2 - 0.01, 0.045);
-    if (!back) {
-      const bx = side ? 0.05 : -0.045;
-      ctx.fillStyle = gloss(bx + 0.045, hipY - 0.03, 0.05, '#ffd23f', '#a87400'); ctx.strokeStyle = '#6a4a00'; ctx.lineWidth = 0.012;
-      circ(bx + 0.045, hipY - 0.025, 0.036); ctx.fill(); ctx.stroke();   // round buckle
-    }
-  };
-  const style = pal.style || 'classic', mv = p.mv || 0, flut = G.t * (5 + mv * 9) + p.bob * 7;
-  // king: royal cape (inner lining seen from the front, outer side from behind, streaming back in profile)
-  const drawCape = outer => {
-    const sway = (p.ao || 0) * 0.5, fl = Math.sin(flut) * (0.012 + mv * 0.025);
-    ctx.lineWidth = 0.035; ctx.strokeStyle = OUT; ctx.beginPath();
-    if (side) {
-      const ex = -0.2 - mv * 0.14 + fl, ey = -0.09 - mv * 0.16;
-      ctx.moveTo(0.05, shY); ctx.quadraticCurveTo(-0.1, shY + 0.02, ex, ey);
-      ctx.quadraticCurveTo(ex * 0.55, ey + 0.05 - fl, -0.02, -0.1); ctx.lineTo(-0.02, shY + 0.08); ctx.closePath();
-    } else {
-      const bw = outer ? 0.24 : 0.22, by = outer ? -0.08 : -0.1;
-      ctx.moveTo(-0.12, shY + 0.01); ctx.lineTo(0.12, shY + 0.01);
-      ctx.quadraticCurveTo(0.19, -0.3, bw + fl + sway, by);
-      ctx.quadraticCurveTo(0.11 + sway, by + 0.03 - fl, sway, by); ctx.quadraticCurveTo(-0.11 + sway, by + 0.03 + fl, -bw - fl + sway, by);
-      ctx.quadraticCurveTo(-0.19, -0.3, -0.12, shY + 0.01); ctx.closePath();
-    }
-    const cg = ctx.createLinearGradient(0, shY, 0, -0.08);
-    if (outer || side) { cg.addColorStop(0, pal.ball); cg.addColorStop(1, pal.ball2); } else { cg.addColorStop(0, pal.ball2); cg.addColorStop(1, '#2a0f52'); }
-    ctx.fillStyle = cg; ctx.fill(); ctx.stroke();
-    if (outer) { ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 0.02; ctx.beginPath(); ctx.moveTo(0, shY + 0.03); ctx.lineTo(sway, -0.1); ctx.stroke(); }
-  };
-  // punk: scarf with two tails that trail behind and whip around while running
-  const scarfTails = () => {
-    const col = pal.ball, w = 0.05, amp = 0.02 + mv * 0.03;
-    if (side) { const a = Math.PI - (1.0 - mv * 0.85); ribbon(-0.06, shY + 0.02, a, 0.2 + mv * 0.06, w, col, flut, amp); ribbon(-0.06, shY + 0.03, a + 0.3, 0.16 + mv * 0.05, w, pal.ball2, flut + 1.3, amp); }
-    else if (back) { ribbon(0, shY + 0.03, Math.PI / 2 - 0.3 - mv * 0.3, 0.17, w, col, flut, amp); ribbon(0, shY + 0.03, Math.PI / 2 + 0.3 + mv * 0.3, 0.15, w, pal.ball2, flut + 1.3, amp); }
-    else ribbon(0.07, shY + 0.03, Math.PI / 2 - 0.35 + Math.sin(flut * 0.5) * 0.1 * mv, 0.15, w, col, flut, amp * 0.6);
-  };
-  const scarfRing = () => {
-    ctx.lineWidth = 0.035; ctx.strokeStyle = OUT; ctx.fillStyle = gloss(-0.04, shY - 0.01, 0.16, pal.ball, pal.ball2);
-    ell(side ? 0.02 : 0, shY + 0.005, side ? 0.11 : 0.145, 0.05); ctx.fill(); ctx.stroke();
-  };
-  // draw order: cloth behind, far limbs, legs, torso, near arms, cloth in front, head
-  if (style === 'king' && !back) drawCape(false);
-  if (style === 'punk' && side) scarfTails();
-  if (side) { drawArm(arms.find(a => a.back)); legs.filter(l => l.back).forEach(drawLeg); legs.filter(l => !l.back).forEach(drawLeg); drawTorso(); drawArm(arms.find(a => !a.back)); }
-  else { legs.forEach(drawLeg); drawTorso(); if (style === 'king' && back) drawCape(true); arms.forEach(drawArm); }
-  if (style === 'punk') { scarfRing(); if (!side) scarfTails(); }
-
-  // ---- head ----
-  const hy = shY - 0.29 + (p.moving ? cw * 0.012 : 0), ax = p.ao || 0;
-  ctx.lineWidth = 0.045; ctx.strokeStyle = OUT;
-  const fuseTip = [0.1 + ax * 0.6, hy - 0.47];
-  if (style === 'classic') {   // a short lit fuse curling off the top of the helmet
-    ctx.fillStyle = pal.helm2; rr(ctx, -0.055, hy - 0.33, 0.11, 0.07, 0.02); ctx.fill(); ctx.lineWidth = 0.03; ctx.stroke();
-    ctx.strokeStyle = OUT; ctx.lineWidth = 0.065; ctx.beginPath(); ctx.moveTo(0, hy - 0.33); ctx.quadraticCurveTo(ax * 0.3 - 0.02, hy - 0.45, fuseTip[0], fuseTip[1]); ctx.stroke();
-    ctx.strokeStyle = '#e3bd7e'; ctx.lineWidth = 0.035; ctx.stroke(); ctx.lineWidth = 0.045; ctx.strokeStyle = OUT;
-  } else if (style === 'punk') {             // spiky crest: fanned from the front, a mohawk in profile; springs like the antenna
-    const angs = side ? [0.35, -0.15, -0.65, -1.1] : [-0.62, 0, 0.62];
-    for (const a0 of angs) {
-      const a = a0 + ax * 1.4 * (1 - Math.abs(a0) * 0.3), len = a0 === 0 || (side && a0 === -0.15) ? 0.5 : 0.44;
-      const bx = Math.sin(a) * 0.2, by = hy - Math.cos(a) * 0.19, tx = Math.sin(a) * len, ty = hy - Math.cos(a) * len, nx = Math.cos(a) * 0.075, ny = Math.sin(a) * 0.075;
-      ctx.fillStyle = gloss(tx, ty + 0.08, 0.14, pal.ball, pal.ball2); ctx.beginPath(); ctx.moveTo(bx - nx, by - ny); ctx.lineTo(tx, ty); ctx.lineTo(bx + nx, by + ny); ctx.closePath(); ctx.fill(); ctx.stroke();
-    }
-  } else if (style === 'ninja' && !back) {   // headband ties flutter out behind the head
-    const amp = 0.02 + mv * 0.03;
-    if (side) { const a = Math.PI - (1.0 - mv * 0.85); ribbon(-0.27, hy - 0.15, a, 0.24 + mv * 0.06, 0.05, pal.band, flut, amp); ribbon(-0.27, hy - 0.14, a + 0.35, 0.19, 0.05, pal.band, flut + 1.1, amp); }
-    else { ribbon(0.2, hy - 0.14, 0.75 - mv * 0.45, 0.22, 0.05, pal.band, flut, amp); ribbon(0.2, hy - 0.13, 1.15 - mv * 0.45, 0.17, 0.05, pal.band, flut + 1.1, amp); }
-  }
-  const pods = side ? [-0.02] : back ? [-0.3, 0.3] : [-0.3, 0.3];   // ear pods (one in profile)
-  const drawPod = x => { ctx.fillStyle = gloss(x, hy, 0.09, pal.pod, pal.helm2); ell(x, hy + 0.01, side ? 0.085 : 0.06, 0.085); ctx.fill(); ctx.lineWidth = 0.03; ctx.stroke();
-    ctx.fillStyle = pal.eye; ell(x + (side ? 0 : Math.sign(x) * 0.012), hy + 0.01, side ? 0.035 : 0.022, 0.035); ctx.fill(); };
-  if (!side) pods.forEach(drawPod);
-  const hg = ctx.createRadialGradient(-0.11, hy - 0.15, 0.02, 0, hy, 0.37);
-  hg.addColorStop(0, '#ffffff'); hg.addColorStop(0.2, pal.helm); hg.addColorStop(1, pal.helm2);
-  ctx.fillStyle = hg; ctx.lineWidth = 0.045; ctx.strokeStyle = OUT; ell(0, hy, 0.305, 0.29); ctx.fill(); ctx.stroke();
-  if (side) pods.forEach(drawPod);
-  if (style === 'ninja') {                   // headband with a metal forehead plate (knot + ties when seen from behind)
-    ctx.save(); ell(0, hy, 0.305, 0.29); ctx.clip(); ctx.fillStyle = pal.band; ctx.fillRect(-0.4, hy - 0.215, 0.8, 0.085); ctx.restore();
-    ctx.strokeStyle = OUT; ctx.lineWidth = 0.03; ctx.beginPath(); ctx.ellipse(0, hy, 0.305, 0.29, 0, Math.PI * 1.17, Math.PI * 1.83); ctx.stroke();
-    if (!back) {
-      const px = side ? 0.13 : -0.075, pw = side ? 0.12 : 0.15;
-      ctx.fillStyle = gloss(px + 0.03, hy - 0.2, 0.1, '#e9eef6', '#7d8aa0'); rr(ctx, px, hy - 0.225, pw, 0.1, 0.025); ctx.fill(); ctx.lineWidth = 0.025; ctx.stroke();
-      ctx.strokeStyle = '#3d4a63'; ctx.lineWidth = 0.016; ctx.beginPath(); ctx.moveTo(px + pw * 0.3, hy - 0.2); ctx.lineTo(px + pw * 0.7, hy - 0.15); ctx.moveTo(px + pw * 0.7, hy - 0.2); ctx.lineTo(px + pw * 0.3, hy - 0.15); ctx.stroke();
-    } else {
-      const amp = 0.02 + mv * 0.03;
-      ribbon(0, hy - 0.17, Math.PI / 2 - 0.8 - mv * 0.3, 0.34, 0.05, pal.band, flut, amp); ribbon(0, hy - 0.17, Math.PI / 2 + 0.8 + mv * 0.3, 0.3, 0.05, pal.band, flut + 1.1, amp);
-      ctx.fillStyle = pal.band; ctx.strokeStyle = OUT; ctx.lineWidth = 0.03; circ(0, hy - 0.17, 0.045); ctx.fill(); ctx.stroke();
-    }
-  }
-  if (!back) {   // the visor: dark glass with glowing eyes
-    const fg = ctx.createLinearGradient(0, hy - 0.13, 0, hy + 0.16); fg.addColorStop(0, '#22325a'); fg.addColorStop(0.55, '#0d1430'); fg.addColorStop(1, '#04060f');
-    ctx.fillStyle = fg; if (side) rr(ctx, 0.0, hy - 0.12, 0.28, 0.28, 0.11); else rr(ctx, -0.205, hy - 0.12, 0.41, 0.28, 0.12);
-    ctx.fill(); ctx.lineWidth = 0.04; ctx.strokeStyle = pal.helm2; ctx.stroke();
-    ctx.save(); ctx.clip(); ctx.fillStyle = 'rgba(255,255,255,0.13)'; ctx.beginPath(); ctx.moveTo(-0.2, hy - 0.13); ctx.lineTo(-0.08, hy - 0.13); ctx.lineTo(-0.2, hy + 0.17); ctx.lineTo(-0.32, hy + 0.17); ctx.fill(); ctx.restore();
-    let danger = false;
-    if (p.alive && G.danger && !p.calm) { const j = idx(Math.round(p.x), Math.round(p.y)); danger = j >= 0 && j < N && G.danger[j] < 1.2; }
-    const blink = Math.sin(G.t * 1.3 + p.bob * 3) > 0.985;
-    const mode = !p.alive ? 'dead' : dance ? 'happy' : danger ? 'worried' : blink ? 'blink' : 'normal';
-    const look = idle && p.alive ? Math.sin(G.t * 0.8 + p.bob) * 0.015 : 0;
-    const eyesX = side ? [0.155] : [-0.08, 0.08], ey = hy + 0.03;
-    ctx.fillStyle = ctx.strokeStyle = pal.eye; ctx.lineWidth = 0.032;
-    for (const e0 of eyesX) {
-      const ex = e0 + look, sg = side ? -1 : Math.sign(e0);
-      if (mode === 'normal') {
-        if (style === 'ninja') { ctx.beginPath(); ctx.moveTo(ex + sg * 0.06, ey - 0.045); ctx.lineTo(ex - sg * 0.055, ey - 0.01); ctx.lineTo(ex - sg * 0.05, ey + 0.025); ctx.lineTo(ex + sg * 0.06, ey + 0.01); ctx.closePath(); ctx.fill(); }
-        else { rr(ctx, ex - 0.034, ey - 0.055, 0.068, 0.105, 0.032); ctx.fill(); ctx.beginPath(); ctx.moveTo(ex - sg * 0.05, ey - 0.08); ctx.lineTo(ex + sg * 0.05, ey - 0.095); ctx.lineTo(ex + sg * 0.05, ey - 0.075); ctx.lineTo(ex - sg * 0.05, ey - 0.063); ctx.closePath(); ctx.fill(); }
-      } else if (mode === 'worried') { ell(ex, ey + 0.01, 0.04, 0.046); ctx.fill(); }
-      else if (mode === 'happy') { ctx.beginPath(); ctx.arc(ex, ey + 0.03, 0.045, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke(); }
-      else if (mode === 'blink') { ctx.beginPath(); ctx.moveTo(ex - 0.04, ey); ctx.lineTo(ex + 0.04, ey); ctx.stroke(); }
-      else { ctx.beginPath(); ctx.moveTo(ex - 0.035, ey - 0.035); ctx.lineTo(ex + 0.035, ey + 0.035); ctx.moveTo(ex + 0.035, ey - 0.035); ctx.lineTo(ex - 0.035, ey + 0.035); ctx.stroke(); }
-    }
-    if (mode === 'happy') { ctx.beginPath(); ctx.arc(side ? 0.15 : 0, hy + 0.095, 0.05, Math.PI * 0.15, Math.PI * 0.85); ctx.stroke(); }
-    ctx.strokeStyle = OUT;
-    if (mode === 'worried') { ctx.fillStyle = '#9fe6ff'; ctx.beginPath(); ctx.moveTo(0.27, hy - 0.1); ctx.quadraticCurveTo(0.31, hy - 0.02, 0.27, hy); ctx.quadraticCurveTo(0.23, hy - 0.02, 0.27, hy - 0.1); ctx.fill(); }
-  }
-  ctx.fillStyle = 'rgba(255,255,255,0.95)'; ell(-0.13, hy - 0.19, 0.085, 0.045, -0.6); ctx.fill();
-  ctx.strokeStyle = 'rgba(140,185,255,0.5)'; ctx.lineWidth = 0.022; ctx.beginPath(); ctx.arc(0, hy, 0.27, 0.12 * Math.PI, 0.5 * Math.PI); ctx.stroke();
-  if (style === 'king') {                    // crown that wobbles on the helmet
-    ctx.save(); ctx.translate(side ? -0.03 : 0, hy - 0.22); ctx.rotate(ax * 0.9); if (side) ctx.scale(0.8, 1);
-    ctx.fillStyle = gloss(-0.05, -0.1, 0.22, '#ffe066', '#b37400'); ctx.strokeStyle = OUT; ctx.lineWidth = 0.035; ctx.beginPath();
-    ctx.moveTo(-0.17, 0.05); ctx.lineTo(-0.2, -0.16); ctx.lineTo(-0.09, -0.07); ctx.lineTo(0, -0.21); ctx.lineTo(0.09, -0.07); ctx.lineTo(0.2, -0.16); ctx.lineTo(0.17, 0.05);
-    ctx.quadraticCurveTo(0, 0.1, -0.17, 0.05); ctx.closePath(); ctx.fill(); ctx.stroke();
-    for (const [gx, gy] of [[-0.2, -0.16], [0, -0.21], [0.2, -0.16]]) { ctx.fillStyle = '#fff6c8'; circ(gx, gy, 0.03); ctx.fill(); ctx.lineWidth = 0.02; ctx.stroke(); }
-    ctx.fillStyle = gloss(0, 0.0, 0.05, '#ff4d6d', '#8a0f2a'); ell(0, 0.005, 0.04, 0.032); ctx.fill(); ctx.stroke();
-    if (!side) { ctx.fillStyle = gloss(0, 0, 0.04, pal.ball, pal.ball2); for (const gx of [-0.11, 0.11]) { circ(gx, 0.015, 0.024); ctx.fill(); } }
-    ctx.restore();
-  }
+  ctx.scale(sc * (2 - q), sc * q);
+  castPic(p.pal.style, dance ? 0 : p.face, dance ? 9 : p.moving ? 1 + (Math.floor(p.walk) & 1) : 0, p.pal.helm, p.pal.eye);
   ctx.restore();
-  if (p.alive) {
-    const k = T * sc, base = cy + T * 0.36 + lift * T;
-    const mx = f === 1 ? -1 : 1;
-    if (style === 'classic') {   // the fuse spark, drawn last so it sits on top
-      const sx = cx + fuseTip[0] * k * mx, sy = base + fuseTip[1] * k, fl = 0.8 + 0.3 * Math.sin(G.t * 37 + p.bob) * Math.sin(G.t * 23);
-      ctx.fillStyle = '#fff6c8'; circ(sx, sy, T * 0.035 * fl * sc); ctx.fill();
-      glow(sx, sy, T * 0.3 * fl, glowOf(pal.ball), 0.7);
-    }
-    if (!back && style !== 'ninja') glow(cx + (side ? 0.155 : 0) * k * mx, base + (hy + 0.03) * k, T * 0.26, glowOf(pal.eye), 0.35);
-    if (style === 'punk') glow(cx + ax * k * mx * 0.6, base + (hy - 0.4) * k, T * 0.36, glowOf(pal.ball), 0.4);
-    else if (style === 'king') glow(cx, base + (hy - 0.35) * k, T * 0.34, glowOf('#ffe066'), 0.45 + 0.15 * Math.sin(G.t * 5 + p.bob));
-    else if (style === 'ninja' && !back) glow(cx + (side ? 0.155 : 0) * k * mx, base + (hy + 0.035) * k, T * 0.3, glowOf(pal.eye), 0.55);
-    if (p.shieldT > 0 && (p.shieldT > 3 || Math.floor(G.t * 10) % 2)) glow(cx, cy - T * 0.15, T * 0.95, glowOf('#3df5ff'), 0.45 + 0.1 * Math.sin(G.t * 8));
-  }
+  if (p.alive && p.shieldT > 0 && (p.shieldT > 3 || Math.floor(G.t * 10) % 2)) glow(cx, cy - T * 0.15, T * 0.95, glowOf('#3df5ff'), 0.45 + 0.1 * Math.sin(G.t * 8));
 }
-function eyes(y, sp, r, dx, dy, white, angry) {
-  for (const s of [-1, 1]) {
-    ctx.fillStyle = white || '#fff'; ell(s * sp, y, r, r * 1.15); ctx.fill(); ctx.lineWidth = 0.03; ctx.stroke();
-    ctx.fillStyle = OUT; circ(s * sp + dx * r * 0.42, y + dy * r * 0.42 + r * 0.1, r * 0.52); ctx.fill();
-    if (angry) { ctx.lineWidth = 0.04; ctx.beginPath(); ctx.moveTo(s * (sp + r * 1.1), y - r * 1.4); ctx.lineTo(s * (sp - r * 0.8), y - r * 0.8); ctx.stroke(); }
-  }
-}
-function grad(c0, c1, c2, y, r) { const g = ctx.createRadialGradient(-r * 0.3, y - r * 0.35, r * 0.05, 0, y, r * 1.05); g.addColorStop(0, c0); g.addColorStop(0.5, c1); g.addColorStop(1, c2); return g; }
-const ENEMY_DRAW = {
-  jefe(t, dx, dy) {   // the Bomb King: a black bomb with a lit fuse, gold band and a tilted crown
-    const y = -0.4 - Math.abs(Math.sin(t * 4)) * 0.04;
-    ctx.strokeStyle = '#f0cf96'; ctx.lineWidth = 0.05; ctx.beginPath(); ctx.moveTo(0, y - 0.36); ctx.quadraticCurveTo(0.03, y - 0.5, 0.14, y - 0.53); ctx.stroke();
-    ctx.strokeStyle = OUT; ctx.lineWidth = 0.045;
-    ctx.fillStyle = grad('#5a6390', '#1b1f38', '#07080f', y, 0.36); circ(0, y, 0.35); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#ffcf3a'; ctx.fillRect(-0.1, y - 0.42, 0.2, 0.07); ctx.strokeRect(-0.1, y - 0.42, 0.2, 0.07);
-    ctx.save(); ctx.beginPath(); circ(0, y, 0.35); ctx.clip(); ctx.fillStyle = '#ffcf3a'; ctx.fillRect(-0.4, y + 0.12, 0.8, 0.06); ctx.restore();
-    ctx.fillStyle = 'rgba(255,255,255,0.45)'; ell(-0.14, y - 0.17, 0.08, 0.05, -0.6); ctx.fill();
-    const f = 0.8 + 0.3 * Math.sin(t * 31);
-    ctx.fillStyle = '#ff8a1e'; circ(0.14, y - 0.53, 0.06 * f); ctx.fill(); ctx.fillStyle = '#fff3b0'; circ(0.14, y - 0.53, 0.03 * f); ctx.fill();
-    ctx.save(); ctx.translate(-0.16, y - 0.3); ctx.rotate(-0.4); ctx.fillStyle = '#ffd23f'; ctx.beginPath();
-    ctx.moveTo(-0.1, 0); ctx.lineTo(-0.11, -0.14); ctx.lineTo(-0.05, -0.07); ctx.lineTo(0, -0.16); ctx.lineTo(0.05, -0.07); ctx.lineTo(0.11, -0.14); ctx.lineTo(0.1, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#ff3b6b'; circ(0, -0.04, 0.022); ctx.fill(); ctx.restore();
-    ctx.strokeStyle = '#ff3b3b'; ctx.lineWidth = 0.04; ctx.beginPath(); ctx.moveTo(-0.2, y - 0.16); ctx.lineTo(-0.05, y - 0.1); ctx.moveTo(0.2, y - 0.16); ctx.lineTo(0.05, y - 0.1); ctx.stroke(); ctx.strokeStyle = OUT;
-    eyes(y - 0.03, 0.12, 0.075, dx, dy, '#fff', true);
-    ctx.fillStyle = OUT; ctx.beginPath(); ctx.moveTo(-0.15, y + 0.08); ctx.quadraticCurveTo(0, y + 0.22, 0.15, y + 0.08); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#fff'; for (const xx of [-0.09, 0, 0.09]) { ctx.beginPath(); ctx.moveTo(xx - 0.03, y + 0.09); ctx.lineTo(xx + 0.03, y + 0.09); ctx.lineTo(xx, y + 0.14); ctx.fill(); }
-  },
-  escorpion(t, dx, dy) {   // desert boss: sand scorpion with claws and a curled stinger
-    const y = -0.32 - Math.abs(Math.sin(t * 5)) * 0.02;
-    ctx.strokeStyle = '#8a5a1a'; ctx.lineWidth = 0.05;
-    for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(s * 0.15, y + 0.05 + i * 0.07); ctx.lineTo(s * 0.34, y + 0.12 + i * 0.09 + Math.sin(t * 12 + i) * 0.02); ctx.stroke(); }
-    ctx.strokeStyle = OUT; ctx.lineWidth = 0.045;
-    ctx.fillStyle = '#c9862a'; for (let i = 0; i < 5; i++) { const a = -0.6 - i * 0.55, r = 0.3; circ(Math.cos(a) * 0.05, y - 0.05 + Math.sin(a) * r * (0.6 + i * 0.12), 0.07 - i * 0.006); ctx.fill(); ctx.stroke(); }
-    ctx.fillStyle = '#3a1a08'; ctx.beginPath(); ctx.moveTo(0.02, y - 0.5); ctx.lineTo(0.12, y - 0.42); ctx.lineTo(0.0, y - 0.38); ctx.closePath(); ctx.fill();
-    for (const s of [-1, 1]) { ctx.fillStyle = '#d9962e'; ell(s * 0.3, y - 0.06, 0.1, 0.08); ctx.fill(); ctx.stroke(); }
-    ctx.fillStyle = grad('#ffd889', '#e8a030', '#8a5414', y, 0.3); ell(0, y, 0.27, 0.22); ctx.fill(); ctx.stroke();
-    eyes(y - 0.03, 0.1, 0.06, dx, dy, '#fff', true);
-    ctx.fillStyle = OUT; ctx.beginPath(); ctx.moveTo(-0.1, y + 0.08); ctx.quadraticCurveTo(0, y + 0.16, 0.1, y + 0.08); ctx.closePath(); ctx.fill();
-  },
-  yeti(t, dx, dy) {   // snow boss: a white furry brute with horns
-    const y = -0.44 - Math.abs(Math.sin(t * 3)) * 0.03, sw = Math.sin(t * 4) * 0.06;
-    ctx.fillStyle = '#e8f2ff'; for (const s of [-1, 1]) { ell(s * 0.33, y + 0.12 + s * sw, 0.09, 0.2); ctx.fill(); ctx.stroke(); }
-    ctx.fillStyle = '#efe2c4'; for (const s of [-1, 1]) { ctx.beginPath(); ctx.moveTo(s * 0.16, y - 0.28); ctx.quadraticCurveTo(s * 0.34, y - 0.42, s * 0.3, y - 0.52); ctx.lineTo(s * 0.22, y - 0.3); ctx.closePath(); ctx.fill(); ctx.stroke(); }
-    ctx.fillStyle = grad('#ffffff', '#e2eefc', '#9fb6d6', y, 0.38); circ(0, y, 0.34); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#7cc8ff'; ell(0, y + 0.03, 0.2, 0.17); ctx.fill();
-    eyes(y - 0.01, 0.09, 0.06, dx, dy, '#fff', true);
-    ctx.fillStyle = OUT; ctx.beginPath(); ctx.moveTo(-0.11, y + 0.09); ctx.quadraticCurveTo(0, y + 0.18, 0.11, y + 0.09); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#fff'; for (const xx of [-0.06, 0.06]) { ctx.beginPath(); ctx.moveTo(xx - 0.025, y + 0.095); ctx.lineTo(xx + 0.025, y + 0.095); ctx.lineTo(xx, y + 0.14); ctx.fill(); }
-  },
-  dragon(t, dx, dy) {   // volcano boss: a red dragon with wings and horns
-    const y = -0.42 - Math.abs(Math.sin(t * 3)) * 0.03, fl = Math.sin(t * 7) * 0.12;
-    ctx.fillStyle = '#9a1f12'; for (const s of [-1, 1]) { ctx.beginPath(); ctx.moveTo(s * 0.2, y - 0.05); ctx.lineTo(s * 0.55, y - 0.3 - fl); ctx.lineTo(s * 0.5, y + 0.05); ctx.lineTo(s * 0.4, y - 0.02); ctx.lineTo(s * 0.32, y + 0.12); ctx.closePath(); ctx.fill(); ctx.stroke(); }
-    ctx.fillStyle = '#efe2c4'; for (const s of [-1, 1]) { ctx.beginPath(); ctx.moveTo(s * 0.12, y - 0.26); ctx.lineTo(s * 0.22, y - 0.48); ctx.lineTo(s * 0.2, y - 0.24); ctx.closePath(); ctx.fill(); ctx.stroke(); }
-    ctx.fillStyle = grad('#ff9a6a', '#e83a1a', '#7a1008', y, 0.34); circ(0, y, 0.3); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#ffcf8a'; ell(0, y + 0.13, 0.16, 0.11); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = OUT; circ(-0.05, y + 0.11, 0.02); ctx.fill(); circ(0.05, y + 0.11, 0.02); ctx.fill();
-    eyes(y - 0.08, 0.1, 0.06, dx, dy, '#ffe56b', true);
-  },
-  globo(t, dx, dy) {
-    const y = -0.45 + Math.sin(t * 3) * 0.04;
-    ctx.strokeStyle = '#5a3a2a'; ctx.lineWidth = 0.025; ctx.beginPath(); ctx.moveTo(0, y + 0.34); ctx.quadraticCurveTo(0.07, y + 0.4, 0, y + 0.47); ctx.stroke();
-    ctx.fillStyle = grad('#ffd5a8', '#ff8a3d', '#cf3f14', y, 0.34); ctx.strokeStyle = OUT; ctx.lineWidth = 0.045; ell(0, y, 0.33, 0.35); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#cf3f14'; ctx.beginPath(); ctx.moveTo(-0.05, y + 0.38); ctx.lineTo(0.05, y + 0.38); ctx.lineTo(0, y + 0.33); ctx.fill();
-    eyes(y - 0.05, 0.11, 0.075, dx, dy);
-    ctx.lineWidth = 0.035; ctx.beginPath(); ctx.arc(0, y + 0.09, 0.08, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
-    ctx.fillStyle = 'rgba(255,80,120,0.5)'; ell(-0.2, y + 0.08, 0.05, 0.03); ctx.fill(); ell(0.2, y + 0.08, 0.05, 0.03); ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.6)'; ell(-0.15, y - 0.21, 0.07, 0.04, -0.6); ctx.fill();
-  },
-  gota(t, dx, dy) {
-    const q = Math.sin(t * 6) * 0.06; ctx.save(); ctx.scale(1 + q, 1 - q);
-    ctx.beginPath(); ctx.moveTo(0, -0.74); ctx.bezierCurveTo(0.14, -0.52, 0.34, -0.32, 0.33, -0.16);
-    ctx.bezierCurveTo(0.32, 0.02, 0.18, 0.02, 0, 0.02); ctx.bezierCurveTo(-0.18, 0.02, -0.32, 0.02, -0.33, -0.16); ctx.bezierCurveTo(-0.34, -0.32, -0.14, -0.52, 0, -0.74);
-    ctx.fillStyle = grad('#c8ecff', '#3fa9ff', '#1557b8', -0.25, 0.4); ctx.fill(); ctx.stroke();
-    eyes(-0.24, 0.1, 0.07, dx, dy);
-    ctx.fillStyle = OUT; ell(0, -0.08, 0.04, 0.035); ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.65)'; ell(-0.13, -0.44, 0.05, 0.09, 0.4); ctx.fill();
-    ctx.restore();
-  },
-  murci(t, dx, dy) {
-    const y = -0.5 + Math.sin(t * 5) * 0.06, fl = Math.sin(t * 24) * 0.5;
-    for (const s of [-1, 1]) {
-      ctx.save(); ctx.translate(s * 0.14, y); ctx.rotate(s * fl * 0.6);
-      ctx.beginPath(); ctx.moveTo(0, -0.02); ctx.quadraticCurveTo(s * 0.25, -0.28, s * 0.46, -0.06); ctx.quadraticCurveTo(s * 0.36, -0.02, s * 0.34, 0.08);
-      ctx.quadraticCurveTo(s * 0.26, 0.0, s * 0.19, 0.1); ctx.quadraticCurveTo(s * 0.1, 0.0, 0, 0.08); ctx.closePath();
-      ctx.fillStyle = '#5b25a6'; ctx.fill(); ctx.stroke(); ctx.restore();
-    }
-    ctx.fillStyle = '#7a3fd0';
-    for (const s of [-1, 1]) { ctx.beginPath(); ctx.moveTo(s * 0.06, y - 0.17); ctx.lineTo(s * 0.17, y - 0.34); ctx.lineTo(s * 0.19, y - 0.12); ctx.closePath(); ctx.fill(); ctx.stroke(); }
-    ctx.fillStyle = grad('#d9b8ff', '#a55cff', '#5a22a8', y, 0.24); circ(0, y, 0.23); ctx.fill(); ctx.stroke();
-    eyes(y - 0.03, 0.085, 0.06, dx, dy, '#fff36b', true);
-    ctx.fillStyle = '#fff'; for (const s of [-1, 1]) { ctx.beginPath(); ctx.moveTo(s * 0.03, y + 0.1); ctx.lineTo(s * 0.07, y + 0.1); ctx.lineTo(s * 0.05, y + 0.17); ctx.fill(); }
-  },
-  chispa(t, dx, dy) {
-    const y = -0.42;
-    ctx.save(); ctx.translate(0, y); ctx.rotate(t * 2.5);
-    ctx.beginPath();
-    for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2, r = i % 2 ? 0.22 : 0.37; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
-    ctx.closePath(); ctx.fillStyle = grad('#fffbe0', '#ffd23f', '#ff8a1a', 0, 0.37); ctx.fill(); ctx.stroke(); ctx.restore();
-    eyes(y - 0.02, 0.09, 0.065, dx, dy, '#fff', true);
-    ctx.lineWidth = 0.035; ctx.beginPath(); ctx.moveTo(-0.07, y + 0.12); ctx.lineTo(-0.02, y + 0.09); ctx.lineTo(0.02, y + 0.12); ctx.lineTo(0.07, y + 0.09); ctx.stroke();
-  },
-  fantasma(t, dx, dy) {
-    const y = -0.45 + Math.sin(t * 2.5) * 0.05; ctx.globalAlpha *= 0.9;
-    ctx.beginPath(); ctx.moveTo(-0.3, y + 0.3); ctx.lineTo(-0.3, y - 0.05); ctx.arc(0, y - 0.05, 0.3, Math.PI, 0); ctx.lineTo(0.3, y + 0.3);
-    for (let i = 0; i < 4; i++) { const x0 = 0.3 - i * 0.15; ctx.quadraticCurveTo(x0 - 0.075, y + 0.3 + (i % 2 ? -0.08 : 0.08) * Math.sin(t * 6), x0 - 0.15, y + 0.3); }
-    ctx.closePath(); ctx.fillStyle = grad('#ffffff', '#e6ecff', '#9aa8de', y, 0.36); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = OUT; ell(-0.1 + dx * 0.04, y - 0.06 + dy * 0.03, 0.05, 0.08); ctx.fill(); ell(0.1 + dx * 0.04, y - 0.06 + dy * 0.03, 0.05, 0.08); ctx.fill();
-    ell(dx * 0.03, y + 0.1, 0.05, 0.045); ctx.fill();
-  },
-  ojo(t, dx, dy) {
-    const y = -0.48 + Math.sin(t * 3) * 0.05, fl = Math.sin(t * 18) * 0.4;
-    for (const s of [-1, 1]) { ctx.save(); ctx.translate(s * 0.24, y); ctx.rotate(s * fl); ctx.beginPath(); ctx.ellipse(s * 0.14, -0.04, 0.16, 0.07, s * -0.4, 0, 7); ctx.fillStyle = '#c9f7dd'; ctx.fill(); ctx.stroke(); ctx.restore(); }
-    ctx.fillStyle = grad('#ffffff', '#f2f5f7', '#b8c4cc', y, 0.3); circ(0, y, 0.29); ctx.fill(); ctx.stroke();
-    ctx.strokeStyle = 'rgba(220,40,60,0.55)'; ctx.lineWidth = 0.02; ctx.beginPath(); ctx.moveTo(-0.26, y + 0.05); ctx.lineTo(-0.16, y + 0.02); ctx.lineTo(-0.12, y + 0.08); ctx.moveTo(0.24, y - 0.1); ctx.lineTo(0.15, y - 0.06); ctx.stroke();
-    const ix = dx * 0.1, iy = y + dy * 0.09;
-    ctx.fillStyle = grad('#b4ffd2', '#3ddc84', '#0d7a3e', iy, 0.14); circ(ix, iy, 0.14); ctx.fill(); ctx.strokeStyle = OUT; ctx.lineWidth = 0.03; ctx.stroke();
-    ctx.fillStyle = OUT; circ(ix, iy, 0.065); ctx.fill(); ctx.fillStyle = '#fff'; circ(ix - 0.04, iy - 0.04, 0.025); ctx.fill();
-  },
-  diablo(t, dx, dy) {
-    const y = -0.42 - Math.abs(Math.sin(t * 7)) * 0.05;
-    ctx.strokeStyle = OUT; ctx.lineWidth = 0.035; ctx.beginPath(); ctx.moveTo(0.22, y + 0.15); ctx.quadraticCurveTo(0.42, y + 0.2, 0.38, y - 0.05); ctx.stroke();
-    ctx.fillStyle = '#ff4d4d'; ctx.beginPath(); ctx.moveTo(0.38, y - 0.13); ctx.lineTo(0.44, y - 0.02); ctx.lineTo(0.32, y - 0.03); ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#fff1c9';
-    for (const s of [-1, 1]) { ctx.beginPath(); ctx.moveTo(s * 0.12, y - 0.24); ctx.quadraticCurveTo(s * 0.3, y - 0.3, s * 0.3, y - 0.48); ctx.quadraticCurveTo(s * 0.22, y - 0.34, s * 0.2, y - 0.2); ctx.closePath(); ctx.fill(); ctx.stroke(); }
-    ctx.fillStyle = grad('#ffb0a0', '#ff4d4d', '#9e0f24', y, 0.32); circ(0, y, 0.31); ctx.fill(); ctx.stroke();
-    eyes(y - 0.05, 0.11, 0.07, dx, dy, '#ffe96b', true);
-    ctx.fillStyle = OUT; ctx.beginPath(); ctx.arc(0, y + 0.08, 0.13, 0.1 * Math.PI, 0.9 * Math.PI); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#fff'; for (const s of [-1, 1]) { ctx.beginPath(); ctx.moveTo(s * 0.04, y + 0.12); ctx.lineTo(s * 0.09, y + 0.12); ctx.lineTo(s * 0.065, y + 0.17); ctx.fill(); }
-  },
-  calavera(t, dx, dy) {
-    const y = -0.47 + Math.sin(t * 4) * 0.05 + (Math.random() - 0.5) * 0.01;
-    ctx.fillStyle = grad('#ffffff', '#f3ead8', '#a99c84', y, 0.32);
-    rr(ctx, -0.17, y + 0.06, 0.34, 0.17, 0.06); ctx.fill(); ctx.stroke();
-    circ(0, y - 0.04, 0.29); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = OUT; ell(-0.11, y - 0.03, 0.08, 0.09); ctx.fill(); ell(0.11, y - 0.03, 0.08, 0.09); ctx.fill();
-    ctx.fillStyle = '#ff3b3b'; circ(-0.11 + dx * 0.03, y - 0.03 + dy * 0.03, 0.03); ctx.fill(); circ(0.11 + dx * 0.03, y - 0.03 + dy * 0.03, 0.03); ctx.fill();
-    ctx.fillStyle = OUT; ctx.beginPath(); ctx.moveTo(0, y + 0.05); ctx.lineTo(-0.035, y + 0.11); ctx.lineTo(0.035, y + 0.11); ctx.fill();
-    ctx.lineWidth = 0.025; ctx.beginPath(); for (const x of [-0.08, 0, 0.08]) { ctx.moveTo(x, y + 0.15); ctx.lineTo(x, y + 0.23); } ctx.stroke();
-  },
-};
 function drawEnemy(e) {
   if (e.under && e.alive) {   // burrowed: a moving mound of sand (3D and flat views alike)
     onBoard(e.x, e.y, true);
@@ -2743,37 +2381,29 @@ function drawEnemy(e) {
     ctx.fillStyle = '#e8c27a'; ell(cx - T * 0.08, cy - T * 0.05, T * 0.24 * k, T * 0.1 * k); ctx.fill();
     return;
   }
-  if (F3) return;   // the enemies are 3D models (js/chars3d.js)
+  if (F3) return;
   const cx = SX(e.x), cy = SY(e.y), big = e.def.boss ? 1.75 : 1;
-  let a = 1, sx = 1, sy = 1;
   if (!e.alive) { drawEnemyBurning(e, cx, cy, big); return; }
-  if (e.spawnT > 0) { const k = 1 - e.spawnT / 0.9; sx = sy = Math.max(0.05, k); a = 0.5 + 0.5 * Math.sin(G.t * 30); }
+  let a = 1, sc = 1;
+  if (e.spawnT > 0) { sc = Math.max(0.05, 1 - e.spawnT / 0.9); a = 0.5 + 0.5 * Math.sin(G.t * 30); }
   if (e.hitT > 0 && Math.floor(G.t * 20) % 2) a *= 0.35;
-  ctx.save(); ctx.translate(cx, cy + T * 0.3); ctx.scale(T * big, T * big);
-  ctx.globalAlpha = 0.28 * a; ctx.fillStyle = '#000'; ell(0, 0.02, 0.26 * sx, 0.08); ctx.fill();
-  ctx.globalAlpha = a; ctx.scale(sx, sy);
-  ctx.lineWidth = 0.045; ctx.strokeStyle = OUT; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-  const d = DIRS[e.di];
-  ENEMY_DRAW[e.def.id](G.t + e.bob, d[0], d[1]);
+  ctx.save(); ctx.translate(cx, cy + T * 0.18); ctx.scale(T * sc, T * sc);
+  ctx.globalAlpha = 0.28 * a; ctx.fillStyle = '#000'; ell(0, 0, 0.28 * big, 0.13 * big); ctx.fill();
+  ctx.globalAlpha = a; ctx.translate(0, -Math.abs(Math.sin(G.t * 4 + e.bob)) * 0.045);
+  castPic(e.def.id, e.di, Math.floor(G.t * 4 + e.bob) & 1, e.def.col);
   ctx.restore();
-  if (e.def.id === 'chispa') glow(cx, cy - T * 0.12, T * 0.75, SPR.yellow, 0.35);
-  else if (e.def.id === 'calavera') glow(cx, cy - T * 0.15, T * 0.6, glowOf('#ff3b3b'), 0.3);
-  else if (e.def.boss) glow(cx, cy - T * 0.5, T * 1.4, glowOf(e.def.col), 0.35 + 0.1 * Math.sin(G.t * 5));
-  if (e.frozen) glow(cx, cy - T * 0.3, T * 1.1, glowOf('#9fd8ff'), 0.55);
+  if (e.def.boss) glow(cx, cy - T * 0.5, T * 1.4, glowOf(e.def.col), 0.25 + 0.08 * Math.sin(G.t * 5));
+  if (e.frozen) glow(cx, cy - T * 0.3, T * 1.1 * big, glowOf('#9fd8ff'), 0.55);
 }
 // Burning up: a white-hot flash, then the body scorches orange to charcoal, shudders, and crumbles into ash.
 const ENEMY_BURN = 1.15, burnCv = document.createElement('canvas'), burnCtx = burnCv.getContext('2d');
 function drawEnemyBurning(e, cx, cy, big) {
   const t = e.deadT; if (t >= ENEMY_BURN) return;
-  const S = Math.min(512, Math.ceil(T * big * 1.6 * DPR * 1.2));
+  const B = 1.8 * big, S = Math.min(512, Math.ceil(T * B * DPR * 1.2));   // the picture, on a canvas of its own: B tiles, S pixels
   if (burnCv.width !== S) burnCv.width = burnCv.height = S;
   burnCtx.setTransform(1, 0, 0, 1, 0, 0); burnCtx.globalCompositeOperation = 'source-over'; burnCtx.globalAlpha = 1; burnCtx.clearRect(0, 0, S, S);
   const keep = ctx; ctx = burnCtx;
-  try {
-    ctx.setTransform(S / 1.6, 0, 0, S / 1.6, S / 2, S * 1.1 / 1.6);
-    ctx.lineWidth = 0.045; ctx.strokeStyle = OUT; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-    const d = DIRS[e.di]; ENEMY_DRAW[e.def.id](e.bob + Math.min(t, 0.12), d[0], d[1]);   // the pose freezes as it burns
-  } finally { ctx = keep; }
+  try { ctx.setTransform(S / B, 0, 0, S / B, S / 2, S * 0.84); castPic(e.def.id, e.di, Math.floor(e.bob) & 1, e.def.col); } finally { ctx = keep; }   // the pose freezes as it burns
   // scorch: white flash → orange → charcoal
   const flash = Math.max(0, 1 - t / 0.1), scorch = Math.min(1, Math.max(0, (t - 0.05) / 0.4));
   burnCtx.setTransform(1, 0, 0, 1, 0, 0); burnCtx.globalCompositeOperation = 'source-atop';
@@ -2784,10 +2414,10 @@ function drawEnemyBurning(e, cx, cy, big) {
   // body: shudders while burning, then slumps and crumbles away
   const crumble = Math.max(0, (t - 0.55) / (ENEMY_BURN - 0.55)), shake = t > 0.08 && t < 0.6 ? Math.sin(t * 70) * 0.025 : 0;
   const sx = 1 + crumble * 0.3, sy = (1 - Math.min(0.1, t * 0.2)) * (1 - crumble * 0.85), a = crumble > 0.4 ? 1 - (crumble - 0.4) / 0.6 : 1;
-  ctx.save(); ctx.translate(cx, cy + T * 0.3); ctx.scale(T * big, T * big);
-  ctx.globalAlpha = 0.28 * a; ctx.fillStyle = '#000'; ell(0, 0.02, 0.26 * sx, 0.08); ctx.fill();
-  ctx.globalAlpha = a; ctx.translate(shake, 0); ctx.scale(sx, sy);
-  ctx.drawImage(burnCv, 0, 0, S, S, -0.8, -1.1, 1.6, 1.6);
+  ctx.save(); ctx.translate(cx, cy + T * 0.18); ctx.scale(T, T);
+  ctx.globalAlpha = 0.28 * a; ctx.fillStyle = '#000'; ell(0, 0, 0.28 * big * sx, 0.13 * big); ctx.fill();
+  ctx.globalAlpha = a; ctx.translate(shake * big, 0); ctx.scale(sx, sy);
+  ctx.drawImage(burnCv, 0, 0, S, S, -B / 2, -B * 0.84, B, B);
   ctx.restore(); ctx.globalAlpha = 1;
   const fire = t < 0.7 ? (t < 0.08 ? t / 0.08 : 1 - (t - 0.08) / 0.62) : 0;
   if (flash > 0) glow(cx, cy - T * 0.15, T * 0.9 * big, SPR.white, flash * 0.8);
@@ -2840,15 +2470,7 @@ function drawMarkers() {
   ctx.lineWidth = 4; ctx.strokeText('TÚ', x, y - T * 0.24); ctx.fillStyle = '#fff'; ctx.fillText('TÚ', x, y - T * 0.24);
   ctx.globalAlpha = 1;
 }
-let AVATARS = [];
-function avatar(pal, px = 128, extra) {
-  const c = mk(px, px), saved = [ctx, T, FX, FY];
-  ctx = c.getContext('2d'); T = px * 0.6; FX = px / 2 - T / 2; FY = px * 0.95 - 0.84 * T;
-  drawBomber(Object.assign({ pal, x: 0, y: 0, alive: true, face: 0, moving: false, walk: 0, bob: 1, inv: 0, shieldT: 0, winner: false, human: false, calm: true }, extra));
-  glows.length = 0;
-  [ctx, T, FX, FY] = saved;
-  return c.toDataURL();
-}
+const AVATARS = PALS.map((p, i) => `icons/bomber-${i}.webp?v=1`);   // their portraits
 
 // ================= UI =================
 function show(id) { for (const s of document.querySelectorAll('.screen')) s.hidden = s.id !== id; }
@@ -2987,7 +2609,7 @@ function act(a, el) {
   const level = a === 'adventure' || a === 'continue', fight = a === 'battleStart';
   if (level || fight) {   // a game also waits a moment for its models: the enemies' and its world's
     const id = fight ? store.get('bworld', 'random') : a === 'continue' ? worldForStage(store.get('lastStage', 1)).id : 'forest';
-    const due = booting ? [] : [level && F3 && F3.awaitFoes(5000), B3 && B3.awaitWorld(id, 5000)].filter(Boolean);
+    const due = booting ? [] : [F3 && F3.awaitCast(5000, level), B3 && B3.awaitWorld(id, 5000)].filter(Boolean);
     if (booting || due.length) { bootHold(null); bootHold([a, el]); if (due.length) Promise.all(due).then(() => { if (bootAct) act(...bootAct); }); return; }
   }
   bootHold(null);
@@ -3222,7 +2844,6 @@ function frame(now) {
   }
   updateCam(dt); if (!G.paused) updateCine(dt); render(); hudTick();
 }
-AVATARS = PALS.map(p => avatar(p));
 layout();
 toTitle();
 requestAnimationFrame(t => { last = t; frame(t); });
@@ -3253,7 +2874,7 @@ setInterval(() => { if (!document.hidden) checkUpdate(); }, 600000);
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
 }
-window.BOMBLAST = { G, input, Sound, step: n => { for (let i = 0; i < n; i++) update(STEP); }, act, avatar, layout };
+window.BOMBLAST = { G, input, Sound, step: n => { for (let i = 0; i < n; i++) update(STEP); }, act, layout };
 })();
 </script>
 <script src="../juegos.js" data-on="#sTitle:not([hidden])" defer></script>

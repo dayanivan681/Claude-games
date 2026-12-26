@@ -16,7 +16,7 @@ export async function sheets(files) {
   return sheet;
 }
 
-// The meshes travel as differences between neighbours, which compress far better (tools/enemy_kit.py, squeeze). Those of
+// The meshes travel as differences between neighbours, which compress far better (tools/clay.py, squeeze). Those of
 // creatures (OBJS[…].bones) also carry two bones per vertex and the weight of the second.
 export function unpack({ OBJS, DATA }) {
   const bin = atob(DATA), buf = new Uint8Array(bin.length), geo = {};
