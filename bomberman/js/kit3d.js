@@ -1,6 +1,6 @@
 // ================= Sculpted worlds: the shared workshop (Three.js) =================
-// What forest3d.js and desert3d.js have in common: loading the models baked in Blender (tools/*_kit.py → models/*) and
-// building the rest of a scene out of vertex-coloured meshes: leaves, blades, flowers, flagstones.
+// What forest3d.js, desert3d.js and snow3d.js have in common: loading the models baked in Blender (tools/*_kit.py →
+// models/*) and building the rest of a scene out of vertex-coloured meshes: leaves, blades, flowers, flagstones, water.
 import * as THREE from '../vendor/three.module.min.js';
 
 const TAU = Math.PI * 2, { abs } = Math;
@@ -127,7 +127,7 @@ export function workshop(T) {
       vertexShader: 'varying vec3 p; void main() { p = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: 'uniform vec3 a; uniform vec3 b; uniform vec3 c; varying vec3 p; void main() { vec3 sky = mix(b, c, smoothstep(0.1, 0.9, p.y)); float t = smoothstep(0.0, 0.42, p.y + 0.12 * sin(p.x * 9.0) + 0.09 * sin(p.z * 13.0)); gl_FragColor = vec4(mix(a, sky, t), 1.0); }' }));
     env.add(sky);
-    const pm = new THREE.PMREMGenerator(T.renderer()), map = pm.fromScene(env, 0, 0.1, 50).texture; pm.dispose(); return map;
+    const pm = new THREE.PMREMGenerator(T.renderer()), map = pm.fromScene(env, 0, 0.1, 50).texture; pm.dispose(); sky.geometry.dispose(); sky.material.dispose(); return map;
   }
   // ---------- flagstones: Voronoi cells shrunk, rounded and bevelled into slabs ----------
   function cut(poly, nx, nz, d) {   // keep the part of the polygon where n·p < d
@@ -166,10 +166,26 @@ export function workshop(T) {
     for (let i = 0; i < n; i++) { const j = (i + 1) % n; m.t(c, rim[j], rim[i], rim[i], rim[j], edge[j], rim[i], edge[j], edge[i], edge[i], edge[j], foot[j], edge[i], foot[j], foot[i]); }
   }
 
+  // ---------- water ----------
+  // A sheet of water in rings: `edge(angle)` gives its rim, `tone(t)` its colour from the middle (0) to the rim (1),
+  // `soft` how much of it thins out toward the shore.
+  function sheetOf(cx, cz, y, edge, tone, soft = 0, rings = 8, n = 56) {
+    const p = [], c = [], uv = [], ix = [];
+    for (let i = 0; i <= rings; i++) for (let j = 0; j < n; j++) { const a = j / n * TAU, [ex, ez] = edge(a), t = i / rings, x = cx + ex * t, z = cz + ez * t, q = tone(t); p.push(x, y, z); c.push(q.r, q.g, q.b, soft ? 1 - smooth(1 - soft, 1, t) : 1); uv.push(x / 3, z / 3); if (i < rings) { const o = i * n + j, e = i * n + (j + 1) % n; ix.push(o, e, o + n, e, e + n, o + n); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 4)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix); g.computeVertexNormals(); return g;
+  }
+  const flip = g => { const a = g.index.array; for (let i = 0; i < a.length; i += 3) { const t = a[i]; a[i] = a[i + 1]; a[i + 1] = t; } g.computeVertexNormals(); };
+  // What the fx layer sets in motion on the water: [across, along, strength] per vertex, fading at the rim.
+  function ripples(sheets) {
+    const p = [], f = [], ix = [], n = 40, rings = 6;
+    for (const [cx, cz, y, edge, k] of sheets) { const o0 = p.length / 3; for (let i = 0; i <= rings; i++) for (let j = 0; j < n; j++) { const a = j / n * TAU, [ex, ez] = edge(a), t = i / rings, x = cx + ex * t, z = cz + ez * t; p.push(x, y, z); f.push(x * 1.7, z * 2.6, k * (1 - smooth(0.6, 1, t))); if (i < rings) { const o = o0 + i * n + j, e = o0 + i * n + (j + 1) % n; ix.push(o, e, o + n, e, e + n, o + n); } } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('flow', new THREE.Float32BufferAttribute(f, 3)); g.setIndex(ix); g.userData.drift = 0.14; return g;
+  }
+
   // ---------- materials ----------
   // Foliage is shaded with its crown's normals from both sides: undo three's back-face flip.
   const steady = mat => { mat.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0')); }; mat.customProgramCacheKey = () => 'steady'; return mat; };
   const std = o => new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.9, metalness: 0 }, o));
   const centred = (g, h) => g.clone().translate(0, -h / 2, 0);   // the game places posts and blocks by their centre
-  return { V, X, SIDE, NL, NR, M4, Q, S, C, clamp, smooth, ramp, pal, mesher, leaf, blades, flower, rod, lilyPad, mirror, cut, flagstones, slab, steady, std, centred };
+  return { V, X, SIDE, NL, NR, M4, Q, S, C, clamp, smooth, ramp, pal, mesher, leaf, blades, flower, rod, lilyPad, mirror, cut, flagstones, slab, steady, std, centred, sheetOf, flip, ripples };
 }
