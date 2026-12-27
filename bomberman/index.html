@@ -822,7 +822,7 @@ const SHARP = [1.25, 1.5, 1.75, 2, 2.5, 3], screenDPR = () => Math.min(window.de
 let sharp = Math.max(2, store.get('sharp', 2.5));   // a bad spell last time (a hot phone) doesn't make today's game start blurred
 const fxDPR = () => Math.min(screenDPR(), settings.saver ? SHARP[0] : sharp);
 let W = 0, H = 0, DPR = 1, T = 24, FX = 0, FY = 0, portrait = true;
-const BUILD = 'bomblast-v54';   // this page's build: must match CACHE in sw.js
+const BUILD = 'bomblast-v55';   // this page's build: must match CACHE in sw.js
 let updateReady = false;   // live updates (see checkUpdate)
 let SA = { t: 0, r: 0, b: 0, l: 0 }, ctrl = {};
 const SPR = {}, glowCache = {};

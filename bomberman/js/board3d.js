@@ -1002,10 +1002,16 @@ const Board3D = (() => {
     cv.addEventListener('webglcontextlost', e => { e.preventDefault(); renderer = null; if (onLost) onLost(); }, false);
     return true;
   }
+  // The pictures of the world left behind leave the graphics memory (tens of MB each); going back uploads them again.
+  function rest() {
+    const mats = new Set();
+    for (const g of [worldGroup, levelGroup]) if (g) g.traverse(o => { if (o.material) for (const m of [o.material].flat()) mats.add(m); });
+    for (const m of mats) for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'alphaMap', 'aoMap', 'bumpMap']) if (m[k] && !m[k].isRenderTargetTexture) m[k].dispose();
+  }
   function setWorld(w) {
     const pack = packs[w.id];
     if (!renderer || (w === world && !kit.sculpted === !pack)) return;   // same world, unless its models have just arrived
-    world = w; const sc = Object.assign({}, w.scene3d, pack && w.scene3d.sculpted);
+    if (world) rest(); world = w; const sc = Object.assign({}, w.scene3d, pack && w.scene3d.sculpted);
     kit = kits[w.id]; if (!kit || !kit.sculpted !== !pack) kit = kits[w.id] = pack ? pack.makeKit(w) : makeKit(w);
     kit.light = sc; finish.uniforms.strength.value = sc.blur === undefined ? 3.5 : sc.blur;
     scene.background = lin(sc.fog); scene.fog.color = lin(sc.fog);
