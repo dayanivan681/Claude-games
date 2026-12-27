@@ -422,8 +422,9 @@ function hash(x, y, s) { let h = (x * 374761393 + y * 668265263 + s * 982451653)
 function hexRgb(h) { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
 
 const store = {
-  get(k, d) { try { const v = localStorage.getItem('bomblast_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
-  set(k, v) { try { localStorage.setItem('bomblast_' + k, JSON.stringify(v)); } catch (e) { /* storage blocked */ } }
+  kept: {},   // where the browser blocks storage, progress lasts at least until the page closes
+  get(k, d) { try { const v = localStorage.getItem('bomblast_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return k in this.kept ? this.kept[k] : d; } },
+  set(k, v) { try { localStorage.setItem('bomblast_' + k, JSON.stringify(v)); } catch (e) { this.kept[k] = v; } }
 };
 const settings = { music: store.get('music', true), sfx: store.get('sfx', true), haptics: store.get('haptics', true), shake: store.get('shake', true), saver: store.get('saver', false), fps: store.get('fps', false) };
 
