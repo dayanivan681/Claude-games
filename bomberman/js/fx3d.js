@@ -168,7 +168,8 @@ const Fx3D = (() => {
     k.puffGeo = new THREE.IcosahedronGeometry(1, 3);
     k.armGeo = new THREE.CylinderGeometry(1, 1, 1, 20, 1, true).rotateZ(Math.PI / 2);   // along x
     k.flameOut = flameMaterial(0); k.flameIn = flameMaterial(1);
-    const inst = (geo, mat, n) => { const m = new THREE.InstancedMesh(geo, mat, n); m.count = 0; m.frustumCulled = false; m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); scene.add(m); return m; };
+    k.shade = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); k.shadeOne = k.shade.clone();   // the sun's shadow of instanced and of single meshes: one shader each, so drawing them never swaps shaders back and forth
+    const inst = (geo, mat, n) => { const m = new THREE.InstancedMesh(geo, mat, n); m.count = 0; m.visible = false; m.frustumCulled = false; m.customDepthMaterial = k.shade; m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor.setUsage(THREE.DynamicDrawUsage); scene.add(m); return m; };
     k.puffOut = inst(k.puffGeo, k.flameOut, 320); k.puffIn = inst(k.puffGeo, k.flameIn, 320);
     k.armOut = inst(k.armGeo, k.flameOut, 96); k.armIn = inst(k.armGeo, k.flameIn, 96);
     k.puffIn.renderOrder = k.armIn.renderOrder = 2;
@@ -191,6 +192,13 @@ const Fx3D = (() => {
     return k;
   }
 
+  // The instances an instanced mesh has now go to the graphics chip: just those, and nothing at all while it has none.
+  const part = (a, n) => { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; };
+  function send(m, extra) {
+    m.visible = m.count > 0; if (!m.visible) return;
+    part(m.instanceMatrix, m.count); part(m.instanceColor, m.count); if (extra) part(extra, m.count);
+  }
+
   // ---------- bombs ----------
   function makeBomb() {
     const g = new THREE.Group(), tilt = new THREE.Group(), roll = new THREE.Group(), mat = K.bodyMat();
@@ -204,7 +212,7 @@ const Fx3D = (() => {
     const spark = new THREE.Mesh(K.spark, K.sparkMat); spark.position.copy(K.fuseEnd); fuse.add(spark);
     const led = new THREE.Mesh(K.led, new THREE.MeshBasicMaterial({ color: '#ff3b3b' })); led.position.set(0, 0.085, 0); top.add(led);
     const shadow = new THREE.Mesh(K.plane, K.shadowMat); shadow.position.y = 0.012; g.add(shadow);
-    body.castShadow = seam.castShadow = cap.castShadow = true;
+    body.castShadow = seam.castShadow = cap.castShadow = true; body.customDepthMaterial = seam.customDepthMaterial = cap.customDepthMaterial = K.shadeOne;
     g.add(tilt); scene.add(g);
     return { g, tilt, roll, top, fuse, spark, led, shadow, mat, px: null, py: 0 };
   }
@@ -254,7 +262,7 @@ const Fx3D = (() => {
   }
   function makeCard(type, st) {
     const m = iconMat(type, st), g = new THREE.Group();
-    const card = new THREE.Mesh(K.card, [m[0], m[1]]); card.castShadow = true; g.add(card);
+    const card = new THREE.Mesh(K.card, [m[0], m[1]]); card.castShadow = true; card.customDepthMaterial = K.shadeOne; g.add(card);
     const shadow = new THREE.Mesh(K.plane, K.shadowMat), halo = new THREE.Mesh(K.plane, K.glowMat.clone());
     halo.material.color.copy(m[2]); shadow.position.y = 0.011; halo.position.y = 0.013;
     scene.add(g, shadow, halo);
@@ -291,21 +299,25 @@ const Fx3D = (() => {
   }
   // ---------- the exit portal: a disc on the floor with spinning arms, so characters walk over it ----------
   let portal = null; const portalTexs = {};
-  function updatePortal(st) {
-    const e = st.exit;
-    if (!e) { if (portal) portal.g.visible = false; return; }
+  const portalTex = (st, accent, open, sw) => { const key = accent + open + sw; return portalTexs[key] || (portalTexs[key] = (() => { const t = new THREE.CanvasTexture(st.portalTex(open, sw, accent, 256)); t.colorSpace = THREE.SRGBColorSpace; return t; })()); };
+  function makePortal() {
     if (!portal) {
       const flat = new THREE.CircleGeometry(0.5, 40).rotateX(-Math.PI / 2), mat = () => new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false });
       const g = new THREE.Group(), disc = new THREE.Mesh(flat, mat()), swirl = new THREE.Mesh(flat, mat());
       disc.position.y = 0.012; swirl.position.y = 0.016; disc.renderOrder = swirl.renderOrder = -1; g.add(disc, swirl); scene.add(g);
       portal = { g, disc, swirl, key: '' };
     }
-    const key = e.accent + (e.open ? '1' : '0');
-    if (key !== portal.key) {
-      portal.key = key;
-      const tx = sw => portalTexs[key + sw] || (portalTexs[key + sw] = (() => { const t = new THREE.CanvasTexture(st.portalTex(e.open, sw, e.accent, 256)); t.colorSpace = THREE.SRGBColorSpace; return t; })());
-      portal.disc.material.map = tx(false); portal.swirl.material.map = tx(true); portal.disc.material.needsUpdate = portal.swirl.material.needsUpdate = true;
-    }
+    return portal;
+  }
+  function facePortal(st, accent, open) {
+    const key = accent + open; if (key === portal.key) return;
+    for (const [m, sw] of [[portal.disc.material, false], [portal.swirl.material, true]]) { if (!m.map) m.needsUpdate = true; m.map = portalTex(st, accent, open, sw); }
+    portal.key = key;
+  }
+  function updatePortal(st) {
+    const e = st.exit;
+    if (!e) { if (portal) portal.g.visible = false; return; }
+    makePortal(); facePortal(st, e.accent, e.open);
     portal.g.visible = true; portal.g.position.set(e.x + 0.5, 0, e.y + 0.5);
     portal.swirl.rotation.y = -st.t * (e.open ? 5 : 1.2);
     const pulse = e.open ? 1 + 0.04 * Math.sin(st.t * 6) : 1; portal.g.scale.set(pulse, 1, pulse);
@@ -405,7 +417,7 @@ const Fx3D = (() => {
       const f = (1 - k) * (1 - k) * 1.5; putDecal(DEC.ring, rg.x, rg.z, 0.6 + rg.r * 2 * Math.sqrt(k), 0, f, 0.75 * f, 0.42 * f, 1, 0.024);
     }
     updateWind(st, view);
-    for (const k in DEC) { const m = DEC[k]; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; m.geometry.attributes.fade.needsUpdate = true; }
+    for (const k in DEC) send(DEC[k], DEC[k].geometry.attributes.fade);
   }
   // A burst of coloured glints (a power-up picked up, a bomber knocked out).
   function glints(x, z, col, n, up = 1) {
@@ -456,7 +468,7 @@ const Fx3D = (() => {
     for (const [x, y, z] of view.smokes || []) if (Math.random() < st.dt * 2.2) smoke(x, y, z, 0.13, 0.92, 0.55, 0.06, 2.6 + Math.random());   // a chimney drawing
     li = updateBurns(st, li);
     for (let i = li; i < lights.length; i++) lights[i].intensity = 0;
-    for (const m of [...P, ...A]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+    for (const m of P) send(m); for (const m of A) send(m);
     K.flameOut.uniforms.time.value = K.flameIn.uniforms.time.value = K.smokeMat.uniforms.time.value = st.t;
   }
   // One-off effects for a blast: a burst of embers as it goes off, a dark smoke plume as it dies.
@@ -566,7 +578,7 @@ const Fx3D = (() => {
         sm.setColorAt(sm.count, C.setRGB(p.shade, a, p.warm * (1 - k))); sm.geometry.attributes.tint.setXYZ(sm.count++, ...p.tint);
       }
     }
-    for (const m of [...ch, em, sm, as]) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; } sm.geometry.attributes.tint.needsUpdate = true;
+    for (const m of ch) send(m); send(em); send(as); send(sm, sm.geometry.attributes.tint);
   }
 
   // ---------- breaking blocks ----------
@@ -586,7 +598,7 @@ const Fx3D = (() => {
       M4.compose(V.set(x, h / 2 * sw, z), Q.setFromAxisAngle(UP, ry), S.set(sw, sw, sw)); bm.setMatrixAt(bm.count, M4);
       bm.setColorAt(bm.count, C.setRGB(1 + 0.9 * k, 1 + 0.25 * k, 1 - 0.15 * k)); bm.count++;
     }
-    for (const m of bms) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
+    for (const m of bms) send(m);
   }
   // A world may have several block models: pick(cell) → [model, rotation], the same for a cell every time.
   const plain = () => [0, 0], pickOf = view => view.brick.pick || plain;
@@ -614,7 +626,7 @@ const Fx3D = (() => {
       M4.compose(V.set(x, h / 2, z), Q.setFromAxisAngle(UP, ry), S.set(1, 1, 1)); m.setMatrixAt(m.count, M4); m.setColorAt(m.count++, C.setRGB(t, t, t));
       M4.compose(V.set(x + ox, 0.014, z + oz), Q.identity(), S.set(1.55, 1.55, 1.55)); wallsAo.setMatrixAt(wallsAo.count, M4); wallsAo.setColorAt(wallsAo.count++, C.setRGB(1, 1, 1));
     }
-    for (const m of [...walls, wallsAo]) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
+    for (const m of walls) send(m); send(wallsAo);
   }
   // Invisible stand-ins for the board's posts and border walls: they only write depth, so whatever this layer
   // draws (blocks, bombers, enemies, bombs) is hidden behind them exactly as if it stood in the board.
@@ -625,7 +637,7 @@ const Fx3D = (() => {
     if (!occ || occ.geometry !== view.pillar.geo) { if (occ) scene.remove(occ); occ = K.inst(view.pillar.geo, occMat, 200); occ.renderOrder = -10; occPlan = null; }
     if (occList !== view.occluders) {   // a sculpted world lists its own stand-ins: [geometry, matrices] (posts, toadstools, boulders)
       if (occMore) { scene.remove(...occMore); for (const m of occMore) m.dispose(); }
-      occList = view.occluders; occMore = (occList || []).filter(([, a]) => a.length).map(([g, a]) => { const m = K.inst(g, occMat, a.length); m.renderOrder = -10; a.forEach((q, i) => m.setMatrixAt(i, q)); m.count = a.length; return m; });
+      occList = view.occluders; occMore = (occList || []).filter(([, a]) => a.length).map(([g, a]) => { const m = K.inst(g, occMat, a.length); m.renderOrder = -10; a.forEach((q, i) => m.setMatrixAt(i, q)); m.count = a.length; m.visible = true; return m; });
     }
     if (!occWall) { occWall = K.inst(occBox, occMat, 200); occWall.renderOrder = -10; }
     if (occPlan === st.plan) return;
@@ -637,7 +649,7 @@ const Fx3D = (() => {
       if (x === 0 || y === 0 || x === cols - 1 || y === rows - 1) { M4.compose(V.set(x + 0.5, wh / 2 - 0.04, y + 0.5), Q.identity(), S.set(1, wh - 0.06, 0.88)); occWall.setMatrixAt(occWall.count++, M4); }
       else if (!occList && (st.plan.skins[j] || 'pillar') === 'pillar') { M4.compose(V.set(x + 0.5, ph / 2, y + 0.5), Q.identity(), S.set(0.98, 0.98, 0.98)); occ.setMatrixAt(occ.count++, M4); }
     }
-    occ.instanceMatrix.needsUpdate = occWall.instanceMatrix.needsUpdate = true;
+    send(occ); send(occWall);
   }
   let bricks = null, chunkMat = null;
   function brickMesh(view) {
@@ -681,6 +693,43 @@ const Fx3D = (() => {
     return li;
   }
 
+  // ---------- glows and other small things, placed in screen pixels ----------
+  // One draw call of flat quads over everything: glows, sparks, dust, stars, confetti. They used to be painted one by
+  // one on the 2D canvas, a second full screen for the phone to redraw and blend in every frame.
+  const QN = 1000, GLOW = 0, DISC = 1, BOX = 2, STAR = 3, RING = 4; let quads = null, ink = null, qn = 0;
+  function quadMesh() {
+    const g = new THREE.InstancedBufferGeometry(), b = new THREE.InstancedInterleavedBuffer(new Float32Array(QN * 11), 11, 1); b.setUsage(THREE.DynamicDrawUsage); ink = b;
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+    g.setAttribute('box', new THREE.InterleavedBufferAttribute(b, 4, 0)); g.setAttribute('ink', new THREE.InterleavedBufferAttribute(b, 4, 4)); g.setAttribute('how', new THREE.InterleavedBufferAttribute(b, 3, 8));
+    quads = new THREE.Mesh(g, new THREE.ShaderMaterial({
+      uniforms: { screen: { value: new THREE.Vector2(W, H) }, top: { value: 1e4 } }, depthTest: false, depthWrite: false, transparent: true, side: THREE.DoubleSide,
+      blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
+      vertexShader: `
+        attribute vec4 box; attribute vec4 ink; attribute vec3 how; uniform vec2 screen; varying vec2 p; varying vec4 c; varying vec2 h;
+        void main() {
+          p = position.xy; c = ink; h = how.xz; float s = sin(how.y), k = cos(how.y); vec2 q = p * box.zw;
+          q = (box.xy + vec2(q.x * k - q.y * s, q.x * s + q.y * k)) / screen * 2.0 - 1.0; gl_Position = vec4(q.x, -q.y, 0.0, 1.0);
+        }`,
+      fragmentShader: `
+        uniform float top; varying vec2 p; varying vec4 c; varying vec2 h;
+        void main() {
+          float r = length(p), a = 1.0;
+          if (h.x < 0.5) a = r < 0.3 ? 1.0 - r / 0.6 : max(0.0, 0.5 - (r - 0.3) / 1.4);
+          else if (h.x < 1.5 || h.x > 2.5) {
+            vec2 q = abs(p); if (q.y > q.x) q = q.yx;
+            float d = h.x < 1.5 ? 1.0 - r : h.x < 3.5 ? 0.3124 * (1.0 - q.x) - 0.9499 * q.y : h.y - abs(r - 1.0 + h.y);
+            a = clamp(d / fwidth(d) + 0.5, 0.0, 1.0);
+          }
+          gl_FragColor = vec4(c.rgb, 1.0) * (c.a * a * step(gl_FragCoord.y, top));
+        }` }));
+    quads.frustumCulled = false; quads.renderOrder = 99; quads.visible = false; scene.add(quads);
+  }
+  // x, y: its centre; hw, hh: half its size (pixels of the page, y down); [r, g, b]: 0–1; how: its shape, turn and, for a ring, how thick (0–1)
+  function quad(x, y, hw, hh, col, a, shape = GLOW, rot = 0, thick = 0) {
+    if (qn >= QN || a <= 0.004 || x + hw < 0 || x - hw > W || y + hh < 0 || y - hh > H) return;
+    const d = ink.array, o = qn++ * 11; d[o] = x; d[o + 1] = y; d[o + 2] = hw; d[o + 3] = hh; d[o + 4] = col[0]; d[o + 5] = col[1]; d[o + 6] = col[2]; d[o + 7] = a > 1 ? 1 : a; d[o + 8] = shape; d[o + 9] = rot; d[o + 10] = thick;
+  }
+
   // ---------- public API ----------
   function init(cv, lost) {
     try {
@@ -702,7 +751,7 @@ const Fx3D = (() => {
     Object.assign(sun.shadow.camera, { left: -10.5, right: 10.5, top: 10.5, bottom: -10.5, near: 2, far: 40 }); sun.shadow.camera.updateProjectionMatrix();
     catcher = new THREE.Mesh(new THREE.PlaneGeometry(15, 13).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: 0.32, depthWrite: false }));
     catcher.position.set(7.5, 0.006, 6.5); catcher.receiveShadow = true; catcher.renderOrder = -6; scene.add(catcher);
-    K = makeKit(); chars = makeChars(scene, K.env); fetchCast();
+    K = makeKit(); chars = makeChars(scene, K.env); quadMesh(); fetchCast();
     cv.addEventListener('webglcontextlost', e => { e.preventDefault(); renderer = null; if (onLost) onLost(); }, false);
     return true;
   }
@@ -723,15 +772,16 @@ const Fx3D = (() => {
   }
   function resize(w, h, dpr) {
     if (!renderer) return;
-    W = w; H = h; pr = Math.min(dpr, 2);
+    W = w; H = h; pr = dpr; quads.material.uniforms.screen.value.set(W, H);
     renderer.setPixelRatio(pr); renderer.setSize(W, H, false);
     drawn = true;   // force a clear on the next frame
   }
   // st: { t, bombs, bombTime, armed(b), explosions, items, grid, EMPTY, cols, icon(type, px), itemDefs,
   //       burning (breaking blocks: x, y, t), burns (enemies burning up: x, y, deadT, burnBig),
   //       players, enemies, phase, mode, pals, enemyDefs (3D characters, chars3d.js) }
-  // view: the board camera and current lens pan (Board3D.view()).
-  function frame(st, view, shx, shy) {
+  // view: the board camera and current lens pan (Board3D.view()). paint(quad): called last, for the game to place its
+  // glows and small things on top, in screen pixels.
+  function frame(st, view, shx, shy, paint) {
     sparks.length = 0;
     if (!renderer || !view) return;
     if (view.world) setWorld(view.world, view.light);
@@ -747,8 +797,8 @@ const Fx3D = (() => {
     let busy = !!st.exit || !!(wallsAo && wallsAo.count) || st.players.length > 0 || st.enemies.length > 0 || st.bombs.length > 0 || st.explosions.length > 0 || st.burning.length > 0 || st.burns.length > 0 || parts.length > 0;
     if (!busy) for (let j = 0; j < st.items.length; j++) if (st.items[j] && st.grid[j] === st.EMPTY) { busy = true; break; }
     if (!busy) {
-      if (bombs.size || cards.size || parts.length) { chars.update(st, dt); updateBombs(st); updateCards(st, 0); updateFlames(st, view); drawParts(); if (bricks) for (const m of bricks) m.count = 0; }
-      updatePortal(st); if (pillars) pillars.count = 0;
+      if (bombs.size || cards.size || parts.length) { chars.update(st, dt); updateBombs(st); updateCards(st, 0); updateFlames(st, view); drawParts(); if (bricks) for (const m of bricks) m.visible = false; }
+      updatePortal(st); if (pillars) pillars.visible = false;
       if (drawn) { renderer.clear(); drawn = false; }
       return;
     }
@@ -757,10 +807,13 @@ const Fx3D = (() => {
     updateOccluders(st, view); chars.update(st, dt); updateWalls(st, view); updateBombs(st); updateCards(st, el - 0.22); updateBlocks(st, view); updateFlames(st, view); updatePortal(st); updateFalling(st, view); updateDecals(st, dt, view); updateBursts(st); updateCritters(st, view); updateFlow(st, view);
     for (const [kind, x, y, z] of chars.out) { if (kind === 'spark') sparks.push([x, y, z, 1]); else if (kind === 'smoke') smoke(x, y, z, 0.07, 0.35, 0.55, 0.2, 0.9); else ember(x, y, z, R3() * 0.6, 0.6 + Math.random() * 0.8, 0.6 + Math.random() * 0.8, 0.4 + Math.random() * 0.4); }
     stepParts(dt); drawParts();
+    qn = 0; if (paint) paint(quad); quads.material.uniforms.top.value = (H - st.top) * pr;
+    quads.visible = qn > 0; quads.geometry.instanceCount = qn; if (qn) { ink.clearUpdateRanges(); ink.addUpdateRange(0, qn * 11); ink.needsUpdate = true; }
     renderer.render(scene, camera); drawn = true;
   }
-  // Compile every shader variant once (a bomb, a card, flames, fragments, smoke, the world's blocks) so the first
-  // bomb, blast or crumble never stalls a frame on a shader compile. The samples are taken out of the scene but
+  // Compile every shader variant once (a bomb, a card, the portal, flames, fragments, smoke, the world's blocks) and
+  // upload every texture they will need (each power-up's face, the portal shut and open) so the first bomb, blast,
+  // power-up or portal never stalls a frame on it. The samples are taken out of the scene but
   // their materials are kept alive: three.js frees a compiled program as soon as the last material using it is
   // disposed, so without them the next bomb after the last one exploded (or the next enemy, card…) would
   // recompile its shader mid-game — a visible hitch on phones.
@@ -769,12 +822,14 @@ const Fx3D = (() => {
     warm = true; foesWarm = !coming || st.enemies.length > 0;   // behind the title there are no enemies: theirs can wait for the models
     const b = makeBomb(), c = makeCard('bomb', st), cs = chars.samples(st.pals, foesWarm ? st.enemyDefs : []), pm = pillarMesh(view);
     if (!DEC.ice) decalKit();
-    const all = [K.puffOut, K.puffIn, K.armOut, K.armIn, K.embers, K.smoke, K.ash, ...(K.chunkMeshes || []), ...Object.values(DEC), ...(bricks || []), ...critterMeshes(view), pm].filter(Boolean), keep = all.map(m => m.count);
-    all.forEach(m => { m.count = Math.max(1, m.count); });
+    makePortal(); facePortal(st, st.accent, true); portal.g.visible = true; quads.visible = true; quads.geometry.instanceCount = 1;
+    const texs = [...chars.textures(), ...Object.keys(st.itemDefs).map(type => iconMat(type, st)[0].map)]; for (const open of [false, true]) for (const sw of [false, true]) texs.push(portalTex(st, st.accent, open, sw));
+    const all = [K.puffOut, K.puffIn, K.armOut, K.armIn, K.embers, K.smoke, K.ash, ...(K.chunkMeshes || []), ...Object.values(DEC), ...(bricks || []), ...critterMeshes(view), pm].filter(Boolean), keep = all.map(m => [m.count, m.visible]);
+    all.forEach(m => { m.count = Math.max(1, m.count); m.visible = true; });
     // compile, upload every face, then really draw it all once: drivers (Safari's included) finish compiling a
     // shader only at its first draw. This frame's normal render paints over it before it is ever shown.
-    try { renderer.compile(scene, camera); for (const t of chars.textures()) renderer.initTexture(t); const culled = []; scene.traverse(o => { if (o.frustumCulled) { culled.push(o); o.frustumCulled = false; } }); renderer.render(scene, camera); for (const o of culled) o.frustumCulled = true; } catch (e) { /* only an optimisation */ }
-    all.forEach((m, i) => { m.count = keep[i]; });
+    try { renderer.compile(scene, camera); for (const t of texs) renderer.initTexture(t); const culled = []; scene.traverse(o => { if (o.frustumCulled) { culled.push(o); o.frustumCulled = false; } }); renderer.render(scene, camera); for (const o of culled) o.frustumCulled = true; } catch (e) { /* only an optimisation */ }
+    all.forEach((m, i) => { [m.count, m.visible] = keep[i]; });
     scene.remove(b.g, c.g, c.shadow, c.halo); cs.remove();
     if (warmKeep) warmKeep();   // the previous samples' programs are now held by the new ones
     warmKeep = () => { b.mat.dispose(); b.led.material.dispose(); c.halo.material.dispose(); cs.dispose(); };
@@ -793,7 +848,7 @@ const Fx3D = (() => {
     const at = (j, drop) => { if (pm.count >= 200) return; M4.compose(V.set(j % st.cols + 0.5, view.pillar.h / 2 + drop, ((j / st.cols) | 0) + 0.5), Q.identity(), S.set(1, 1, 1)); pm.setMatrixAt(pm.count, M4); pm.setColorAt(pm.count++, C.setRGB(0.95, 0.95, 0.95)); };
     for (const j of st.landed || []) at(j, 0);
     for (const f of st.falling || []) { const k = Math.min(1, f.t / 0.35); at(f.j, (1 - k * k) * 5); }
-    pm.instanceMatrix.needsUpdate = true; pm.instanceColor.needsUpdate = true;
+    send(pm);
   }
   // ---------- what the wind and the wild bring: leaves and butterflies, blown sand and a tumbleweed ----------
   // Pure functions of time, so they cost no state: leaves tumble down from the crowns, butterflies wander over the
@@ -829,7 +884,7 @@ const Fx3D = (() => {
   // Streaks of sand or snow slide over the arena's floor (decals, so whatever stands on it hides them); every now and then a
   // tumbleweed bowls along one of the world's lanes (view.lanes: points on the ground, from left to right).
   function updateWind(st, view) {
-    const has = view.light && view.light.critters, t = st.t, wd = critters.weed; if (wd) wd.count = 0;
+    const has = view.light && view.light.critters, t = st.t, wd = critters.weed; if (wd) { wd.count = 0; wd.visible = false; }
     if (!has) return;
     const [wr, wg, wb] = has.drift || WHITE;   // the streaks are sand unless the world tints them
     for (let i = 0; i < (has.wisps || 0); i++) {
@@ -840,13 +895,13 @@ const Fx3D = (() => {
     if (!wd || !has.weeds || !view.lanes) return;
     const cyc = t / 21 + 0.55, n = Math.floor(cyc), k = frac(cyc) * 21 / 8.5; if (k >= 1) return;   // on its way for 8.5 s out of every 21
     const lane = view.lanes[n % view.lanes.length], q = k * (lane.length - 1), i = Math.min(lane.length - 2, Math.floor(q)), f = q - i, L = e => lane[i][e] + (lane[i + 1][e] - lane[i][e]) * f, x = L(0), hop = Math.abs(Math.sin(x * 1.15 + n)) * 0.34 * (0.55 + 0.45 * Math.sin(x * 0.7));
-    M4.compose(V.set(x, L(1) + 0.27 + hop, L(2)), Q.setFromEuler(EU.set(x * 0.5, 0, -x / 0.3, 'ZYX')), S.set(1.1, 1.1, 1.1)); wd.setMatrixAt(0, M4); wd.setColorAt(0, C.setRGB(1, 1, 1)); wd.count = 1; wd.instanceMatrix.needsUpdate = wd.instanceColor.needsUpdate = true;
+    M4.compose(V.set(x, L(1) + 0.27 + hop, L(2)), Q.setFromEuler(EU.set(x * 0.5, 0, -x / 0.3, 'ZYX')), S.set(1.1, 1.1, 1.1)); wd.setMatrixAt(0, M4); wd.setColorAt(0, C.setRGB(1, 1, 1)); wd.count = 1; send(wd);
     putDecal(DEC.shade, x + 0.12 + hop * 0.5, L(2) - hop * 0.25, 0.85 + hop * 0.5, 0, 1, 1, 1, 0.95 - hop, L(1) + 0.05);
   }
   function updateCritters(st, view) {
     critterMeshes(view);
     const { leaf: lv, wing: wg } = critters, t = st.t, { leaves = 0, butterflies = 0 } = (view.light && view.light.critters) || {}; if (!lv) return;
-    lv.count = wg.count = 0; if (!leaves) return;
+    lv.count = wg.count = 0; if (!leaves) { lv.visible = wg.visible = false; return; }
     for (let i = 0; i < leaves; i++) {
       const sp = 0.075 + h1(i, 1) * 0.05, cyc = t * sp + h1(i, 2), k = frac(cyc), n = Math.floor(cyc) * 7 + i, y = 0.05 + 3.4 * Math.pow(1 - Math.min(1, k / 0.86), 0.9), air = y > 0.06 ? 1 : 0;
       const s = Math.min(1, k * 12, (1 - k) * 9), sway = Math.sin(t * 1.7 + i * 2.1) * 0.35 * air;
@@ -858,7 +913,7 @@ const Fx3D = (() => {
       const [x, z] = path(a), [x2, z2] = path(a + 0.02), y = 0.95 + 0.22 * Math.sin(t * 2.6 + i * 2) + 0.12 * Math.sin(t * 5.3 + i), flap = 0.35 + 0.95 * Math.sin(t * 21 + i * 1.3), head = Math.atan2(x2 - x, z2 - z) + Math.PI;
       for (const side of [1, -1]) { Q.setFromEuler(EU.set(0.25, head, side * flap, 'YXZ')); M4.compose(V.set(x, y, z), Q, S.set(side * 1.25, 1.25, 1.25)); wg.setMatrixAt(wg.count, M4); wg.setColorAt(wg.count++, C.setRGB(...WING_TINT[i % 4])); }
     }
-    for (const m of [lv, wg]) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
+    send(lv); send(wg);
   }
   // ---------- running water ----------
   // The board is a still picture; ripples of light sliding over its stream (view.flow) make it run.
@@ -887,7 +942,7 @@ const Fx3D = (() => {
   function eachSpark(cb) {
     for (const s of sparks) { SP.set(s[0], s[1], s[2]).project(camera); cb((SP.x + 1) / 2 * W, (1 - SP.y) / 2 * H, s[3]); }
   }
-  return { ready: fetchBombers(0), init, resize, frame, eachSpark, setShadows, awaitCast, castHere, ICON_R, debug: () => ({ scene, renderer, camera, sun, catcher, chars, parts, cards, coming }) };
+  return { ready: fetchBombers(0), init, resize, frame, eachSpark, SHAPE: { GLOW, DISC, BOX, STAR, RING }, setShadows, awaitCast, castHere, ICON_R, debug: () => ({ scene, renderer, camera, sun, catcher, chars, parts, cards, coming }) };
 })();
 
 // The layer opens with the bombers on it: their models come first (without them, plain figures stand in).

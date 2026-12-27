@@ -163,6 +163,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--
 #toast{position:absolute;top:calc(env(safe-area-inset-top,0px) + 58px);left:50%;z-index:9;transform:translate(-50%,-24px);opacity:0;transition:opacity .3s,transform .3s;pointer-events:none;
   background:rgba(10,8,24,.9);border:2px solid var(--gold);border-radius:14px;padding:7px 14px;font-weight:900;color:#fff;font-size:14px;white-space:nowrap;text-align:center}
 #toast.show{opacity:1;transform:translate(-50%,0)}
+#fps{position:absolute;left:calc(env(safe-area-inset-left,0px) + 6px);bottom:calc(env(safe-area-inset-bottom,0px) + 4px);z-index:30;padding:4px 7px;border-radius:7px;pointer-events:none;
+  background:rgba(8,6,20,.72);color:var(--good);font:700 11px/1.1 ui-monospace,Menlo,monospace}
 #toast small{display:block;color:var(--muted);font-size:11px;font-weight:800}
 .logoWrap{position:relative;display:flex;flex-direction:column;align-items:center;animation:bob 3.2s ease-in-out infinite}
 .tHero{position:absolute;right:calc(100% + 6px);bottom:-12px;width:min(23.5vh,150px);filter:drop-shadow(0 10px 12px rgba(0,0,0,.5));transform:rotate(-8deg);animation:heroBob 2.4s ease-in-out infinite}
@@ -259,6 +261,7 @@ h2.warn{color:var(--warn)} h2.good{color:var(--good)}
   <div id="hud" hidden></div>
   <div id="banner"></div>
   <div id="toast"></div>
+  <div id="fps" hidden></div>
 
   <section class="screen" id="sTitle" hidden>
     <div class="logoWrap">
@@ -314,6 +317,7 @@ h2.warn{color:var(--warn)} h2.good{color:var(--good)}
       <button class="tog" data-act="tog" data-k="haptics">Vibración <span>SÍ</span></button>
       <button class="tog" data-act="tog" data-k="shake">Sacudida de pantalla <span>SÍ</span></button>
       <button class="tog" data-act="tog" data-k="saver">Ahorro de batería <span>NO</span></button>
+      <button class="tog" data-act="tog" data-k="fps">Mostrar FPS <span>NO</span></button>
     </div>
     <div class="help">
       <p><b>Mover:</b> arrastra el dedo en cualquier parte del lado izquierdo.</p>
@@ -394,7 +398,7 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('bomblast_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('bomblast_' + k, JSON.stringify(v)); } catch (e) { /* storage blocked */ } }
 };
-const settings = { music: store.get('music', true), sfx: store.get('sfx', true), haptics: store.get('haptics', true), shake: store.get('shake', true), saver: store.get('saver', false) };
+const settings = { music: store.get('music', true), sfx: store.get('sfx', true), haptics: store.get('haptics', true), shake: store.get('shake', true), saver: store.get('saver', false), fps: store.get('fps', false) };
 
 // ---- achievements and lifetime records (kept on this device) ----
 const ACH = [
@@ -785,8 +789,12 @@ function haptic(kind) {
 const canvas = $('game');
 let ctx = canvas.getContext('2d');
 const bg = document.createElement('canvas'), bctx = bg.getContext('2d');
-// dprCap: 2× is sharp on any phone; 3× would more than double the pixels every layer fills each frame.
-let dprCap = settings.saver ? 1.25 : 2, W = 0, H = 0, DPR = 1, T = 24, FX = 0, FY = 0, portrait = true;
+// The board is a still picture, as sharp as the screen. What moves over it is redrawn every frame, so it is as sharp as the
+// phone can manage at 60 frames a second: `sharp` (pixels per point) goes up and down in these steps, see watchPerf.
+const SHARP = [1.25, 1.5, 1.75, 2, 2.5, 3], screenDPR = () => Math.min(window.devicePixelRatio || 1, 3);
+let sharp = Math.max(2, store.get('sharp', 2.5));   // a bad spell last time (a hot phone) doesn't make today's game start blurred
+const fxDPR = () => Math.min(screenDPR(), settings.saver ? SHARP[0] : sharp);
+let W = 0, H = 0, DPR = 1, T = 24, FX = 0, FY = 0, portrait = true;
 const BUILD = 'bomblast-v54';   // this page's build: must match CACHE in sw.js
 let updateReady = false;   // live updates (see checkUpdate)
 let SA = { t: 0, r: 0, b: 0, l: 0 }, ctrl = {};
@@ -804,7 +812,7 @@ function glowSprite(rgb) {
   const sz = 64, c = mk(sz, sz), x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
   const [r, gg, b] = rgb;
   g.addColorStop(0, `rgba(${r},${gg},${b},1)`); g.addColorStop(0.3, `rgba(${r},${gg},${b},0.5)`); g.addColorStop(1, `rgba(${r},${gg},${b},0)`);
-  x.fillStyle = g; x.fillRect(0, 0, sz, sz); return c;
+  x.fillStyle = g; x.fillRect(0, 0, sz, sz); c.rgb = [r / 255, gg / 255, b / 255]; return c;
 }
 function glowOf(hex) { return glowCache[hex] || (glowCache[hex] = glowSprite(hexRgb(hex))); }
 
@@ -836,9 +844,12 @@ function camTargetX() {
   return Math.max(lo, Math.min(hi, x - W / 2));
 }
 function updateCam(dt) { if (zoomed) { const k = Math.min(1, dt * 7); applyCam(CAM + (camTarget() - CAM) * k, CAMX + (camTargetX() - CAMX) * k); } }
+let laid = '';   // the screen the layout was made for
+const viewKey = () => { readSafe(); return [window.innerWidth, window.innerHeight, window.devicePixelRatio, SA.t, SA.r, SA.b, SA.l].join(); };
 function layout() {
-  readSafe();
-  W = window.innerWidth; H = window.innerHeight; DPR = Math.min(window.devicePixelRatio || 1, 3, dprCap);
+  laid = viewKey();
+  W = window.innerWidth; H = window.innerHeight; DPR = Math.min(F3 ? screenDPR() : fxDPR(), 2);   // the 2D canvas: with the 3D layer on it only has texts
+  overKey = 0;
   canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
   portrait = H >= W * 1.05;
   const snap = v => Math.round(v * DPR) / DPR, hud = $('hud'), pw = $('powers');
@@ -892,7 +903,7 @@ function layout() {
     // the closer landscape view aims at about 37 px tiles: phones get the full 1.45×, larger screens less
     const zoom = portrait || side ? 1 : Math.min(1.45, Math.max(1, 37 / T));
     // landscape: the outer edge of the wall may slip under the HUD band so the arena itself can be bigger
-    B3.setWorld(G.world); B3.resize({ W, H, DPR, T, fit, orient: portrait || side ? 'portrait' : 'landscape', crop: portrait ? { x: CROP, top: 0, bottom: 0 } : side ? { x: CROP, top: 0.62, bottom: 0.22 } : { x: 0, top: 0.62, bottom: 0.22 }, zoom }); if (F3) F3.resize(W, H, DPR);
+    B3.setWorld(G.world); B3.resize({ W, H, DPR: screenDPR(), T, fit, orient: portrait || side ? 'portrait' : 'landscape', crop: portrait ? { x: CROP, top: 0, bottom: 0 } : side ? { x: CROP, top: 0.62, bottom: 0.22 } : { x: 0, top: 0.62, bottom: 0.22 }, zoom }); if (F3) F3.resize(W, H, fxDPR());
   }
   CAMX = 0; applyCam(camTarget(), camTargetX());
   placeAt($('bombBtn'), ctrl.bombX, ctrl.bombY);
@@ -949,7 +960,7 @@ function fxState() {
   return { t: G.t, bombs: G.bombs, bombTime: BOMB_TIME, armed: fxArmed, explosions: G.explosions, items: G.items, grid: G.grid, plan: G.plan, EMPTY, SOFT, HARD, cols: COLS, icon: itemIcon, itemDefs: ITEMS, burning: G.burning, burns: fxBurns,
     players: G.players, enemies: G.enemies, phase: G.phase, mode: G.mode, pals: PALS, enemyDefs: ENEMIES, danger: G.danger,
     falling: G.falling, landed: G.landed, tile: G.tile, vents: G.vents, ice: G.ice, warns: G.warns, scorch: G.scorch,
-    exit: G.exit && G.grid[idx(G.exit.x, G.exit.y)] === EMPTY ? { x: G.exit.x, y: G.exit.y, open: aliveEnemies() === 0, accent: G.world.accent } : null, portalTex };
+    exit: G.exit && G.grid[idx(G.exit.x, G.exit.y)] === EMPTY ? { x: G.exit.x, y: G.exit.y, open: aliveEnemies() === 0, accent: G.world.accent } : null, portalTex, accent: G.world.accent, top: Math.max(0, TOPBAR - T * 0.4) };   // top: glows stay below it (the HUD band)
 }
 // The portal's floor disc (swirl = false) or its spinning arms (swirl = true), painted for the 3D layer.
 function portalTex(open, swirl, accent, px) {
@@ -979,7 +990,7 @@ function itemIcon(type, px) {
 function boardState() { return { grid: G.grid, plan: G.plan, burning: G.burning, falling: G.falling, burnTime: BURN_TIME, cols: COLS, rows: ROWS, HARD, SOFT, EMPTY, BURN }; }
 function buildSprites() {
   if (B3) B3.setWorld(G.world);
-  Board.prepare(G.world, Math.max(8, Math.round(T * DPR)));
+  else Board.prepare(G.world, Math.max(8, Math.round(T * DPR)));   // the painted board's
   SPR.fire = glowOf('#ff8a2a'); SPR.yellow = glowOf('#ffd84a'); SPR.white = glowOf('#ffffff'); SPR.accent = glowOf(G.world.accent);
 }
 const isBorder = (x, y) => x === 0 || y === 0 || x === COLS - 1 || y === ROWS - 1;
@@ -2079,20 +2090,26 @@ function confetti() {
 // ================= rendering =================
 const glows = [];
 let PROJ = false, shx = 0, shy = 0;
-// In 3D mode glows are queued in screen space, so the additive pass needs no per-glow transform.
+let quad = null;   // while the 3D layer is asking for its glows (paintFx): they go to it, not to the 2D canvas
+// In 3D mode glows are placed in screen space, so the additive pass needs no per-glow transform.
 function glow(sx, sy, size, spr, a) {
-  if (!PROJ) { glows.push({ sx, sy, size, spr, a }); return; }
-  const m = ctx.getTransform();
-  glows.push({ sx: (m.a * sx + m.c * sy + m.e) / DPR, sy: (m.b * sx + m.d * sy + m.f) / DPR, size: size * m.a / DPR, spr, a });
+  if (!PROJ) glows.push({ sx, sy, size, spr, a });
+  else if (quad) quad(TF.a * sx + TF.e, TF.d * sy + TF.f, size * TF.a, size * TF.a, spr.rgb, a);
+  else glows.push({ sx: TF.a * sx + TF.e, sy: TF.d * sy + TF.f, size: size * TF.a, spr, a });
 }
 // Each thing is drawn exactly as on the flat grid, under a transform that lands its tile on the 3D board
 // (ground = also foreshortened in depth, for things lying on the floor).
+const TF = { a: 1, d: 1, e: 0, f: 0 }, PP = [0, 0, 0, 0];
+function setTF(a, d, e, f) {   // the 3D layer moves as a whole when the screen shakes; the 2D canvas is redrawn moved
+  if (!quad) { e += shx; f += shy; }
+  TF.a = a; TF.d = d; TF.e = e; TF.f = f; if (!quad) ctx.setTransform(DPR * a, 0, 0, DPR * d, DPR * e, DPR * f);
+}
 function onBoard(x, y, ground) {
   if (!PROJ) return;
-  const p = B3.project(x + 0.5, y + 0.5), s = p[2] / T, sy = ground ? s * p[3] : s;
-  ctx.setTransform(DPR * s, 0, 0, DPR * sy, DPR * (p[0] + shx - s * SX(x)), DPR * (p[1] + shy - sy * SY(y)));
+  const p = B3.project(x + 0.5, y + 0.5, PP), s = p[2] / T, sy = ground ? s * p[3] : s;
+  setTF(s, sy, p[0] - s * SX(x), p[1] - sy * SY(y));
 }
-function onScreen() { if (PROJ) ctx.setTransform(DPR, 0, 0, DPR, DPR * shx, DPR * shy); }
+function onScreen() { if (PROJ) setTF(1, 1, 0, 0); }
 // Screen position and scale of a board point (flat grid in 2D, perspective in 3D).
 function pt(x, y) { if (!PROJ) return [SX(x), SY(y), 1]; const p = B3.project(x + 0.5, y + 0.5); return [p[0], p[1], p[2] / T]; }
 const SX = x => FX + (x + 0.5) * T, SY = y => FY + (y + 0.5) * T;
@@ -2102,7 +2119,10 @@ function render() {
   ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   PROJ = !!B3; shx = shy = 0;
   if (G.shake > 0.01 && settings.shake) { const m = G.shake * G.shake * T * 0.32; shx = rnd(-m, m); shy = rnd(-m, m); }
-  if (PROJ) { ctx.clearRect(0, 0, W, H); B3.frame(boardState(), shx, shy, G.hero && G.mode !== 'demo' ? [G.hero.x + 0.5, G.hero.y + 0.5] : null); if (F3) F3.frame(fxState(), B3.view(), shx, shy); }
+  if (PROJ) B3.frame(boardState(), shx, shy, G.hero && G.mode !== 'demo' ? [G.hero.x + 0.5, G.hero.y + 0.5] : null);
+  if (F3) { F3.frame(fxState(), B3.view(), shx, shy, paintFx); renderOver(); return; }
+  if (canvas.hidden) canvas.hidden = false;
+  if (PROJ) ctx.clearRect(0, 0, W, H);
   else ctx.drawImage(bg, Math.round(CAMX * DPR), Math.round(CAM * DPR), canvas.width, canvas.height, 0, 0, W, H);
   ctx.save();
   if (!PROJ) ctx.translate(shx, shy);
@@ -2119,8 +2139,7 @@ function render() {
   for (const e of ents) { onBoard(e.x, e.y); e.kind === 'player' ? drawBomber(e) : drawEnemy(e); }
   drawParticles(false);
   onScreen();
-  const emit = (x, y, size, color, a) => glow(x, y, size, glowOf(color), a);
-  if (PROJ) B3.ambient(G.t, emit); else Board.ambient(boardView(), G.t, emit);
+  if (PROJ) B3.ambient(G.t, emitGlow); else Board.ambient(boardView(), G.t, emitGlow);
   ctx.globalCompositeOperation = 'lighter';
   if (PROJ) ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   for (const g of glows) { ctx.globalAlpha = Math.max(0, Math.min(1, g.a)); ctx.drawImage(g.spr, g.sx - g.size, g.sy - g.size, g.size * 2, g.size * 2); }
@@ -2129,18 +2148,58 @@ function render() {
   ctx.restore();
   drawTexts(); drawMarkers(); onScreen(); drawBossBar();
   ctx.restore();
-  if (G.flash > 0) { ctx.fillStyle = `rgba(255,240,230,${G.flash})`; ctx.fillRect(0, 0, W, H); }
-  drawIris();
+  drawFlash(); drawIris();
+}
+function drawFlash() { if (G.flash > 0) { ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.fillStyle = `rgba(255,240,230,${G.flash})`; ctx.fillRect(0, 0, W, H); } }
+// With the 3D layer, every glow, spark and speck is a quad in its last draw call (Fx3D.frame calls this), so nothing here
+// repaints a second full screen every frame. What covers goes first, what shines on top.
+function paintFx(q) {
+  quad = q;
+  for (const e of G.enemies) if (e.under && e.alive) drawEnemy(e);
+  specks(false);
+  drawExit(); drawItems(); drawBurning(); drawBombs(); drawExplosions(); drawBlastLight();
+  onScreen(); B3.ambient(G.t, emitGlow);
+  specks(true);
+  quad = null;
+}
+const emitGlow = (x, y, size, color, a) => glow(x, y, size, glowOf(color), a), SHINES = { spark: 1, ring: 1, star: 1 };
+function specks(shine) {
+  const { DISC, BOX, STAR, RING } = F3.SHAPE;
+  for (const p of G.particles) {
+    if (p.delay > 0 || !SHINES[p.kind] === shine) continue;
+    onBoard(p.x, p.y);
+    const k = p.life / p.max, u = T * TF.a, x = TF.a * SX(p.x) + TF.e, y = TF.d * SY(p.y) + TF.f - p.z * u, s = p.size * u, col = p.color && glowOf(p.color).rgb;
+    if (p.kind === 'spark') { const r = s * (0.4 + k * 0.6); quad(x, y, r * 1.6, r * 1.6, SPR.fire.rgb, k); quad(x, y, r * 0.5, r * 0.5, SPR.white.rgb, k); }
+    else if (p.kind === 'ring') { const w = u * 0.07 * k, r = (1 - k) * s + u * 0.2 + w; quad(x, y, r, r, col, k * 0.8, RING, 0, w / r); }
+    else if (p.kind === 'star') { const r = s * (0.5 + k * 0.5); quad(x, y, r, r, col, k, STAR, p.rot); }
+    else if (p.kind === 'smoke') { const r = s * (1.7 - k * 0.8); quad(x, y, r, r, col, k * 0.38, DISC); }
+    else if (p.kind === 'debris') quad(x, y, s / 2, s * 0.35, col, Math.min(1, k * 3), BOX, p.rot);
+    else quad(x + Math.sin(p.rot * 2) * u * 0.1, y, s / 2, s * 0.25 * Math.abs(Math.cos(p.rot * 1.7)) + 0.25, col, Math.min(1, k * 2.5), BOX, p.rot);   // confetti
+  }
+}
+// All that is left for the 2D canvas over the 3D layer: texts, the "TÚ" marker, the boss's bar, the flash and the iris. It is
+// repainted only while one of them moves, and taken off the screen while there is nothing on it.
+let overKey = 0;
+function renderOver() {
+  const h = G.hero, boss = G.mode === 'adventure' && G.enemies.find(e => e.def.boss && e.alive);
+  const moving = G.texts.length || G.flash > 0 || (h && h.alive && G.mode !== 'demo' && G.fieldT <= 3.2) || irisRadius() >= 0;
+  const key = moving ? 0 : boss ? `${boss.hp} ${shx} ${shy}` : '';
+  if (key !== 0 && key === overKey) return;
+  overKey = key;
+  if (canvas.hidden !== (key === '')) canvas.hidden = key === '';
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.clearRect(0, 0, W, H);
+  if (key === '') return;
+  drawTexts(); drawMarkers(); onScreen(); drawBossBar(); drawFlash(); drawIris();
 }
 function drawSoftBlocks() { if (!B3) Board.drawSoft(ctx, boardView()); }
 function drawBurning() {
   for (const b of G.burning) {
     const k = b.t / BURN_TIME, sc = 1 - k * 0.3;
-    ctx.globalAlpha = 1 - k; onBoard(b.x, b.y);
-    if (!PROJ) ctx.drawImage(Board.sprite('burn'), SX(b.x) - T * sc / 2, SY(b.y) - T * sc / 2, T * sc, T * sc);
+    onBoard(b.x, b.y);
+    if (!PROJ) { ctx.globalAlpha = 1 - k; ctx.drawImage(Board.sprite('burn'), SX(b.x) - T * sc / 2, SY(b.y) - T * sc / 2, T * sc, T * sc); }
     glow(SX(b.x), SY(b.y), T * (0.9 + k * 0.4), SPR.fire, 0.8 * (1 - k));
   }
-  ctx.globalAlpha = 1;
+  if (!PROJ) ctx.globalAlpha = 1;
 }
 function drawExit() {
   const e = G.exit; if (!e || G.grid[idx(e.x, e.y)] !== EMPTY) return;
@@ -2379,8 +2438,10 @@ function drawEnemy(e) {
   if (e.under && e.alive) {   // burrowed: a moving mound of sand (3D and flat views alike)
     onBoard(e.x, e.y, true);
     const cx = SX(e.x), cy = SY(e.y) + T * 0.15, k = e.emergeT !== undefined ? 1 + Math.sin(G.t * 40) * 0.12 : 1;
-    ctx.fillStyle = '#c99a52'; ell(cx, cy, T * 0.42 * k, T * 0.2 * k); ctx.fill();
-    ctx.fillStyle = '#e8c27a'; ell(cx - T * 0.08, cy - T * 0.05, T * 0.24 * k, T * 0.1 * k); ctx.fill();
+    for (const [col, x, y, rx, ry] of [['#c99a52', cx, cy, 0.42, 0.2], ['#e8c27a', cx - T * 0.08, cy - T * 0.05, 0.24, 0.1]]) {
+      if (quad) quad(TF.a * x + TF.e, TF.d * y + TF.f, T * rx * k * TF.a, T * ry * k * TF.d, glowOf(col).rgb, 1, F3.SHAPE.DISC);
+      else { ctx.fillStyle = col; ell(x, y, T * rx * k, T * ry * k); ctx.fill(); }
+    }
     return;
   }
   if (F3) return;
@@ -2532,7 +2593,7 @@ function hudTick() {
   setText('hTime', `${Math.floor(tl / 60)}:${String(tl % 60).padStart(2, '0')}`);
   setFlag('hTimeC', 'warn', tl <= 30 && (G.phase === 'play' || G.phase === 'intro'));
   if (G.mode === 'adventure') {
-    setText('hLives', String(G.lives)); setText('hStage', String(G.stage)); setText('hScore', G.score.toLocaleString('es-ES'));
+    setText('hLives', String(G.lives)); setText('hStage', String(G.stage)); if (hudCache.sc !== G.score) { hudCache.sc = G.score; setText('hScore', G.score.toLocaleString('es-ES')); }
   } else G.players.forEach((p, i) => { setText('hw' + i, String(p.wins)); setFlag('hp' + i, 'dead', !p.alive); });
   if (!portrait && hudDirty) { hudDirty = false; const hh = $('hud').offsetHeight; if (hudCache.hh !== hh) { hudCache.hh = hh; placePowers(); } }
   const p = G.hero;
@@ -2635,7 +2696,8 @@ function act(a, el) {
     case 'tog': {
       const k = el.dataset.k; settings[k] = !settings[k]; store.set(k, settings[k]); Sound.apply(); syncToggles();
       if (k === 'music' && !G.paused) setMusic(G.musicKey);
-      if (k === 'saver') { dprCap = settings.saver ? 1.25 : 2; if (F3) F3.setShadows(!settings.saver); layout(); }   // battery saver: fewer pixels to draw, no cast shadows
+      if (k === 'saver') { if (F3) F3.setShadows(!settings.saver); resharp(); }   // battery saver: fewer pixels to draw, no cast shadows
+      if (k === 'fps') $('fps').hidden = !settings.fps;
       break;
     }
   }
@@ -2761,13 +2823,12 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('blur', () => { input.keys.length = 0; });
 let resizeQueued = false;
-const onResize = () => { if (resizeQueued) return; resizeQueued = true; requestAnimationFrame(() => { resizeQueued = false; layout(); }); };
+const onResize = () => { if (resizeQueued) return; resizeQueued = true; requestAnimationFrame(() => { resizeQueued = false; if (viewKey() !== laid) layout(); }); };   // iOS also says "resize" when nothing changed
 window.addEventListener('resize', onResize);
 window.addEventListener('orientationchange', () => setTimeout(onResize, 250));
 
 // ================= main loop =================
-let last = performance.now(), acc = 0, perfT = 0, perfN = 0, perfCap = 0;
-// If frames run slow for a few seconds of play, render at a lower resolution instead of stuttering.
+let last = performance.now(), acc = 0;
 // ================= cinematics =================
 // The camera is a CSS transform on the stacked layers (#world): the GPU composites it and nothing re-renders,
 // so a zoom costs no frame time. Slow motion scales the simulation clock; the iris that opens and closes
@@ -2820,20 +2881,49 @@ function drawIris() {
   ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.arc(p[0], p[1], Math.max(0, r), 0, Math.PI * 2, true); ctx.fill('evenodd');
 }
 
+// Smooth first, then sharp. Every 2 s of play: too many late frames and what moves is drawn a step less sharp; a good while
+// without any (longer each time it didn't work out) and the next level tries a step more. A steady 30 is either the system's cap
+// (low power mode, a hot phone) or a phone that can't keep up: a moment at the lowest step tells which. If the lowest step changes
+// nothing, the pixels are not to blame: back to sharp, and it lets it be for a while (longer each time).
+const PERF = { t: 0, n: 0, late: 0, even: 0, skip: 0, calm: 0, wait: 20, tried: false, probe: 0, from: null, rest: 0, restFor: 60 };
+function resharp(v) {
+  if (v) { sharp = v; if (!PERF.probe) store.set('sharp', v); }
+  Object.assign(PERF, { t: 0, n: 0, late: 0, even: 0, skip: 0.4 });   // the frames around the change don't count
+  if (F3) F3.resize(W, H, fxDPR()); else layout();
+}
 function watchPerf(dt) {
-  if (G.paused || G.mode === 'demo' || document.hidden || dt > 0.09 || G.phase !== 'play' || G.phaseT < 2) { perfT = perfN = perfCap = 0; return; }   // not during the intro: stage start compiles shaders
-  perfT += dt; perfN++; if (dt > 0.0315 && dt < 0.035) perfCap++;
-  if (perfT < 2) return;
-  const avg = perfT / perfN, capped = perfCap > perfN * 0.85; perfT = perfN = perfCap = 0;
-  // Below ~55 fps: trade a little sharpness for frame rate, one small step at a time (never back up, so it
-  // can't oscillate). A steady 30 fps is the system's low-power cap, not the game struggling: leave it alone.
-  if (avg > 1 / 55 && !capped && DPR > 1.25) { dprCap = Math.max(1.25, DPR - 0.35); layout(); }
+  const P = PERF, now = fxDPR();
+  if (P.calm >= P.wait && G.phase === 'intro' && !settings.saver) { P.calm = 0; P.tried = now < screenDPR() - 0.01; if (P.tried) resharp(SHARP.find(q => q > now + 0.01)); }   // behind the iris
+  if (G.paused || G.mode === 'demo' || settings.saver || document.hidden || dt > 0.09 || G.phase !== 'play' || G.phaseT < 1.5) { P.t = P.n = P.late = P.even = 0; return; }
+  if (P.skip > 0) { P.skip -= dt; return; }
+  P.t += dt; P.n++; if (dt > 0.025) P.late++; if (dt > 0.031 && dt < 0.036) P.even++;
+  if (P.t < (P.probe ? 0.7 : 2)) return;
+  const late = P.late / P.n, even = P.even / P.n > 0.85, less = v => SHARP.filter(q => q < v - 0.01).pop() || SHARP[0]; P.rest -= P.t; P.t = P.n = P.late = P.even = 0;
+  if (P.probe) {
+    const was = P.probe; P.probe = 0; if (even) P.rest = P.restFor *= 2;
+    resharp(even ? was : less(was));
+  } else if (even) {
+    P.calm = 0; if (P.rest <= 0 && now > SHARP[0]) { P.probe = now; resharp(SHARP[0]); }
+  } else if (late > 0.08) {
+    if (P.tried) P.wait = Math.min(600, P.wait * 2);
+    P.tried = false; P.calm = 0; if (P.rest > 0) return;
+    if (!P.from) P.from = [now, late];
+    if (now > SHARP[0]) resharp(less(now));
+    else { if (late > P.from[1] * 0.7) { P.rest = P.restFor *= 2; resharp(P.from[0]); } P.from = null; }
+  } else { P.from = null; P.calm = late > 0.01 ? 0 : P.calm + 2; }
+}
+// Settings → "Mostrar FPS": what the phone is really doing.
+const FPS = { t: 0, n: 0, worst: 0 };
+function showFps(dt) {
+  FPS.t += dt; FPS.n++; FPS.worst = Math.max(FPS.worst, dt); if (FPS.t < 1) return;
+  $('fps').textContent = `${Math.round(FPS.n / FPS.t)} FPS · peor ${Math.round(FPS.worst * 1000)} ms · ${fxDPR()}×`; FPS.t = FPS.n = FPS.worst = 0;
 }
 function frame(now) {
   requestAnimationFrame(frame);
+  if (now - last < 9.5 && now > last) return;   // screens over 100 Hz: every other refresh, a steady 60 that doesn't heat the phone
   const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now; renderDt = dt || 1 / 60;
   pollPad();
-  watchPerf(dt);
+  watchPerf(dt); if (settings.fps) showFps(dt);
   if (G.stopT > 0 && !G.paused) G.stopT -= dt;   // hit-stop: a few frames' freeze on a big hit
   else if (!G.paused) {
     // Snap frame times that are within a hair of whole sim steps (60/120 Hz with rAF jitter), so each frame
@@ -2848,6 +2938,7 @@ function frame(now) {
 }
 layout();
 toTitle();
+$('fps').hidden = !settings.fps;
 requestAnimationFrame(t => { last = t; frame(t); });
 // Live updates: an installed app is resumed, not reloaded, so on every return (and every 10 minutes) it asks
 // whether a new build is published (the service worker's cache name changes with each one). A new build is
