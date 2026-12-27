@@ -105,9 +105,10 @@ Juego de vuelo pixel art en un solo archivo HTML (PWA offline). Mantén presiona
 
 Juego estilo Bomberman para iPhone, hecho como PWA (se instala en la pantalla de inicio y funciona sin conexión).
 
-- **Aventura:** niveles infinitos, 8 tipos de enemigos, portal de salida, power-ups, combos y vidas extra.
+- **Aventura:** niveles infinitos, 8 tipos de enemigos, portal de salida, power-ups, combos y vidas extra. El nivel 1 enseña a jugar paso a paso (sección «tutorial» de `index.html`); se repite desde Ajustes → «Ver el tutorial».
 - **Batalla:** tú contra 3 bots (fácil / normal / difícil), muerte súbita y rondas a elegir.
 - Personajes, enemigos y escenarios esculpidos en 3D, música y efectos sintetizados, vibración háptica, joystick táctil.
+- **60 cuadros por segundo:** el tablero se pinta una sola vez a la resolución de la pantalla y lo que se mueve va en otra capa cuya nitidez se adapta sola a cada teléfono (`watchPerf`). Ajustes → «Mostrar FPS» enseña cuadros por segundo y nitidez en vivo.
 
 ### Instalar en el iPhone
 

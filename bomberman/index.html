@@ -851,7 +851,7 @@ function readSafe() {
 const CROP = 0.65, EC = COLS - 2 * CROP, ER = ROWS - 2 * CROP;
 // VY0 = field top in background-canvas space; VY = field top on screen (VY0 - CAM).
 // In landscape the board is zoomed in and the camera scrolls vertically to follow you.
-let TOPBAR = 0, VX = 0, VY = 0, VW = 0, VH = 0, VX0 = 0, VY0 = 0, CAM = 0, CAMX = 0, BW = 0, BH = 0, zoomed = false, side = false;
+let TOPBAR = 0, VX = 0, VY = 0, VW = 0, VH = 0, VX0 = 0, VY0 = 0, CAM = 0, CAMX = 0, BW = 0, BH = 0, zoomed = false, side = false, tutTop = 0;
 const SIDE_W = 152;   // landscape side layout: width of each control margin
 function applyCam(c, cx = CAMX) { CAM = c; CAMX = cx; VY = VY0 - c; VX = VX0 - cx; FX = VX - CROP * T; FY = VY - CROP * T; }
 function camTarget() {
@@ -939,6 +939,7 @@ function layout() {
   // the lesson card: under the power-ups (or in their place, if there's no room for both), between the controls, or in the left margin
   const py = VY0 + T * (ER + CROP), tight = portrait && ctrl.stickY - 82 - py < 88, tw = side ? SIDE_W - 12 : portrait ? Math.min(430, W - SA.l - SA.r - 16) : Math.min(400, ctrl.bombX - ctrl.stickX - 150);
   $('app').classList.toggle('tight', tight); $('tut').classList.toggle('col', side);
+  tutTop = side ? H : portrait ? py + (tight ? 6 : 43) : H - SA.b - 72;
   Object.assign($('tut').style, { width: tw + 'px', left: (side ? SA.l + 6 : portrait ? (W - tw) / 2 : (ctrl.stickX + ctrl.bombX + 16 - tw) / 2) + 'px', top: side ? TOPBAR + 8 + 'px' : portrait ? py + (tight ? 6 : 43) + 'px' : '', bottom: portrait || side ? '' : SA.b + 8 + 'px' });
   $('banner').style.top = (zoomed ? H * 0.45 : VY0 + VH * 0.45) + 'px';
   buildSprites(); buildBg();
@@ -2063,7 +2064,7 @@ function drawMarks() {
 // The arrow over it; at the edge of the screen, pointing the way, while the tile is out of view.
 function drawArrow() {
   if (TUT.goal < 0 || TUT.goal === idx(Math.round(G.hero.x), Math.round(G.hero.y))) return;
-  const [px, py, k] = pt(TUT.goal % COLS, (TUT.goal / COLS) | 0), u = Math.max(24, T * k), m = 34, low = H - SA.b - (zoomed && !side && TUT.key ? 80 : 12);   // above the card, when that's at the foot of the screen
+  const [px, py, k] = pt(TUT.goal % COLS, (TUT.goal / COLS) | 0), u = Math.max(24, T * k), m = 34, low = Math.min(H - SA.b - 12, TUT.key ? tutTop - 8 : H);   // never behind the card
   const out = px < SA.l + 12 || px > W - SA.r - 12 || py < TOPBAR || py > low;
   const cx = Math.max(SA.l + m, Math.min(W - SA.r - m, px)), cy = Math.max(TOPBAR + (out ? m : u * 0.5), Math.min(low, py - u * 0.55)), a = out ? Math.atan2(py - cy, px - cx) - Math.PI / 2 : 0;
   onScreen(); ctx.save(); ctx.translate(cx, cy); ctx.rotate(a); ctx.translate(0, -Math.abs(Math.sin(G.t * 5)) * u * 0.22);
