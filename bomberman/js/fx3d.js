@@ -411,6 +411,7 @@ const Fx3D = (() => {
     }
     if (st.ice) for (let j = 0; j < st.ice.length; j++) { const v = st.ice[j]; if (v > 0 && st.grid[j] === E) putDecal(DEC.frost, X(j), Z(j), 1.12, j * 2.4, 1, 1, 1, Math.min(1, v), 0.016); }
     if (st.warns) for (const w of st.warns) { const [r, g, b] = hexRGB(w.col), p = 0.55 + 0.45 * Math.sin(t * 22); putDecal(DEC.warn, X(w.j), Z(w.j), 0.92, 0, r * p, g * p, b * p, 1, 0.021); }
+    if (st.marks) for (const m of st.marks) { const [r, g, b] = hexRGB(m.col), p = 0.6 + 0.25 * Math.sin(t * 5); putDecal(DEC.warn, X(m.j), Z(m.j), 0.92, 0, r * p, g * p, b * p, 1, 0.021); }   // the tutorial's lit tiles
     for (let i = rings.length - 1; i >= 0; i--) {
       const rg = rings[i]; rg.t += dt; const k = rg.t / rg.max;
       if (k >= 1) { rings.splice(i, 1); continue; }

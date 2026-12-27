@@ -88,6 +88,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--
 #hud.battle .chip.pl img{width:28px;height:28px}
 #hud.battle .hbtn{width:36px}
 @media (max-width:440px){#hud.battle .chip.pl .px{display:none} #hud.battle .chip.pl{padding-right:7px;gap:3px}}   /* narrow phones: face and wins, so the clock fits */
+@media (max-width:440px){#hud:not(.battle){gap:4px} #hud:not(.battle) .chip{padding:0 6px;gap:5px} #hud:not(.battle) #hTimeC .px{display:none}}   /* and the level's score, however big */
+@media (max-width:396px){#hud:not(.battle){gap:3px;padding-left:4px;padding-right:4px} #hud:not(.battle) .chip{padding:0 4px;font-size:11px}}
 @media (max-width:384px){#hud.battle{gap:2px;padding-left:4px;padding-right:4px} #hud.battle .chip.pl{padding-right:4px;gap:1px} #hud.battle .chip{padding-left:4px;padding-right:4px}}
 .sp{flex:1}
 .hbtn{pointer-events:auto;width:40px;height:38px;border-radius:13px;border:1px solid var(--line);background:var(--panel);color:var(--ink);
@@ -137,6 +139,29 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--
   box-shadow:0 6px 0 #0c2466,0 12px 22px rgba(0,0,0,.5)}
 #detBtn svg{width:40px;height:40px}
 .abtn.down{filter:brightness(1.25)}
+
+/* the lesson card: the tutorial's steps and, later, each new power the first time */
+#tut{position:absolute;z-index:6;display:flex;align-items:center;gap:10px;min-height:54px;padding:6px 6px 9px 11px;pointer-events:none;text-align:left;
+  background:#29225f;border:3px solid #0b0920;box-shadow:inset 0 0 0 2px rgba(255,210,63,.6),0 3px 0 #0b0920}
+#tut.pop{animation:pop .3s cubic-bezier(.2,1.7,.4,1)}
+#tut::after{content:"";position:absolute;left:2px;bottom:2px;right:2px;height:3px;background:var(--gold);transform-origin:0 0;transform:scaleX(var(--k,0));transition:transform .4s}
+#tut>div{flex:1;min-width:0}
+#tut i{flex:none;align-self:center;padding:5px;background:rgba(255,255,255,.2)}
+#tut .px{width:24px;height:24px}
+#tut b{display:block;font:400 11px/1.3 'Pix',var(--font);color:var(--gold)}
+#tut p{margin:3px 0 0;font-weight:800;font-size:14px;line-height:1.2;color:#fff;text-wrap:balance}
+#tut button{pointer-events:auto;flex:none;height:44px;padding:0 9px;border:0;background:none;color:var(--muted);font:400 8px/1 'Pix',var(--font);cursor:pointer}
+#tut.ok{box-shadow:inset 0 0 0 2px var(--good),0 3px 0 #0b0920} #tut.ok b{color:var(--good)} #tut.ok::after{background:var(--good)}
+#tut.col{flex-direction:column;align-items:stretch;gap:7px;padding:10px 9px 8px} #tut.col i{align-self:flex-start} #tut.col b{font-size:9px}
+#app.lesson.tight #powers{visibility:hidden}   /* no room for both: the card takes the power-ups' place */
+@keyframes pop{from{transform:scale(.86);opacity:.2}}
+/* the finger that shows which way to drag, and the button to press */
+#controls #stick.hint{opacity:1;border-color:var(--gold)}
+#stick.hint::after{content:"";position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:rgba(255,210,63,.55);border:3px solid #fff;animation:drag 1.5s ease-in-out infinite}
+@keyframes drag{0%{transform:scale(1.35);opacity:0}22%{transform:scale(1);opacity:1}62%,80%{transform:translate(var(--hx),var(--hy)) scale(1);opacity:1}100%{transform:translate(var(--hx),var(--hy)) scale(1.35);opacity:0}}
+#controls #bombBtn.hint{opacity:1}
+#bombBtn.hint::after{content:"";position:absolute;inset:-6px;border-radius:50%;border:6px solid var(--gold);animation:ping 1s ease-out infinite}
+@keyframes ping{from{transform:scale(.9);opacity:1}to{transform:scale(1.3);opacity:0}}
 
 /* banner */
 #banner{position:absolute;left:0;right:0;z-index:8;text-align:center;pointer-events:none;opacity:0;
@@ -258,6 +283,7 @@ h2.warn{color:var(--warn)} h2.good{color:var(--good)}
     <div class="abtn" id="detBtn" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 2 5 13.5h6L9.5 22 19 9.8h-6.2z" fill="#fff6a8" stroke="#1a2a66" stroke-width="1.6" stroke-linejoin="round"/></svg></div>
   </div>
   <div id="powers" hidden></div>
+  <div id="tut" aria-live="polite" hidden><i></i><div><b></b><p></p></div><button data-act="tutSkip">SALTAR</button></div>
   <div id="hud" hidden></div>
   <div id="banner"></div>
   <div id="toast"></div>
@@ -328,6 +354,7 @@ h2.warn{color:var(--warn)} h2.good{color:var(--good)}
       <p><b>Teclado:</b> flechas/WASD, Espacio = bomba, X = detonar, P = pausa.</p>
       <p><b>Control (Backbone, PlayStation, Xbox):</b> palanca o cruceta = mover, A = bomba, B o X = detonar, Menú = pausa. En los menús: cruceta para elegir, A para aceptar, B para volver.</p>
     </div>
+    <button class="btn" data-act="tutorial">VER EL TUTORIAL<span class="sub">NO TOCA TU PARTIDA</span></button>
     <button class="btn ghost" data-act="title">VOLVER</button>
   </section>
 
@@ -482,7 +509,7 @@ const ITEMS = {
   life: { color: '#ec4899', c2: '#9d1858', label: '+1 VIDA' },
   maxfire: { color: '#facc15', c2: '#b07c05', label: '¡FUEGO MÁXIMO!' },
   pierce: { color: '#f43f5e', c2: '#9f1239', label: '¡BOMBA PERFORANTE!' },
-  throw: { color: '#0ea5e9', c2: '#075985', label: '¡GUANTE! TOCA BOMBA FRENTE A UNA BOMBA' },
+  throw: { color: '#0ea5e9', c2: '#075985', label: '¡GUANTE!' },
   freeze: { color: '#7cc4ff', c2: '#1d4ed8', label: '¡TIEMPO CONGELADO!' },
 };
 const SPECIAL = ['fire', 'bomb', 'speed', 'remote', 'throw', 'bomb', 'kick', 'freeze', 'fire', 'shield', 'pierce', 'bpass', 'bomb', 'wpass', 'freeze', 'life', 'maxfire'];
@@ -498,11 +525,11 @@ const CORNERS = [[1, 1], [COLS - 2, ROWS - 2], [COLS - 2, 1], [1, ROWS - 2]];
 const G = {
   mode: 'demo', phase: 'play', phaseT: 0, paused: false, fast: false, t: 0,
   grid: new Uint8Array(N), items: new Array(N).fill(null), fire: new Float32Array(N), fireChain: new Int32Array(N), fireOwner: new Array(N).fill(null),
-  bombGrid: new Array(N).fill(null), danger: new Float32Array(N), ice: new Float32Array(N), warns: [], tile: new Uint8Array(N), vents: [], scorch: new Float32Array(N),
+  bombGrid: new Array(N).fill(null), danger: new Float32Array(N), ice: new Float32Array(N), warns: [], marks: [], tile: new Uint8Array(N), vents: [], scorch: new Float32Array(N),
   bombs: [], explosions: [], burning: [], players: [], enemies: [], particles: [], texts: [], falling: [], landed: [],
   exit: null, world: WORLDS.forest, plan: null, stage: 1, score: 0, lives: 3, nextLife: 10000, timeLeft: 300, timeTotal: 300, hurry: false, timeUp: false,
   chainSeq: 0, chainKills: {}, kills: [], shake: 0, flash: 0, hero: null, round: 0, target: 3, difficulty: 1,
-  sudden: false, suddenIdx: 0, suddenT: 0, spiral: null, fieldT: 0, musicKey: 'title', snapshot: null,
+  sudden: false, suddenIdx: 0, suddenT: 0, spiral: null, fieldT: 0, musicKey: 'title', snapshot: null, practice: false, held: 0,
 };
 G.spiral = (() => {
   const out = []; let x0 = 1, y0 = 1, x1 = COLS - 2, y1 = ROWS - 2;
@@ -909,6 +936,10 @@ function layout() {
   placeAt($('bombBtn'), ctrl.bombX, ctrl.bombY);
   placeAt($('detBtn'), ctrl.detX, ctrl.detY);
   if (input.stick.id === null) stickRest();
+  // the lesson card: under the power-ups (or in their place, if there's no room for both), between the controls, or in the left margin
+  const py = VY0 + T * (ER + CROP), tight = portrait && ctrl.stickY - 82 - py < 88, tw = side ? SIDE_W - 12 : portrait ? Math.min(430, W - SA.l - SA.r - 16) : Math.min(400, ctrl.bombX - ctrl.stickX - 150);
+  $('app').classList.toggle('tight', tight); $('tut').classList.toggle('col', side);
+  Object.assign($('tut').style, { width: tw + 'px', left: (side ? SA.l + 6 : portrait ? (W - tw) / 2 : (ctrl.stickX + ctrl.bombX + 16 - tw) / 2) + 'px', top: side ? TOPBAR + 8 + 'px' : portrait ? py + (tight ? 6 : 43) + 'px' : '', bottom: portrait || side ? '' : SA.b + 8 + 'px' });
   $('banner').style.top = (zoomed ? H * 0.45 : VY0 + VH * 0.45) + 'px';
   buildSprites(); buildBg();
   $('rotateHint').hidden = !portrait || H < W * 1.6 || !('ontouchstart' in window);   // squarish screens: portrait is as big
@@ -959,7 +990,7 @@ function fxState() {
   fxBurns.length = 0; for (const e of G.enemies) if (!e.alive && e.burnBig) fxBurns.push(e);
   return { t: G.t, bombs: G.bombs, bombTime: BOMB_TIME, armed: fxArmed, explosions: G.explosions, items: G.items, grid: G.grid, plan: G.plan, EMPTY, SOFT, HARD, cols: COLS, icon: itemIcon, itemDefs: ITEMS, burning: G.burning, burns: fxBurns,
     players: G.players, enemies: G.enemies, phase: G.phase, mode: G.mode, pals: PALS, enemyDefs: ENEMIES, danger: G.danger,
-    falling: G.falling, landed: G.landed, tile: G.tile, vents: G.vents, ice: G.ice, warns: G.warns, scorch: G.scorch,
+    falling: G.falling, landed: G.landed, tile: G.tile, vents: G.vents, ice: G.ice, warns: G.warns, marks: G.marks, scorch: G.scorch,
     exit: G.exit && G.grid[idx(G.exit.x, G.exit.y)] === EMPTY ? { x: G.exit.x, y: G.exit.y, open: aliveEnemies() === 0, accent: G.world.accent } : null, portalTex, accent: G.world.accent, top: Math.max(0, TOPBAR - T * 0.4) };   // top: glows stay below it (the HUD band)
 }
 // The portal's floor disc (swirl = false) or its spinning arms (swirl = true), painted for the 3D layer.
@@ -1028,7 +1059,7 @@ function resetWorld() {
   G.particles.length = 0; G.texts.length = 0; G.falling.length = 0; G.landed.length = 0;
   G.exit = null; G.chainKills = {}; G.kills.length = 0; G.shake = 0; G.flash = 0; G.fast = false; G.fieldT = 0;
   G.sudden = false; G.suddenIdx = 0; G.suddenT = 0; G.hurry = false; G.timeUp = false; G.freezeT = 0;
-  G.ice.fill(0); G.warns.length = 0; G.tile.fill(0); G.vents.length = 0; G.scorch.fill(0);
+  G.ice.fill(0); G.warns.length = G.marks.length = 0; G.tile.fill(0); G.vents.length = 0; G.scorch.fill(0);
 }
 // Builds the arena from the world's level rules (js/levels.js) and keeps the plan for the renderer.
 function buildArena(rng, density, protect, layout) {
@@ -1039,7 +1070,8 @@ function buildArena(rng, density, protect, layout) {
 function cells(type) { const out = []; for (let j = 0; j < N; j++) if (G.grid[j] === type) out.push(j); return out; }
 
 // ---- adventure ----
-function newAdventure(stage) {
+function newAdventure(stage, practice = false) {   // practice: just the tutorial, from the settings; nothing is saved
+  G.practice = practice; TUT.step = practice || !store.get('tut', 0) ? 0 : -1;
   G.mode = 'adventure'; G.stage = stage; G.score = 0; G.lives = 3; G.nextLife = 10000; G.stageNo = 0; G.bestBefore = store.get('best', 0);
   const p = makePlayer(0, PALS[0], true);
   const bonus = Math.min(3, Math.floor((stage - 1) / 4));
@@ -1057,6 +1089,7 @@ function continueAdventure() {
   Object.assign(p, { bombs: sv.bombs, power: sv.power, speed: sv.speed, kick: sv.kick, remote: sv.remote, bpass: sv.bpass, wpass: sv.wpass, pierce: !!sv.pierce, throw: !!sv.throw });
   G.score = sv.score; G.lives = Math.min(9, Math.max(1, sv.lives)); G.nextLife = Math.max(sv.nextLife || 0, (Math.floor(G.score / 10000) + 1) * 10000);
   G.snapshot = Object.assign({}, G.snapshot, { score: G.score, lives: G.lives, bombs: p.bombs, power: p.power, speed: p.speed, kick: p.kick, remote: p.remote, bpass: p.bpass, wpass: p.wpass, pierce: p.pierce, throw: p.throw });
+  store.set('save', Object.assign({ stage: st, nextLife: G.nextLife }, G.snapshot));   // (starting the stage saved a fresh run over it)
   buildHud();
 }
 function startStage() {
@@ -1111,13 +1144,15 @@ function startStage() {
     } else for (const j of spots) if (rng() < mech.rate) G.tile[j] = mech.tile;
   }
   G.timeLeft = G.timeTotal = 300; G.phase = 'intro'; G.phaseT = 0;
-  buildSprites(); buildBg();
+  buildSprites(); buildBg(); tutStart();
   if (boss) banner(`NIVEL ${s} · ¡JEFE!`, `Derrota al ${bossDef.title}${bossDef.hint ? ' · ' + bossDef.hint : ''}`, 2.2, 'warn');
   else if (s > 1 && worldForStage(s - 1) !== G.world) banner(`MUNDO ${G.world.name}`, mech ? mech.hint : `Nivel ${s} · ¡un mundo nuevo!`, 2.4, 'warn');
-  else banner(`NIVEL ${s}`, s === 1 ? 'Rompe bloques, vence a todos y entra al portal' : `Mundo ${G.world.name}`, 1.6);
-  store.set('lastStage', s); if (s > store.get('maxStage', 1)) store.set('maxStage', s);
-  store.set('save', Object.assign({ stage: s, nextLife: G.nextLife }, G.snapshot));
-  if (G.score > store.get('best', 0)) store.set('best', G.score);   // a run's best counts even if it is never finished   // CONTINUAR resumes here, score and power-ups included
+  else banner(`NIVEL ${s}`, s === 1 ? (basics() ? 'Aprende jugando, paso a paso' : 'Rompe bloques, vence a todos y entra al portal') : `Mundo ${G.world.name}`, 1.6);
+  if (!G.practice) {
+    store.set('lastStage', s); if (s > store.get('maxStage', 1)) store.set('maxStage', s);
+    store.set('save', Object.assign({ stage: s, nextLife: G.nextLife }, G.snapshot));   // CONTINUAR resumes here, score and power-ups included
+    if (G.score > store.get('best', 0)) store.set('best', G.score);   // a run's best counts even if it is never finished
+  }
   setMusic(boss ? 'boss' : G.world.id);   // each world has its own song, bosses theirs
   buildHud();
 }
@@ -1128,6 +1163,7 @@ function restartStage() {
   startStage();
 }
 function loseLife() {
+  if (G.practice) { startStage(); return; }
   G.lives--; G.stageDeaths = (G.stageDeaths || 0) + 1;
   if (G.lives <= 0) { gameOver(); return; }
   const p = G.hero; p.remote = false; p.bpass = false; p.wpass = false; p.kick = false; p.pierce = false; p.throw = false;
@@ -1137,13 +1173,16 @@ function stageClear() {
   G.phase = 'clear'; G.phaseT = 0;
   const bonus = Math.ceil(G.timeLeft) * 10 + 500;
   addScore(bonus);
-  const took = Math.round(G.timeTotal - G.timeLeft), fastest = store.get('fastest', 0);
-  stat('clears'); if (!fastest || took < fastest) store.set('fastest', took);
-  if (G.stage === 1) award('first');
-  if (took < 60) award('fast');
-  if (G.stage >= 20) award('campaign');
   addText(G.hero.x, G.hero.y - 0.6, `+${bonus}`, '#ffe36b', 0.62, 1.8);
-  banner('¡NIVEL SUPERADO!', `Bonus +${bonus.toLocaleString('es-ES')}`, 2.8, 'good');
+  if (G.practice) banner('¡YA SABES JUGAR!', 'Ahora, a la aventura', 2.8, 'good');
+  else {
+    const took = Math.round(G.timeTotal - G.timeLeft + G.held), fastest = store.get('fastest', 0);
+    stat('clears'); if (!fastest || took < fastest) store.set('fastest', took);
+    if (G.stage === 1) award('first');
+    if (took < 60) award('fast');
+    if (G.stage >= 20) award('campaign');
+    banner('¡NIVEL SUPERADO!', `Bonus +${bonus.toLocaleString('es-ES')}`, 2.8, 'good');
+  }
   confetti();
   Sound.music(false); Sound.play.clear(); haptic('medium');
 }
@@ -1183,7 +1222,7 @@ function startRound() {
   buildArena(makeRng((Math.random() * 4294967296) >>> 0), G.world.levels.density.battle, prot);
   for (const j of cells(SOFT)) if (Math.random() < 0.32) G.items[j] = weighted(BATTLE_ITEMS);
   G.timeLeft = G.timeTotal = 100; G.phase = G.mode === 'demo' ? 'play' : 'intro'; G.phaseT = 0;
-  buildSprites(); buildBg();
+  buildSprites(); buildBg(); tutStart();
   if (G.mode === 'battle') {
     show(null); $('controls').hidden = false;
     banner(`RONDA ${G.round}`, `Primero en ganar ${G.target}`, 1.6);
@@ -1220,6 +1259,7 @@ function update(dt) {
     case 'play': case 'dying': case 'clear': case 'roundEnd': case 'demoWait':
       simulate(dt); break;
   }
+  if (G.mode !== 'demo') tutTick(dt);
   checkEnd();
 }
 function simulate(dt) {
@@ -1234,7 +1274,7 @@ function simulate(dt) {
       G.burning.splice(i, 1);
       const j = idx(b.x, b.y);
       if (G.grid[j] === BURN) G.grid[j] = EMPTY;
-      if (G.exit && G.exit.x === b.x && G.exit.y === b.y) { fxStars(b.x, b.y, '#9ff2ff', 10); if (aliveEnemies() === 0) Sound.play.door(); }
+      if (G.exit && G.exit.x === b.x && G.exit.y === b.y) { fxStars(b.x, b.y, '#9ff2ff', 10); if (aliveEnemies() === 0) Sound.play.door(); else tip('exit'); }
       else if (G.items[j]) { fxStars(b.x, b.y, ITEMS[G.items[j]].color, 6); Sound.play.reveal(); }
     }
   }
@@ -1252,6 +1292,7 @@ function roundBpm(key) {
   return MUSIC[key][0] + (MUSIC_TOP - MUSIC[key][0]) * k * k;
 }
 function updateTimers(dt) {
+  if (basics()) { G.held += dt; return; }   // the clock waits for the first lessons
   const before = Math.ceil(G.timeLeft);
   G.timeLeft = Math.max(0, G.timeLeft - dt);
   const bpm = settings.music && roundBpm(G.musicKey); if (bpm) Sound.tempo(bpm);
@@ -1272,7 +1313,7 @@ function checkEnd() {
     if (G.phase === 'play' && p.alive && G.exit && G.grid[idx(G.exit.x, G.exit.y)] === EMPTY && aliveEnemies() === 0 &&
         Math.round(p.x) === G.exit.x && Math.round(p.y) === G.exit.y) stageClear();
     else if (G.phase === 'dying' && G.phaseT > 2.3) loseLife();
-    else if (G.phase === 'clear' && G.phaseT > 3.4) { G.stage++; startStage(); }
+    else if (G.phase === 'clear' && G.phaseT > 3.4) { if (G.practice) toTitle(); else { G.stage++; startStage(); } }
   } else if (G.mode === 'battle' || G.mode === 'demo') {
     const alive = G.players.filter(p => p.alive);
     if (G.phase === 'play') {
@@ -1344,6 +1385,7 @@ function applyItem(p, type) {
   }
   if (G.mode === 'adventure') addScore(50);
   if (p.human && G.mode !== 'demo') {
+    tutItem(type);
     if (p.power >= 12) award('maxfire');
     if (type === 'pierce' || type === 'throw' || type === 'freeze') { const got = new Set(store.get('newItems', [])); got.add(type); store.set('newItems', [...got]); if (got.size >= 3) award('collector'); }
   }
@@ -1399,7 +1441,7 @@ function placeBomb(p) {
   const b = { tx, ty, x: tx, y: ty, timer: BOMB_TIME, power: p.power, owner: p, remote: p.remote, pierce: p.pierce, passers: new Set(), mv: null, chain: 0, born: G.t, dead: false };
   for (const e of G.players) if (e.alive && overlapTile(e, tx, ty)) b.passers.add(e);
   G.bombs.push(b); G.bombGrid[j] = b; p.active++; p.placeT = 0.22;
-  Sound.play.place();
+  Sound.play.place(); if (p.human) tutBomb();
   return true;
 }
 // The glove: the bomb you stand on, or the one right in front of you, is lobbed over walls to the first free tile 2–7 ahead.
@@ -1468,7 +1510,7 @@ function updateBombs(dt) {
     }
     for (const e of b.passers) if (!e.alive || !overlapTile(e, b.x, b.y)) b.passers.delete(e);
     if (b.mv) slideBomb(b, dt);
-    if (!b.remote || b.chain || !b.owner.alive) b.timer -= dt;
+    if (!b.remote || b.chain || !b.owner.alive) b.timer -= basics() && G.danger[idx(Math.round(G.hero.x), Math.round(G.hero.y))] < Infinity ? dt * 0.55 : dt;   // the lessons give you time to get away
     const j = idx(b.tx, b.ty);
     if (G.fire[j] > 0 && !b.chain) { b.chain = G.fireChain[j]; b.timer = Math.min(b.timer, 0.05); }
     if (b.timer <= 0) explode(b);
@@ -1505,7 +1547,7 @@ function explode(b) {
     }
   }
   G.explosions.push({ x: cx, y: cy, arms, t: 0, dur: 0.62, power: b.power });
-  fxExplosion(cx, cy, arms, b.power);
+  fxExplosion(cx, cy, arms, b.power); if (b.owner === G.hero) TUT.boom = 0.7;
   G.shake = Math.min(1.1, G.shake + 0.4);
   Sound.play.boom((cx - (COLS - 1) / 2) / ((COLS - 1) / 2), b.power);
   if (b.owner.human) haptic('heavy');
@@ -1527,10 +1569,10 @@ function collisions() {
   for (const p of G.players) {
     if (!p.alive || G.phase === 'clear') continue;
     const j = idx(Math.round(p.x), Math.round(p.y));
-    if (G.fire[j] > 0 && p.shieldT <= 0 && p.inv <= 0) { killPlayer(p, G.fireOwner[j]); continue; }
+    if (G.fire[j] > 0 && p.shieldT <= 0 && p.inv <= 0) { if (basics()) tutBump(p); else killPlayer(p, G.fireOwner[j]); continue; }
     if (G.mode === 'adventure' && p.shieldT <= 0 && p.inv <= 0) for (const e of G.enemies) {   // the shield and respawn grace also hold off enemies
       const r = e.def.boss ? 0.78 : 0.62;
-      if (e.alive && e.spawnT <= 0 && !e.under && Math.abs(e.x - p.x) < r && Math.abs(e.y - p.y) < r) { killPlayer(p); break; }
+      if (e.alive && e.spawnT <= 0 && !e.under && Math.abs(e.x - p.x) < r && Math.abs(e.y - p.y) < r) { if (basics()) tutBump(p); else killPlayer(p); break; }
     }
   }
   for (const e of G.enemies) {
@@ -1647,6 +1689,7 @@ function updateEnemies(dt) {
     }
     if (e.spawnT > 0) { e.spawnT -= dt; continue; }
     if (e.hitT > 0) e.hitT -= dt;
+    if (basics()) { if (Math.random() < dt * 0.4) addText(e.x + 0.3, e.y - 0.6, 'z', '#cfe6ff', 0.42, 1.4); continue; }   // they sleep through the first lessons
     e.frozen = G.freezeT > 0; if (e.frozen) continue;
     if (e.def.boss) {
       e.summonT -= dt;
@@ -1885,6 +1928,147 @@ function land(j) {
   G.shake = Math.max(G.shake, 0.18);
   for (let i = 0; i < 4; i++) addP({ kind: 'smoke', x: x + rnd(-0.5, 0.5), y: y + 0.4, vx: rnd(-1, 1), vy: rnd(-0.3, 0.1), life: 0.5, size: 0.18, color: '#bdb6aa' });
   Sound.play.thud();
+}
+
+// ================= tutorial =================
+// The first time, level 1 teaches itself: one short lesson at a time, learned by doing it. During the basics (the lessons before
+// FOES) the enemies sleep, the clock waits and a blast only bumps you. Later the same card introduces each new power the first
+// time it is picked up. TUT.step is the lesson on screen (-1: none); every text knows if you play with a finger, keys or a controller.
+const LESSONS = ['move', 'turn', 'bomb', 'dodge', 'power', 'foes', 'portal'], FOES = 5, LIGHTS = [idx(3, 1), idx(1, 3)];
+const TUT = { step: -1, t: 0, ok: 0, note: null, think: 0, goal: -1, col: '', far: 0, oops: false, boom: 0, got: null, left: 0, kills: 0, tip: null, key: '', how: 'ontouchstart' in window ? 0 : 1 };
+const basics = () => TUT.step >= 0 && TUT.step < FOES, by = (...texts) => texts[TUT.how];
+const press = () => by('toca el botón rojo', 'pulsa Espacio', 'pulsa A'), cap = t => t[0].toUpperCase() + t.slice(1);
+const TIPS = {   // [icon, title, text] of what is told once, the first time you get it
+  bomb: () => ['bomb', '+1 BOMBA', 'Ya puedes poner otra sin esperar a que explote la primera'],
+  fire: () => ['fire', '+1 FUEGO', 'Tu explosión llega un bloque más lejos'],
+  speed: () => ['bolt', '+VELOCIDAD', 'Ahora caminas más deprisa'],
+  kick: () => ['boot', 'PATADA', 'Camina contra una bomba y saldrá rodando'],
+  remote: () => ['remote', 'DETONADOR', `Tus bombas esperan: ${by('toca el botón azul', 'pulsa X', 'pulsa B')} para explotarlas`],
+  throw: () => ['glove', 'GUANTE', `Frente a una bomba, ${press()} para lanzarla`],
+  pierce: () => ['pierce', 'PERFORANTE', 'Tu fuego atraviesa varios bloques seguidos'],
+  bpass: () => ['ghost', 'PASO LIBRE', 'Ya puedes caminar sobre las bombas'],
+  wpass: () => ['brick', 'ATRAVIESA MUROS', 'Ya puedes caminar por dentro de los bloques'],
+  shield: () => ['shield', 'ESCUDO', 'Durante 20 segundos nada te hace daño'],
+  maxfire: () => ['fire', 'FUEGO TOTAL', 'Tu explosión llega hasta el final del pasillo'],
+  exit: () => ['star', 'EL PORTAL', 'Se abre al vencer a todos. ¡No lo quemes o saldrán más!'],
+};
+function lesson() {
+  const p = G.hero, n = aliveEnemies(), ex = G.exit && G.grid[idx(G.exit.x, G.exit.y)] === EMPTY, at = TUT.goal === idx(Math.round(p.x), Math.round(p.y));   // at: standing where it asked
+  switch (LESSONS[TUT.step]) {
+    case 'move': return ['boot', 'CAMINA', by('Arrastra la palanca y camina hasta la luz', 'Camina hasta la luz con las flechas o WASD', 'Camina hasta la luz con la palanca o la cruceta')];
+    case 'turn': return ['boot', 'AHORA GIRA', 'Cambia de dirección sin parar, hasta la otra luz'];
+    case 'bomb': return ['bomb', TUT.oops ? '¡UY! OTRA VEZ' : at ? 'PON UNA BOMBA' : 'BUSCA UN BLOQUE', !at ? 'Ve hasta la luz, al lado de un bloque' : TUT.oops ? `${cap(press())} y aléjate antes de que explote` : `${cap(press())}: romperá el bloque de al lado`];
+    case 'dodge': return G.danger[idx(Math.round(p.x), Math.round(p.y))] < Infinity ? ['fire', '¡CORRE!', 'El fuego sale en cruz: ve a la luz verde'] : ['fire', 'A SALVO', 'A la vuelta de la esquina no te alcanza. Espera…'];
+    case 'power': return TUT.col === '#ffd23f' ? ['star', '¡UN PODER!', 'Camina hasta él para recogerlo'] : ['star', 'ROMPE MÁS BLOQUES', 'Algunos esconden poderes'];
+    case 'foes': return TUT.kills ? ['ghost', `QUEDA${n > 1 ? 'N' : ''} ${n}`, 'Vence a todos para abrir el portal'] : ['ghost', '¡SE DESPERTARON!', 'Alcánzalos con la explosión, pero no los toques'];
+    case 'portal': return ex ? ['star', '¡ENTRA AL PORTAL!', 'Te lleva al siguiente nivel'] : ['star', 'BUSCA EL PORTAL', TUT.t > 10 ? 'Está debajo de ese bloque: ¡rómpelo!' : 'Está escondido debajo de un bloque'];
+  }
+}
+function tutStart() {   // every stage and round starts here
+  if (G.mode !== 'adventure' || G.stage !== 1) TUT.step = -1; else if (basics()) TUT.step = 0; else TUT.step = Math.min(TUT.step, FOES);
+  Object.assign(TUT, { t: 0, ok: 0, note: null, goal: -1, oops: false, boom: 0, got: null, kills: TUT.step === FOES ? 1 : 0, tip: null }); G.held = 0; tutAim(); tutCard();
+}
+function tutTick(dt) {
+  if (TUT.tip && (TUT.tip.t -= dt) <= 0) TUT.tip = null;
+  if (TUT.step >= 0 && G.phase === 'play') {
+    const here = idx(Math.round(G.hero.x), Math.round(G.hero.y)); TUT.t += dt;
+    if (TUT.ok > 0) { if ((TUT.ok -= dt) <= 0) nextLesson(); }
+    else switch (LESSONS[TUT.step]) {
+      case 'move': if (LIGHTS.includes(here)) { TUT.far = LIGHTS.find(j => j !== here); learned(); } break;
+      case 'turn': if (here === TUT.far) learned(); break;
+      case 'dodge': if (TUT.boom > 0 && (TUT.boom -= dt) <= 0) learned(['fire', '¡ESO ES!', 'Dobla siempre la esquina antes de que explote'], 1.8); break;
+      case 'power': if (TUT.got) learned(TIPS[TUT.got] && TIPS[TUT.got](), 2.8); else if (TUT.t > 60) nextLesson(); break;
+      case 'foes': { const n = aliveEnemies(); if (n < TUT.left) { TUT.kills = 1; TUT.t = 3.5; } TUT.left = n; if (!n) nextLesson(); break; }
+    }
+  }
+  if ((TUT.think -= dt) <= 0) { TUT.think = 0.1; tutAim(); tutCard(); }
+}
+function learned(note = null, wait = 0.55) { TUT.ok = wait; TUT.note = note; Sound.play.reveal(); haptic('light'); }
+function nextLesson() {
+  TUT.step++; TUT.t = 0; TUT.note = null; TUT.boom = 0;
+  if (TUT.step === FOES) { TUT.left = aliveEnemies(); wakeAll(); }
+}
+function wakeAll() {   // from here on it is the real game, and the lessons are not offered again
+  store.set('tut', 1); if (!aliveEnemies()) return;
+  Sound.play.spawn(); for (const e of G.enemies) if (e.alive) addText(e.x, e.y - 0.5, '!', '#ffd23f', 0.8, 1.2);
+}
+function tutSkip() { if (!basics()) return; TUT.step = -1; TUT.ok = 0; wakeAll(); tutAim(); tutCard(); }
+function tutBomb() { if (basics() && TUT.step < 3) { TUT.step = 3; TUT.t = TUT.ok = TUT.boom = 0; TUT.note = null; TUT.think = 0; } }   // (even if nobody had asked for it yet)
+function tutItem(type) { if (basics()) { TUT.got = type; told(type); } else tip(type); }
+function tutBump(p) {   // caught by the blast (or by a sleeping enemy) during the basics: a scare, not a life
+  p.inv = 2; G.shake = Math.max(G.shake, 0.5); haptic('medium'); Sound.play.kick(); addText(p.x, p.y - 0.7, '¡UY!', '#ff6a5a', 0.6, 1.1);
+  if (LESSONS[TUT.step] === 'dodge') { TUT.step = 2; TUT.oops = true; TUT.t = TUT.ok = TUT.boom = 0; TUT.note = null; }
+}
+function told(id) { const seen = store.get('tips', []); if (seen.includes(id)) return false; store.set('tips', [...seen, id]); return true; }
+function tip(id) { if (TIPS[id] && told(id)) TUT.tip = { t: 6, c: TIPS[id] }; }
+
+const near = new Int16Array(N), ahead = new Int16Array(N);   // steps from the hero, and from where the lesson wants them
+// The closest tile where a bomb breaks a block (better one that hides something) and there is a way out of its cross.
+function bombSpot() {
+  let best = -1, cost = 1e9;
+  for (let j = 0; j < N; j++) if (near[j] >= 0) {
+    const hit = blastTiles(j % COLS, (j / COLS) | 0, G.hero.power), soft = hit.filter(k => G.grid[k] === SOFT), c = near[j] + (soft.some(k => G.items[k]) ? 0 : 12);
+    if (soft.length && c < cost && near.some((d, k) => d >= 0 && !hit.includes(k))) { best = j; cost = c; }
+  }
+  return best;
+}
+// What the lesson points at: a lit tile with an arrow over it, the blast's cross in red, the way to drag the stick, the button.
+function tutAim() {
+  const p = G.hero, L = LESSONS[TUT.step], ex = G.exit; let goal = -1, col = '#5ff6ff', push = false, way = -1;
+  G.marks.length = 0;
+  if (L && TUT.ok <= 0 && G.phase === 'play' && p.alive) {
+    const hx = Math.round(p.x), hy = Math.round(p.y), here = idx(hx, hy), pickNear = (ok, extra = () => 0) => { let b = -1, m = 1e9; for (let j = 0; j < N; j++) if (near[j] >= 0 && ok(j) && near[j] + extra(j) < m) { m = near[j] + extra(j); b = j; } return b; };
+    fieldFrom(hx, hy, near, false);
+    if (L === 'move') goal = LIGHTS[0];
+    else if (L === 'turn') goal = TUT.far;
+    else if (L === 'dodge') {
+      for (let j = 0; j < N; j++) if (G.danger[j] < Infinity && G.grid[j] === EMPTY) G.marks.push({ j, col: '#ff3b1f' });
+      if (G.danger[here] < Infinity) { goal = pickNear(j => G.danger[j] === Infinity, j => G.bombs.some(b => b.tx === j % COLS || b.ty === ((j / COLS) | 0)) ? 3 : 0); col = '#4dff7a'; }
+    } else if (L === 'bomb' || L === 'power') {
+      if (L === 'power') goal = pickNear(j => G.items[j] && G.grid[j] === EMPTY);
+      if (goal >= 0) col = '#ffd23f'; else if (p.active < p.bombs) { goal = bombSpot(); push = goal === here; }
+    } else if (L === 'portal' && ex && (TUT.t > 10 || G.grid[idx(ex.x, ex.y)] === EMPTY)) goal = idx(ex.x, ex.y);
+    if (goal >= 0) {
+      const gx = goal % COLS, gy = (goal / COLS) | 0; if (goal !== here || push) G.marks.push({ j: goal, col });
+      if (basics() && goal !== here) {
+        fieldFrom(gx, gy, ahead, false); let m = 1e9; DIRS.forEach(([dx, dy], d) => { const v = ahead[idx(hx + dx, hy + dy)]; if (v >= 0 && v < m) { m = v; way = d; } });
+        if (Math.random() < 0.5) addP({ kind: 'star', x: gx + rnd(-0.35, 0.35), y: gy + rnd(-0.1, 0.4), vx: 0, vy: rnd(-1.4, -0.7), life: rnd(0.5, 0.9), size: rnd(0.07, 0.14), rot: rnd(6), vr: rnd(-4, 4), color: col });
+      }
+    }
+  }
+  TUT.goal = goal; TUT.col = col;
+  const touch = TUT.how === 0; stickEl.classList.toggle('hint', touch && way >= 0); $('bombBtn').classList.toggle('hint', touch && push);
+  if (touch && way >= 0) { stickEl.style.setProperty('--hx', DIRS[way][0] * 46 + 'px'); stickEl.style.setProperty('--hy', DIRS[way][1] * 46 + 'px'); }
+}
+function tutCard() {
+  const el = $('tut'), on = G.phase === 'play', L = LESSONS[TUT.step];
+  const c = !on ? null : L && TUT.ok > 0 && TUT.note ? TUT.note : basics() ? lesson() : TUT.tip ? TUT.tip.c() : L === 'portal' || (L && TUT.t < 7) ? lesson() : null;
+  const key = c ? `${c.join('|')}|${TUT.ok > 0}|${TUT.step}|${TUT.how}` : ''; if (key === TUT.key) return;
+  const fresh = !TUT.key || TUT.key.split('|')[1] !== (c && c[1]); TUT.key = key;
+  el.hidden = !c; $('app').classList.toggle('lesson', !!c); if (!c) return;
+  el.querySelector('i').innerHTML = pix(c[0]); el.querySelector('b').textContent = c[1]; el.querySelector('p').textContent = c[2];
+  const skip = el.querySelector('button'); skip.hidden = !basics(); skip.textContent = by('SALTAR', 'SALTAR', 'SALTAR (Y)');
+  el.classList.toggle('ok', TUT.ok > 0); el.style.setProperty('--k', L ? (TUT.step + (TUT.ok > 0 ? 1 : 0)) / LESSONS.length : 0);
+  if (fresh) { el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
+}
+// The lit tiles (the 3D layer paints them itself) and the glow over the one to go to.
+function drawMarks() {
+  if (!F3) for (const m of G.marks) {
+    const x = m.j % COLS, y = (m.j / COLS) | 0; onBoard(x, y, true);
+    ctx.globalAlpha = 0.4 + 0.2 * Math.sin(G.t * 5); ctx.fillStyle = m.col; rr(ctx, SX(x) - T * 0.45, SY(y) - T * 0.45, T * 0.9, T * 0.9, T * 0.14); ctx.fill(); ctx.globalAlpha = 1;
+  }
+  if (TUT.goal < 0) return;
+  const x = TUT.goal % COLS, y = (TUT.goal / COLS) | 0; onBoard(x, y); glow(SX(x), SY(y), T * 0.95, glowOf(TUT.col), 0.4 + 0.15 * Math.sin(G.t * 5));
+}
+// The arrow over it; at the edge of the screen, pointing the way, while the tile is out of view.
+function drawArrow() {
+  if (TUT.goal < 0 || TUT.goal === idx(Math.round(G.hero.x), Math.round(G.hero.y))) return;
+  const [px, py, k] = pt(TUT.goal % COLS, (TUT.goal / COLS) | 0), u = Math.max(24, T * k), m = 34, low = H - SA.b - (zoomed && !side && TUT.key ? 80 : 12);   // above the card, when that's at the foot of the screen
+  const out = px < SA.l + 12 || px > W - SA.r - 12 || py < TOPBAR || py > low;
+  const cx = Math.max(SA.l + m, Math.min(W - SA.r - m, px)), cy = Math.max(TOPBAR + (out ? m : u * 0.5), Math.min(low, py - u * 0.55)), a = out ? Math.atan2(py - cy, px - cx) - Math.PI / 2 : 0;
+  onScreen(); ctx.save(); ctx.translate(cx, cy); ctx.rotate(a); ctx.translate(0, -Math.abs(Math.sin(G.t * 5)) * u * 0.22);
+  ctx.beginPath(); ctx.moveTo(-u * 0.32, -u * 0.46); ctx.lineTo(u * 0.32, -u * 0.46); ctx.lineTo(0, 0); ctx.closePath();
+  ctx.fillStyle = TUT.col; ctx.strokeStyle = '#1a0f26'; ctx.lineWidth = Math.max(3, u * 0.1); ctx.lineJoin = 'round'; ctx.stroke(); ctx.fill(); ctx.restore();
 }
 
 // ================= bot AI =================
@@ -2131,7 +2315,7 @@ function render() {
   if (PROJ) { onScreen(); ctx.rect(-T, Math.max(0, TOPBAR - T * 0.4), W + 2 * T, H + T); }
   else { const clipTop = Math.max(FY, TOPBAR - T * 0.4); ctx.rect(FX, clipTop, COLS * T, FY + ROWS * T - clipTop); }   // tall heroes may peek into the HUD band
   ctx.clip();
-  drawExit(); drawFloorTiles(); drawItems(); drawHazards(); drawSoftBlocks(); drawBurning(); drawBombs(); drawExplosions(); drawBlastLight(); drawFalling();
+  drawExit(); drawFloorTiles(); drawItems(); drawHazards(); drawMarks(); drawSoftBlocks(); drawBurning(); drawBombs(); drawExplosions(); drawBlastLight(); drawFalling();
   const ents = [];
   for (const p of G.players) ents.push(p);
   for (const e of G.enemies) ents.push(e);
@@ -2146,7 +2330,7 @@ function render() {
   drawParticles(true);
   ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
   ctx.restore();
-  drawTexts(); drawMarkers(); onScreen(); drawBossBar();
+  drawTexts(); drawArrow(); drawMarkers(); onScreen(); drawBossBar();
   ctx.restore();
   drawFlash(); drawIris();
 }
@@ -2157,7 +2341,7 @@ function paintFx(q) {
   quad = q;
   for (const e of G.enemies) if (e.under && e.alive) drawEnemy(e);
   specks(false);
-  drawExit(); drawItems(); drawBurning(); drawBombs(); drawExplosions(); drawBlastLight();
+  drawExit(); drawItems(); drawMarks(); drawBurning(); drawBombs(); drawExplosions(); drawBlastLight();
   onScreen(); B3.ambient(G.t, emitGlow);
   specks(true);
   quad = null;
@@ -2182,14 +2366,14 @@ function specks(shine) {
 let overKey = 0;
 function renderOver() {
   const h = G.hero, boss = G.mode === 'adventure' && G.enemies.find(e => e.def.boss && e.alive);
-  const moving = G.texts.length || G.flash > 0 || (h && h.alive && G.mode !== 'demo' && G.fieldT <= 3.2) || irisRadius() >= 0;
+  const moving = G.texts.length || G.flash > 0 || TUT.goal >= 0 || (h && h.alive && G.mode !== 'demo' && G.fieldT <= 3.2) || irisRadius() >= 0;
   const key = moving ? 0 : boss ? `${boss.hp} ${shx} ${shy}` : '';
   if (key !== 0 && key === overKey) return;
   overKey = key;
   if (canvas.hidden !== (key === '')) canvas.hidden = key === '';
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.clearRect(0, 0, W, H);
   if (key === '') return;
-  drawTexts(); drawMarkers(); onScreen(); drawBossBar(); drawFlash(); drawIris();
+  drawTexts(); drawArrow(); drawMarkers(); onScreen(); drawBossBar(); drawFlash(); drawIris();
 }
 function drawSoftBlocks() { if (!B3) Board.drawSoft(ctx, boardView()); }
 function drawBurning() {
@@ -2669,7 +2853,7 @@ function pause() {
 }
 function resume() { G.paused = false; show(null); setMusic(G.musicKey); }
 function act(a, el) {
-  const level = a === 'adventure' || a === 'continue', fight = a === 'battleStart';
+  const level = a === 'adventure' || a === 'continue' || a === 'tutorial', fight = a === 'battleStart';
   if (level || fight) {   // a game also waits a moment for its models: the enemies' and its world's
     const id = fight ? store.get('bworld', 'random') : a === 'continue' ? worldForStage(store.get('lastStage', 1)).id : 'forest';
     const due = booting ? [] : [F3 && F3.awaitCast(5000, level), B3 && B3.awaitWorld(id, 5000)].filter(Boolean);
@@ -2678,6 +2862,8 @@ function act(a, el) {
   bootHold(null);
   switch (a) {
     case 'adventure': newAdventure(1); break;
+    case 'tutorial': newAdventure(1, true); break;
+    case 'tutSkip': tutSkip(); break;
     case 'continue': continueAdventure(); break;
     case 'battleMenu': $('lineup').innerHTML = AVATARS.map((s, i) => `<img src="${s}" alt="${PALS[i].name}">`).join(''); syncToggles(); show('sBattle'); break;
     case 'battleStart': newBattle(store.get('diff', 1), store.get('rounds', 3), false); break;
@@ -2714,7 +2900,7 @@ window.addEventListener('keydown', e => {
   const d = KEYMAP[e.code];
   if (d !== undefined) e.preventDefault();
   if (e.repeat) return;
-  Sound.init();
+  Sound.init(); TUT.how = 1;
   if (d !== undefined) { const k = input.keys, i = k.indexOf(d); if (i >= 0) k.splice(i, 1); k.push(d); return; }
   if (['Space', 'KeyJ', 'KeyZ', 'Enter'].includes(e.code) && inGame() && !G.paused) { e.preventDefault(); input.bomb = true; }
   else if (['KeyX', 'KeyK', 'ShiftLeft', 'ShiftRight'].includes(e.code) && inGame()) input.det = true;
@@ -2748,11 +2934,12 @@ function pollPad() {
   const h = b(14) ? 1 : b(15) ? 2 : ax < -D ? 1 : ax > D ? 2 : null, v = b(12) ? 3 : b(13) ? 0 : ay < -D ? 3 : ay > D ? 0 : null;
   if (h !== null && v !== null) { const hw = hd ? 1 : Math.abs(ax), vw = vd ? 1 : Math.abs(ay); pad.dir = hw >= vw ? h : v; pad.sec = hw >= vw ? v : h; }
   else { pad.dir = h ?? v; pad.sec = null; }
-  if (g.buttons.some(x => x.pressed) || pad.dir !== null) { $('app').classList.add('pad'); Sound.init(); }
+  if (g.buttons.some(x => x.pressed) || pad.dir !== null) { $('app').classList.add('pad'); Sound.init(); TUT.how = 2; }
   if (inGame() && !G.paused) {
     if (pad.focus) padFocus(null, null);
     if (down(0)) input.bomb = true;
     if (down(1) || down(2)) input.det = true;
+    if (down(3)) tutSkip();
     if (down(9) || down(8)) pause();
   } else {
     const btns = padButtons();
@@ -2791,7 +2978,7 @@ function hitRole(x, y) {
 }
 function pressBtn(el) { el.classList.add('down'); setTimeout(() => el.classList.remove('down'), 120); }
 function pointerDown(id, x, y) {
-  Sound.init(); $('app').classList.remove('pad');   // touching the screen brings the touch controls back
+  Sound.init(); TUT.how = 0; $('app').classList.remove('pad');   // touching the screen brings the touch controls back
   if (!inGame() || G.paused) return;
   const role = hitRole(x, y);
   if (role === 'bomb') { input.bomb = true; pressBtn($('bombBtn')); }
