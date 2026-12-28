@@ -3229,7 +3229,7 @@ function frame(now) {
   pollPad(); NET.frame(gap);
   watchPerf(dt); if (settings.fps) showFps(dt);
   if (G.stopT > 0 && !G.paused) G.stopT -= dt;   // hit-stop: a few frames' freeze on a big hit
-  else if (!G.paused || NET.on) {
+  else if (NET.on ? !NET.still : !G.paused) {
     // Snap frame times that are within a hair of whole sim steps (60/120 Hz with rAF jitter), so each frame
     // advances the same number of steps and movement stays perfectly even.
     const q = Math.round(dt / STEP) * STEP, sd = q > 0 && Math.abs(q - dt) < 0.0022 ? q : dt;

@@ -108,12 +108,12 @@ function fromGuest(p, m) {
   if (Array.isArray(m)) { if (g) packet(g, m); }
   else if (m.t === 'yo') hello(p, m);
   else if (m.t === 'falta') { if (g && O.on && deal) net.send(p.i, dealText(), true); }
-  else if (m.t === 'ausente') { const q = g && playerOf(g); if (q && q.far && !O.hold) toCpu(q); }
+  else if (m.t === 'ausente') { const q = g && playerOf(g); if (q && q.far && !O.hold) { toCpu(q); g.gone = m.at; } }
   else if (m.t === 'chao') parted(p, true);
 }
 // One guest's news: where they are, and what they did since the last one we confirmed (each thing is repeated until we do).
 function packet(g, [mt, r, e, t, x, y, bits, saw, acts]) {
-  if (!O.on || mt !== match) return;
+  if (!O.on || mt !== match || t <= g.gone) return;   // (gone: sent before leaving the app, and late)
   g.last = now(); if (saw > g.saw) g.saw = saw;
   const p = playerOf(g); if (!p || r !== G.round) return;
   g.ready = r; const list = Array.isArray(acts) ? acts : [];
@@ -327,7 +327,7 @@ O.flush = () => {
   if (t - sentAt < (G.phase === 'results' ? 200 : TICK - 4)) return; sentAt = t;
   if (boss) shoot(t); else report(t);
 };
-O.away = () => { if (O.guest) net.send('0', '{"t":"ausente"}', true); };   // off to another app: the CPU plays meanwhile
+O.away = () => { if (O.guest) net.send('0', JSON.stringify({ t: 'ausente', at: now() }), true); };   // off to another app: the CPU plays meanwhile
 function begin() { O.hold = false; banner(`RONDA ${G.round}`, `Primero en ganar ${G.target}`, 1.4); }
 
 // Names over the heads: plain elements that the browser moves on its own, so the 2D canvas can stay off.
