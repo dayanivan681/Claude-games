@@ -72,7 +72,7 @@ export async function load(again) {
     const g = c.getContext('2d'), rg = g.createRadialGradient(32, 32, 0, 32, 32, 32);
     rg.addColorStop(0, '#fffbe0'); rg.addColorStop(0.18, '#ffd23f'); rg.addColorStop(0.45, 'rgba(255,120,20,0.45)'); rg.addColorStop(1, 'rgba(255,80,0,0)');
     g.fillStyle = rg; g.fillRect(0, 0, 64, 64); const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace;
-    return new THREE.SpriteMaterial({ map, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+    return new THREE.SpriteMaterial({ map, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, depthWrite: false, toneMapped: false });   // adds light, whatever the canvas has behind
   })();
 
   function make(pal, env) {

@@ -1060,12 +1060,12 @@ const Board3D = (() => {
       toScreen(g[0], g[1], g[2], AP); if (AP[0] > -40 && AP[0] < W + 40 && AP[1] > -40 && AP[1] < H + 40) emit(AP[0], AP[1], project(g[0], g[2], AQ)[2] * g[4], g[3], a);
     }
   }
-  function ambient(t, emit) {
+  function ambient(t, emit, motes = true) {   // motes: false when the layer of moving things has its own
     if (!world) return;
     const M = world.light.motes, lc = world.outside.lantern.glow;
     lamps.forEach((l, i) => { toScreen(l.x, l.y, l.z, AP); const u = project(l.x, l.z, AQ)[2]; emit(AP[0], AP[1], u * (0.95 + 0.07 * Math.sin(t * 7 + i)), lc, 0.55 + 0.1 * Math.sin(t * 11 + i * 3) + 0.07 * Math.sin(t * 29 + i)); });
     shine(glints, 0, t, emit); shine(sparkles, glints.length, t, emit);
-    for (let i = 0; i < M.count; i++) {
+    if (motes) for (let i = 0; i < M.count; i++) {
       const sp = 0.15 + hsh(i, 3, 77) * 0.25, x0 = 1 + hsh(i, 1, 77) * 13, z0 = 1 + hsh(i, 2, 77) * 11;
       let x, y, z, a, size = 0.15;
       if (M.kind === 'fall') {        // snowflakes: drift down and sideways, fade in at the top and out at the ground

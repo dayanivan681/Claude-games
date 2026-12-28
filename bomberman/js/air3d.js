@@ -11,6 +11,11 @@ export const NOISE3 = `
   float hash13(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
   float noise3(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
     return mix(mix(mix(hash13(i), hash13(i + vec3(1,0,0)), f.x), mix(hash13(i + vec3(0,1,0)), hash13(i + vec3(1,1,0)), f.x), f.y), mix(mix(hash13(i + vec3(0,0,1)), hash13(i + vec3(1,0,1)), f.x), mix(hash13(i + vec3(0,1,1)), hash13(i + vec3(1,1,1)), f.x), f.y), f.z); }`;
+// noise that repeats every unit: random points, round cells (1 at their middle), soft drifts
+export const TILED = `
+  vec3 h33(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
+  float cells(vec3 p, float n) { p *= n; vec3 i = floor(p), f = fract(p); float d = 1.0; for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) { vec3 g = vec3(x, y, z), o = g + h33(mod(i + g, n)) - f; d = min(d, dot(o, o)); } return 1.0 - sqrt(d); }
+  float value(vec3 p, float n) { p *= n; vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); float r = 0.0; for (int k = 0; k < 8; k++) { vec3 g = vec3(k & 1, (k >> 1) & 1, k >> 2), w = mix(1.0 - f, f, g); r += h33(mod(i + g, n) + 7.0).x * w.x * w.y * w.z; } return r; }`;
 export const QUAD_VS = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const LAMPS = 16, MAP = { x: -9, z: -9, w: 33, d: 41, low: -1, tall: 6, px: 4 };   // the land seen from above: where it starts, its size, the heights it tells apart, points per tile
 
@@ -101,17 +106,15 @@ export function clouds(renderer) {
   // a block of tiling noise, computed once by the graphics card: round billows (red), the curls on them (green), soft drifts (blue)
   const N = 48, t3 = new THREE.Data3DTexture(new Uint8Array(N * N * N * 4), N, N, N); Object.assign(t3, { format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, wrapR: THREE.RepeatWrapping });
   const page = new FullScreenQuad(), bake = new THREE.ShaderMaterial({ vertexShader: QUAD_VS, depthTest: false, depthWrite: false, fragmentShader: `
-    vec3 h33(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
-    float cells(vec3 p, float n) { p *= n; vec3 i = floor(p), f = fract(p); float d = 1.0; for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) { vec3 g = vec3(x, y, z), o = g + h33(mod(i + g, n)) - f; d = min(d, dot(o, o)); } return 1.0 - sqrt(d); }
-    float value(vec3 p, float n) { p *= n; vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); float r = 0.0; for (int k = 0; k < 8; k++) { vec3 g = vec3(k & 1, (k >> 1) & 1, k >> 2); vec3 w = mix(1.0 - f, f, g); r += h33(mod(i + g, n) + 7.0).x * w.x * w.y * w.z; } return r; }
+    ${TILED}
     void main() { float y = floor(gl_FragCoord.y); vec3 p = (vec3(floor(gl_FragCoord.x), mod(y, 48.0), floor(y / 48.0)) + 0.5) / 48.0; float v = value(p, 4.0) * 0.6 + value(p, 8.0) * 0.27 + value(p, 16.0) * 0.13; gl_FragColor = vec4(cells(p, 5.0), cells(p, 12.0), v, 1.0); }` });
   let baked = 0, born = -1; const raw = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false }), to = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
   const soften = new THREE.ShaderMaterial({ uniforms: { map: { value: raw.texture }, px: { value: new THREE.Vector2() } }, vertexShader: QUAD_VS, depthTest: false, depthWrite: false, fragmentShader: `uniform sampler2D map; uniform vec2 px; varying vec2 vUv;
     void main() { gl_FragColor = 0.25 * (texture2D(map, vUv + px) + texture2D(map, vUv - px) + texture2D(map, vUv + vec2(px.x, -px.y)) + texture2D(map, vUv + vec2(-px.x, px.y))); }` });   // evens out the grain of the march
-  const c3 = () => ({ value: new THREE.Color() }), u = { tVol: { value: t3 }, tLand: { value: null }, toWorld: { value: new THREE.Matrix4() }, eye: { value: new THREE.Vector3() }, sunDir: { value: new THREE.Vector3() }, time: { value: 0 }, lit: c3(), dim: c3(), glow: c3(), ray: c3(), here: { value: 0 }, body: { value: new THREE.Vector4() }, wind: { value: new THREE.Vector2() }, more: { value: new THREE.Vector4() }, from: { value: new THREE.Vector3() } };
+  const c3 = () => ({ value: new THREE.Color() }), u = { tVol: { value: t3 }, tLand: { value: null }, toWorld: { value: new THREE.Matrix4() }, eye: { value: new THREE.Vector3() }, sunDir: { value: new THREE.Vector3() }, time: { value: 0 }, lit: c3(), dim: c3(), glow: c3(), ray: c3(), dark: c3(), here: { value: 0 }, body: { value: new THREE.Vector4() }, wind: { value: new THREE.Vector2() }, more: { value: new THREE.Vector4() }, from: { value: new THREE.Vector3() } };
   const mat = new THREE.ShaderMaterial({ uniforms: u, vertexShader: QUAD_VS, depthTest: false, depthWrite: false, fragmentShader: `
     #define STEPS 22
-    precision highp sampler3D; uniform sampler3D tVol; uniform sampler2D tLand; uniform mat4 toWorld; uniform vec3 eye, sunDir, lit, dim, glow, ray, from; uniform vec4 body, more; uniform vec2 wind; uniform float time, here; varying vec2 vUv;
+    precision highp sampler3D; uniform sampler3D tVol; uniform sampler2D tLand; uniform mat4 toWorld; uniform vec3 eye, sunDir, lit, dim, glow, ray, dark, from; uniform vec4 body, more; uniform vec2 wind; uniform float time, here; varying vec2 vUv;
     // body: cover 0…1, base and top of the clouds, thickness. more: mist over the water, their shadow, beams outside and inside the arena
     vec4 land(vec2 q) { vec4 m = texture2D(tLand, vec2((q.x - float(${MAP.x})) / float(${MAP.w}), 1.0 - (q.y - float(${MAP.z})) / float(${MAP.d}))); m.r = m.r * float(${MAP.tall}) + float(${MAP.low}); return m; }
     float outside(vec2 q) { return length(max(vec2(0.0), max(-q, q - vec2(15.0, 13.0)))); }
@@ -134,8 +137,8 @@ export function clouds(renderer) {
         vec2 b = p.xz - from.xz / from.y * p.y; beam += T * smoothstep(0.50, 0.68, texture(tVol, vec3(b * 0.07, 0.3 + time * 0.006)).b * 0.7 + texture(tVol, vec3(b * 0.19 + 0.4, 0.7 - time * 0.008)).b * 0.3);
       }
       float o = outside(p.xz), sh = smoothstep(0.7, 3.4, o); p.y = max(-0.3, L.r); vec3 up = p + sunDir * ((body.y * 0.65 + body.z * 0.35 - p.y) / sunDir.y);
-      float under = max(sh > 0.0 ? cloud(up, smoothstep(0.7, 3.4, outside(up.xz))) : 0.0, 0.5 * smoothstep(0.50, 0.66, texture(tVol, vec3((p.xz - wind * time * 1.6) * 0.05, 0.1)).b) * (0.45 + 0.55 * sh)) * more.y;
-      vec2 e = (vUv - vec2(from.x < 0.0 ? 0.0 : 1.0, 1.0)); float fade = smoothstep(1.35, 0.1, length(e)); S += ray * beam / float(STEPS) * fade * mix(more.w, more.z, sh);
+      float su = smoothstep(0.7, 3.4, outside(up.xz)); float under = max(sh > 0.0 ? smoothstep(0.0, 1.0, (cloud(up, su) + cloud(up + vec3(0.32, 0.35, 0.1), su) + cloud(up + vec3(-0.25, -0.3, 0.3), su)) / 2.4) : 0.0, 0.5 * smoothstep(0.50, 0.66, texture(tVol, vec3((p.xz - wind * time * 1.6) * 0.05, 0.1)).b) * (0.45 + 0.55 * sh)) * more.y;
+      vec2 e = (vUv - vec2(from.x < 0.0 ? 0.0 : 1.0, 1.0)); float fade = smoothstep(1.35, 0.1, length(e)); S += ray * beam / float(STEPS) * fade * mix(more.w, more.z, sh) + dark * T * under;
       gl_FragColor = vec4(S, 1.0 - T * (1.0 - under)) * here;
     }` });
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { map: { value: to.texture } }, vertexShader: QUAD_VS, fragmentShader: 'uniform sampler2D map; varying vec2 vUv; void main() { gl_FragColor = texture2D(map, vUv); }', depthTest: false, depthWrite: false, transparent: true,
@@ -146,7 +149,7 @@ export function clouds(renderer) {
   return {
     mesh, texture: to.texture, enable(v) { on = !!v; },
     set(c, sun) {   // c: { lit, dim, cover, low, high, thick, wind, mist, shadow, ray: [colour, outside, over the arena], glow }
-      cfg = c; born = -1; if (!c) return; flat(u.lit.value, c.lit); flat(u.dim.value, c.dim); flat(u.glow.value, c.glow || '#000000'); flat(u.ray.value, c.ray[0]); u.body.value.set(c.cover, c.low, c.high, c.thick); u.wind.value.set(...c.wind); u.more.value.set(c.mist, c.shadow, c.ray[1], c.ray[2]);
+      cfg = c; born = -1; if (!c) return; flat(u.lit.value, c.lit); flat(u.dim.value, c.dim); flat(u.glow.value, c.glow || '#000000'); flat(u.ray.value, c.ray[0]); flat(u.dark.value, c.dark); u.body.value.set(c.cover, c.low, c.high, c.thick); u.wind.value.set(...c.wind); u.more.value.set(c.mist, c.shadow, c.ray[1], c.ray[2]);
       u.sunDir.value.copy(sun).normalize(); u.from.value.set(Math.sign(sun.x) * 0.62, 0.7, -0.38);
     },
     // sharp: how fine the layer of moving things is being drawn (1…3): a phone that has trouble keeping up gets coarser clouds
