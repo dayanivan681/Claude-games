@@ -8,7 +8,8 @@ import * as THREE from '../vendor/three.module.min.js';
 import { makeChars } from './chars3d.js';
 import { load as loadBombers } from './bombers3d.js';
 import { clouds } from './air3d.js';
-import { spray, FIRE, EMBER, GLINT, SMOKE } from './spray3d.js';
+import './grade3d.js';
+import { spray, FIRE, EMBER, GLINT, SMOKE, FLAKE } from './spray3d.js';
 
 const Fx3D = (() => {
   let renderer = null, scene, camera, hemi, sun, fill, key, canvas = null, onLost = null, world = null, light = null;
@@ -135,7 +136,7 @@ const Fx3D = (() => {
     const shadow = new THREE.Mesh(K.plane, K.shadowMat); shadow.position.y = 0.012; g.add(shadow);
     body.castShadow = seam.castShadow = cap.castShadow = true; body.customDepthMaterial = seam.customDepthMaterial = cap.customDepthMaterial = K.shadeOne;
     g.add(tilt); scene.add(g);
-    return { g, tilt, roll, top, fuse, spark, led, shadow, mat, px: null, py: 0 };
+    return { g, tilt, roll, top, fuse, spark, led, shadow, mat, px: null, py: 0, pz: 0, run: 0, blur: 0 };
   }
   function updateBombs(st) {
     const seen = new Set();
@@ -146,13 +147,24 @@ const Fx3D = (() => {
       const pulse = 1 + Math.sin(st.t * (8 + urg * 20)) * (0.04 + urg * 0.05);
       const pop = age < 0.2 ? 1 + 0.3 * Math.sin(age / 0.2 * Math.PI) : 1;
       o.g.position.set(b.x + 0.5, 0, b.y + 0.5); o.tilt.position.y = b.z || 0;   // a thrown bomb arcs through the air
-      o.tilt.scale.set(pulse * pop, pulse / pop, pulse * pop);
-      // kicked bombs roll along the ground
+      const sc = o.tilt.scale.set(pulse * pop, pulse / pop, pulse * pop);
+      // kicked bombs roll along the ground; the camera's shutter smears a fast one along its way and leaves a trail behind it
+      let fast = 0;
       if (o.px !== null) {
-        const dx = b.x - o.px, dz = b.y - o.py, d = Math.hypot(dx, dz);
+        const dx = b.x - o.px, dz = b.y - o.py, d = Math.hypot(dx, dz), y = b.z || 0;
         if (d > 1e-5) { AX.set(dz, 0, -dx).normalize(); Q.setFromAxisAngle(AX, d / 0.33); o.roll.quaternion.premultiply(Q); }
+        if (d > 1e-5 && d < 1.5 && st.dt > 0) {
+          fast = Math.min(1, d / st.dt / 10); const ux = dx / d, uz = dz / d, k = o.blur * 0.42; sc.x *= 1 + k * Math.abs(ux) - k * 0.25 * Math.abs(uz); sc.z *= 1 + k * Math.abs(uz) - k * 0.25 * Math.abs(ux); sc.y *= 1 - k * 0.25; o.tilt.position.x = -ux * k * 0.2; o.tilt.position.z = -uz * k * 0.2;
+          if (fast > 0.5) for (o.run += d; o.run > 0.09; o.run -= 0.09) {
+            const f = 1 - o.run / d, x = o.px + dx * f + 0.5, z = o.py + dz * f + 0.5, h = o.pz + (y - o.pz) * f, side = R3();
+            flying.add(FLAKE, x - ux * 0.16, 0.33 + h, z - uz * 0.16, 0, 0, 0, 0.13, 0.33, 0, 0.13, 0.15, 0.26, flying.body(0.34));
+            if (y < 0.05 && Math.random() < 0.55) flying.add(SMOKE, x - ux * 0.25 + uz * side * 0.2, 0.1, z - uz * 0.25 + ux * side * 0.2, -ux * 0.8 + R3() * 0.4, 0.35 + Math.random() * 0.4, -uz * 0.8 + R3() * 0.4, 0.4 + Math.random() * 0.35, 0.09, 0.28, ...hexRGB((light && light.dust) || '#cfc2ac'), flying.body(0.6));
+            if (Math.random() < 0.3) flying.add(FLAKE, x - ux * 0.3 + uz * side * 0.36, 0.2 + h + Math.random() * 0.4, z - uz * 0.3 + ux * side * 0.36, 0, 0, 0, 0.2, 0.03, 0, 1, 1, 1, flying.body(0.7, 0.4));
+          }
+        }
       }
-      o.px = b.x; o.py = b.y;
+      o.blur += (fast - o.blur) * Math.min(1, st.dt * 30); if (!fast) { o.tilt.position.x = o.tilt.position.z = 0; }
+      o.px = b.x; o.py = b.y; o.pz = b.z || 0;
       const hot = urg > 0.62 ? (urg - 0.62) * 1.3 * (0.55 + 0.45 * Math.sin(st.t * 32)) : 0;
       o.mat.emissiveIntensity = hot * 2.2;
       const fl = armed ? Math.max(0.25, b.timer / st.bombTime) : 1;
@@ -426,6 +438,11 @@ const Fx3D = (() => {
       p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
     }
   }
+  // Motion blur for what tumbles: stretched along the way it goes, as far as it travels while the shutter is open.
+  function smear(e, vx, vy, vz, size) {
+    const v = Math.hypot(vx, vy, vz), k = Math.min(0.9, v * 0.022 / size); if (k < 0.05) return; vx /= v; vy /= v; vz /= v;
+    for (let i = 0; i < 12; i += 4) { const d = (e[i] * vx + e[i + 1] * vy + e[i + 2] * vz) * k; e[i] += vx * d; e[i + 1] += vy * d; e[i + 2] += vz * d; }
+  }
   function drawParts() {
     const ch = K.chunkMeshes, as = K.ash;
     for (const m of ch) m.count = 0; as.count = 0;
@@ -434,7 +451,7 @@ const Fx3D = (() => {
       const k = 1 - p.life / p.max;   // 0 → 1 over the particle's life
       const leaf = p.kind === 'ash' && p.v === 2, m = p.kind === 'ash' && !leaf ? as : ch[p.v]; if (!m || m.count >= m.instanceMatrix.count) continue;
       const sink = p.life < 0.35 ? p.life / 0.35 : 1, s = p.s * sink;
-      M4.compose(V.set(p.x, p.y - (1 - sink) * p.s * 0.5, p.z), p.q, S.set(s * p.sx, s, s * p.sz));
+      M4.compose(V.set(p.x, p.y - (1 - sink) * p.s * 0.5, p.z), p.q, S.set(s * p.sx, s, s * p.sz)); smear(M4.elements, p.vx, p.vy, p.vz, p.s);
       m.setMatrixAt(m.count, M4);
       if (leaf) m.setColorAt(m.count, C.setRGB(0.32 + 0.3 * p.sx * p.sx, 0.5, 0.1));
       else if (p.hex) m.setColorAt(m.count, C.set(p.hex));
@@ -702,9 +719,9 @@ const Fx3D = (() => {
   function updateFalling(st, view) {
     const pm = pillarMesh(view); if (!pm) return;
     pm.count = 0;
-    const at = (j, drop) => { if (pm.count >= 200) return; M4.compose(V.set(j % st.cols + 0.5, view.pillar.h / 2 + drop, ((j / st.cols) | 0) + 0.5), Q.identity(), S.set(1, 1, 1)); pm.setMatrixAt(pm.count, M4); pm.setColorAt(pm.count++, C.setRGB(0.95, 0.95, 0.95)); };
+    const at = (j, drop, k = 0) => { if (pm.count >= 200) return; M4.compose(V.set(j % st.cols + 0.5, view.pillar.h / 2 * (1 + k) + drop, ((j / st.cols) | 0) + 0.5), Q.identity(), S.set(1 - k * 0.1, 1 + k, 1 - k * 0.1)); pm.setMatrixAt(pm.count, M4); pm.setColorAt(pm.count++, C.setRGB(0.95, 0.95, 0.95)); };
     for (const j of st.landed || []) at(j, 0);
-    for (const f of st.falling || []) { const k = Math.min(1, f.t / 0.35); at(f.j, (1 - k * k) * 5); }
+    for (const f of st.falling || []) { const k = Math.min(1, f.t / 0.35); at(f.j, (1 - k * k) * 5, k < 1 ? k * 0.8 : 0); }
     send(pm);
   }
   // ---------- what the wind and the wild bring: leaves and butterflies, blown sand and a tumbleweed ----------

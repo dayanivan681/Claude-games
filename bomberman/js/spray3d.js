@@ -20,7 +20,7 @@ const VERTEX = `
     if (k == 2.0 || k == 3.0) {   // thrown: it falls, bounces once and rolls to a stop
       float e = (1.0 - exp(-1.4 * t)) / 1.4, G = k == 2.0 ? 9.5 : 6.0, h = max(0.0, o.y - d.x), u = (v.y + sqrt(v.y * v.y + 2.0 * G * h)) / G, s = t - u; o.xz += v.xz * e;
       if (s < 0.0) o.y += v.y * t - 0.5 * G * t * t; else o.y = d.x + max(0.0, 0.4 * (G * u - v.y) * s - 0.5 * G * s * s);
-    } else if (k == 7.0) { o += v * t; o.xz += vec2(sin(t * 1.7 + r * 40.0), cos(t * 1.3 + r * 71.0)) * 0.28; }   // it drifts
+    } else if (k == 7.0) { o += v * t; o.xz += vec2(sin(t * 1.7 + r * 40.0) - sin(r * 40.0), cos(t * 1.3 + r * 71.0) - cos(r * 71.0)) * 0.28; }   // it drifts
     else if (k != 4.0 && k != 5.0) {   // slowed by the air and lifted by its heat
       float g = k == 0.0 ? 3.4 : k == 1.0 ? 2.0 : 1.5, e = (1.0 - exp(-g * t)) / g; o += v * e; o.y += (k == 0.0 ? 1.1 : k == 1.0 ? 1.2 : 0.42) * (t - e);
       o.xz += vec2(sin(t * 6.0 + r * 50.0) - sin(r * 50.0), cos(t * 5.0 + r * 83.0) - cos(r * 83.0)) * (k == 1.0 ? 0.13 : 0.05) * min(1.0, t * 2.0);

@@ -11,11 +11,12 @@ import * as THREE from '../vendor/three.module.min.js';
 import { FullScreenQuad } from '../vendor/postprocessing/Pass.js';
 import { UnrealBloomPass } from '../vendor/postprocessing/UnrealBloomPass.js';
 import { haze, relief } from './air3d.js';
+import { GRADE, setGrade } from './grade3d.js';
 
 // Last pass, straight to the screen: soft focus (the arena stays sharp while the surroundings melt into a gentle blur, a
 // fake depth of field), the air in between (air3d.js), then tone mapping.
 const FinishShader = {
-  uniforms: { tDiffuse: { value: null }, texel: { value: new THREE.Vector2(1, 1) }, rect: { value: new THREE.Vector4(0.5, 0.5, 0.5, 0.5) }, strength: { value: 3.5 }, tAir: { value: null }, airy: { value: 0 }, grain: { value: new THREE.Vector2(1, 1) } },
+  uniforms: { tDiffuse: { value: null }, texel: { value: new THREE.Vector2(1, 1) }, rect: { value: new THREE.Vector4(0.5, 0.5, 0.5, 0.5) }, strength: { value: 3.5 }, tAir: { value: null }, airy: { value: 0 }, grain: { value: new THREE.Vector2(1, 1) }, grade: { value: GRADE } },
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 texel; uniform vec4 rect; uniform float strength; uniform sampler2D tAir; uniform float airy; uniform vec2 grain; varying vec2 vUv;
     void main() {
@@ -1019,7 +1020,7 @@ const Board3D = (() => {
     kit = kits[w.id]; if (!kit || !kit.sculpted !== !pack) kit = kits[w.id] = pack ? pack.makeKit(w) : makeKit(w);
     kit.light = sc; finish.uniforms.strength.value = sc.blur === undefined ? 3.5 : sc.blur;
     scene.background = lin(sc.fog); scene.fog.color = lin(sc.fog);
-    renderer.toneMappingExposure = sc.exposure;
+    renderer.toneMappingExposure = sc.exposure; setGrade(sc.grade);
     sky.color = lin(sc.sky.color); sky.groundColor = lin(sc.sky.ground); sky.intensity = sc.sky.intensity;
     sun.color = lin(sc.sun.color); sun.intensity = sc.sun.intensity; sun.position.set(7.5 + sc.sun.from[0], sc.sun.from[1], 6.5 + sc.sun.from[2]); sun.target.position.set(7.5, 0, 6.5);
     fill.color = lin(sc.fill.color); fill.intensity = sc.fill.intensity; fill.position.set(14, 6, 22); fill.target.position.set(7.5, 0, 6.5);
