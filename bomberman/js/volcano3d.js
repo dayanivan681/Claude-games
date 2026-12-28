@@ -53,38 +53,45 @@ function volcano(T, geo, sheet) {
 
   // ---------- textures ----------
   // Distance to the nearest edge of a tiling cell pattern (n cells a side): 0 on a crack.
-  function crack(u, v, n, s) {
-    const x = u * n, y = v * n, xi = Math.floor(x), yi = Math.floor(y); let a = 9, b = 9;
-    for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) { const cx = ((xi + i) % n + n) % n, cy = ((yi + j) % n + n) % n, d = Math.hypot(xi + i + 0.15 + 0.7 * hsh(cx, cy, s) - x, yi + j + 0.15 + 0.7 * hsh(cx, cy, s + 1) - y); if (d < a) { b = a; a = d; } else if (d < b) b = d; }
-    return b - a;
+  function cracks(n, s) {
+    const px = new Float32Array(n * n), py = new Float32Array(n * n); for (let i = 0; i < n * n; i++) { px[i] = 0.15 + 0.7 * hsh(i % n, i / n | 0, s); py[i] = 0.15 + 0.7 * hsh(i % n, i / n | 0, s + 1); }
+    return (u, v) => {
+      const x = u * n + n, y = v * n + n, xi = Math.floor(x), yi = Math.floor(y); let a = 9, b = 9;
+      for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) { const c = (yi + j) % n * n + (xi + i) % n, dx = xi + i + px[c] - x, dy = yi + j + py[c] - y, d = dx * dx + dy * dy; if (d < a) { b = a; a = d; } else if (d < b) b = d; }
+      return Math.sqrt(b) - Math.sqrt(a);
+    };
   }
-  const warp = (u, v, n, s, k) => [u + (T.fbm(u * n, v * n, n, s, 3) - 0.5) * k, v + (T.fbm(u * n, v * n, n, s + 5, 3) - 0.5) * k];
+  // Soft tiling noise worked out once on a coarse grid; reading it back is far cheaper than fbm() at every pixel.
+  function field(period, seed, oct, n = 96) {
+    const a = new Float32Array(n * n); for (let i = 0; i < n * n; i++) a[i] = T.fbm((i % n) / n * period, (i / n | 0) / n * period, period, seed, oct);
+    return (u, v) => { const x = (u - Math.floor(u)) * n, y = (v - Math.floor(v)) * n, i = Math.min(n - 1, x | 0), j = Math.min(n - 1, y | 0), k = (i + 1) % n, l = (j + 1) % n * n, m = j * n, fx = x - i, fy = y - j; return (a[m + i] * (1 - fx) + a[m + k] * fx) * (1 - fy) + (a[l + i] * (1 - fx) + a[l + k] * fx) * fy; };
+  }
   // A canvas beside the ones paint() makes, for a layer worked out in the same pass.
   function layer(n) { const c = T.cv(n), g = c.getContext('2d'), id = g.createImageData(n, n); return { at: (u, v, r, a, b) => { const i = ((v * n + 0.5 | 0) * n + (u * n + 0.5 | 0)) * 4; id.data[i] = r; id.data[i + 1] = a; id.data[i + 2] = b; id.data[i + 3] = 255; }, done: () => { g.putImageData(id, 0, 0); return c; } }; }
   function cinder() {   // the ground: ropes of cold lava, grit, and a net of cracks that glow where the ground is hot
-    const n = 512, fire = layer(n), [a, h] = T.paint(n, (u, v, o) => {
-      const [wu, wv] = warp(u, v, 4, 41, 0.12), e = crack(wu, wv, 7, 47), soft = T.fbm(u * 6, v * 6, 6, 42, 4), grain = T.vnoise(u * 190, v * 190, 190, 44) - 0.5, rope = Math.pow(0.5 + 0.5 * Math.sin(TAU * (9 * u + 5 * v) + (T.fbm(u * 5, v * 5, 5, 43, 3) - 0.5) * 22), 1.4), gap = 1 - smooth(0.02, 0.09, e), pit = T.vnoise(u * 60, v * 60, 60, 45) > 0.84 ? 1 : 0;
+    const n = 512, fire = layer(n), wx = field(4, 41, 3), wy = field(4, 46, 3), net = cracks(7, 47), cloud = field(6, 42, 4), twist = field(5, 43, 3), [a, h] = T.paint(n, (u, v, o) => {
+      const e = net(u + (wx(u, v) - 0.5) * 0.12, v + (wy(u, v) - 0.5) * 0.12), soft = cloud(u, v), grain = T.vnoise(u * 190, v * 190, 190, 44) - 0.5, rope = Math.pow(0.5 + 0.5 * Math.sin(TAU * (9 * u + 5 * v) + (twist(u, v) - 0.5) * 22), 1.4), gap = 1 - smooth(0.02, 0.09, e), pit = T.vnoise(u * 60, v * 60, 60, 45) > 0.84 ? 1 : 0;
       const c = 196 + (soft - 0.5) * 90 + (rope - 0.5) * 26 + grain * 34 - gap * 42 - pit * 30; o[0] = c; o[1] = c * 0.985; o[2] = c * 0.99; o[3] = 120 + (soft - 0.5) * 110 + rope * 46 + grain * 26 - gap * 46 - pit * 40;
       const k = 1 - smooth(0.0, 0.045, e), q = 255 * Math.min(1, k * 0.95 + 0.16 * (1 - smooth(0.02, 0.2, e))); fire.at(u, v, q, q * (0.22 + 0.26 * k * k), q * 0.05);
     });
     return { map: T.tex(a, true), normalMap: T.tex(T.normalFrom(h, 2.6), false), emissiveMap: T.tex(fire.done(), true) };
   }
   function magma() {   // lava: plates of crust adrift, wrinkled where they push together, with the melt showing between them
-    const n = 512, [a, h] = T.paint(n, (u, v, o) => {
-      const [wu, wv] = warp(u, v, 4, 81, 0.2), e = crack(wu, wv, 5, 83), f = crack(wu, wv, 13, 84), open = smooth(0.52, 0.66, T.fbm(u * 3, v * 3, 3, 86, 3)), soft = T.fbm(u * 9, v * 9, 9, 87, 3), k = clamp(Math.max(0.86 * (1 - smooth(0.0, 0.15, e)), 0.5 * (1 - smooth(0, 0.13, f)), open * 0.60) + (soft - 0.5) * 0.30);
+    const n = 512, wx = field(4, 81, 3), wy = field(4, 86, 3), plates = cracks(5, 83), chips = cracks(13, 84), pools = field(3, 86, 3), cloud = field(9, 87, 3), [a, h] = T.paint(n, (u, v, o) => {
+      const wu = u + (wx(u, v) - 0.5) * 0.2, wv = v + (wy(u, v) - 0.5) * 0.2, e = plates(wu, wv), f = chips(wu, wv), open = smooth(0.52, 0.66, pools(u, v)), soft = cloud(u, v), k = clamp(Math.max(0.86 * (1 - smooth(0.0, 0.15, e)), 0.5 * (1 - smooth(0, 0.13, f)), open * 0.60) + (soft - 0.5) * 0.30);
       tint(LAVA, 0.10 + 0.86 * k + (soft - 0.5) * 0.12, C).convertLinearToSRGB(); o[0] = C.r * 255; o[1] = C.g * 255; o[2] = C.b * 255; o[3] = 190 * (1 - k) + soft * 60;
     });
     return { map: T.tex(a, true), normalMap: T.tex(T.normalFrom(h, 2.2), false) };
   }
   // The plaza's seal: a dragon's eye in a ring of flames, gold let into obsidian.
   function seal() {
-    const n = 512, fin = layer(n), eye = (x, y, a, b) => { const r = (a * a + b * b) / (2 * b); return Math.hypot(x, Math.abs(y) + r - b) - r; };   // a lens a wide, b high (half sizes)
+    const n = 512, fin = layer(n), cloud = field(6, 71, 4), eye = (x, y, a, b) => { const r = (a * a + b * b) / (2 * b); return Math.hypot(x, Math.abs(y) + r - b) - r; };   // a lens a wide, b high (half sizes)
     const [a, h] = T.paint(n, (u, v, o) => {
       const x = u * 2 - 1, y = 1 - v * 2, d = Math.hypot(x, y), an = Math.atan2(y, x), N = 16, sa = (an / TAU + 1) * N, c = sa - Math.floor(sa) - 0.5, big = Math.floor(sa) & 1;
       const lens = eye(x, y, 0.40, 0.215), iris = Math.hypot(x, y), slit = eye(y, x, 0.17, 0.052); let q = Math.min(Math.abs(lens) - 0.016, Math.abs(iris - 0.165) - 0.012, slit);
       const t = clamp((d - 0.50) / (big ? 0.27 : 0.17)), w = (0.155 - 0.02 * big) * Math.pow(1 - t, 0.8) * (0.6 + 0.8 * Math.sin(Math.PI * Math.min(1, t * 1.25 + 0.2))), fl = Math.abs((c - 0.10 * Math.sin(t * 4.2) * (1 - 0.3 * t)) * TAU / N * d) - w * 0.62; if (d > 0.49 && d < 0.79) q = Math.min(q, Math.max(fl, 0.50 - d));
       q = Math.min(q, Math.abs(d - 0.475) - 0.010, Math.abs(d - 0.815) - 0.009, Math.abs(d - 0.945) - 0.012); const M = 48, sb = (an / TAU + 1) * M, cb = sb - Math.floor(sb) - 0.5; if (d > 0.82 && d < 0.94) q = Math.min(q, Math.hypot(cb * TAU / M * d, (d - 0.88) * 0.8) - 0.020);
-      const g = 1 - smooth(-0.004, 0.005, q), rim = (1 - smooth(0.0, 0.03, Math.abs(q))) * (1 - g), m = T.fbm(u * 6, v * 6, 6, 71, 4), s = T.vnoise(u * 70, v * 70, 70, 72), amber = lens < -0.018 && iris < 0.15 && slit > 0 ? 1 : 0;
+      const g = 1 - smooth(-0.004, 0.005, q), rim = (1 - smooth(0.0, 0.03, Math.abs(q))) * (1 - g), m = cloud(u, v), s = T.vnoise(u * 70, v * 70, 70, 72), amber = lens < -0.018 && iris < 0.15 && slit > 0 ? 1 : 0;
       tint(amber ? AMBER : JET, amber ? 1 - iris / 0.16 : 0.2 + (m - 0.5) * 1.4, C).lerp(tint(GOLD, 0.45 + (m - 0.5) * 0.9 + (s - 0.5) * 0.25, C2), g).multiplyScalar(1 - 0.45 * rim).convertLinearToSRGB();
       o[0] = C.r * 255; o[1] = C.g * 255; o[2] = C.b * 255; o[3] = 130 + g * 70 - rim * 60 + (m - 0.5) * 30 + (s - 0.5) * 14; fin.at(u, v, amber * (90 + 90 * (1 - iris / 0.16)), (g ? 70 : 64) + s * 60 + rim * 60, g * 255);
     });
@@ -169,7 +176,7 @@ function volcano(T, geo, sheet) {
     {
       const list = [], y = [], s = 1.72; for (let i = -3; i < 44; i++) for (let j = -4; j < 74; j++) {
         const x = -1.7 + (i + (j & 1 ? 0.5 : 0)) * HX * s, z = -1.7 + j * HZ * s, d = outside(x, z), path = z > 14 ? near(TRAIL, x, z) : 9; if (x > 0.1 && x < COLS - 0.1 && z > 0.1 && z < ROWS - 0.1) continue;
-        const wall = d < 1.5 && noise(x, z, 0.8, 71) < 0.74 - 0.22 * d, walk = path < 0.62 && hsh(i, j, 5) > 0.1 && Math.abs(z - BRIDGE[1]) > 1.25; if (!wall && !walk) continue;
+        const wall = d < 1.5 && noise(x, z, 0.8, 71) < 0.74 - 0.22 * d, walk = path < 0.62 && hsh(i, j, 5) > 0.1 && Math.abs(z - BRIDGE[1]) > 1.4; if (!wall && !walk) continue;
         list.push([x / s, z / s]); y.push([wall ? -0.015 + 0.09 * (hsh(i, j, 6) - 0.5) * (0.4 + d) : land(x, z) + 0.05, walk && !wall ? 0.34 : 0]);
       }
       const g = hexes(list); list.forEach((e, i) => lay(g, i, y[i][0] / s, (hsh(i, 1, 7) - 0.5) * 0.012, (hsh(i, 2, 7) - 0.5) * 0.012, tint(ASH, 0.62 + 0.3 * hsh(i, 3, 7) + y[i][1], C), 1)); g.scale(s, s, s);
@@ -250,7 +257,11 @@ function volcano(T, geo, sheet) {
       const t = 0.12 + 0.82 * i / (n - 1), p = SPINE.getPointAt(t), d = SPINE.getTangentAt(t), s = 0.72 + 0.78 * Math.sin(Math.PI * Math.min(1, t * 1.08)), y = MOLT - 0.42 * s + 0.12 * Math.sin(t * 3);
       M4.compose(X.set(p.x, y, p.z), Q.setFromEuler(E.set((r() - 0.5) * 0.24, Math.atan2(d.x, d.z), (r() - 0.5) * 0.16, 'YXZ')), S.set(s, s, s)); ribs.setMatrixAt(ribs.count, M4); ribs.setColorAt(ribs.count++, C.setRGB(1, 1, 1)); k.stand.push(M4.clone());
     }
-    for (let i = 0; i < 16; i++) { const t = 0.02 + 0.98 * i / 15, p = SPINE.getPointAt(t), s = 0.15 + 0.05 * Math.sin(Math.PI * t); m.add(new THREE.IcosahedronGeometry(s, 1), (x, y) => ramp(BONE, 0.4 + y), T.mat4(p.x, Math.max(MOLT - 0.02 + 0.75 * Math.sin(Math.PI * t), land(p.x, p.z) + 0.06), p.z, 1.1, 0.9, 1.1, r() * 6)); }   // vertebrae
+    for (let i = 0; i < 19; i++) {   // the vertebrae between the ribs and up the neck: a block, a spine and two wings each
+      const t = 0.01 + 0.99 * i / 18, p = SPINE.getPointAt(t), d = SPINE.getTangentAt(t), s = 0.5 + 0.5 * Math.sin(Math.PI * Math.min(1, t * 1.05)), y = Math.max(MOLT + 0.04 + 0.66 * Math.sin(Math.PI * t), land(p.x, p.z) + 0.10), tone = (x, py, z, nx, ny) => ramp(BONE, 0.10 + 0.35 * ny + 0.2 * r()).multiplyScalar(0.8);
+      const at = new THREE.Matrix4().makeRotationY(Math.atan2(d.x, d.z)).setPosition(p.x, y, p.z), one = (g, x, py, z, rx, rz) => m.add(g, tone, at.clone().multiply(T.mat4(x * s, py * s, z * s, s, s, s, 0, rx, rz)));
+      one(dressed(0.30, 0.25, 0.27, 0.07), 0, 0, 0, 0, 0); one(new THREE.ConeGeometry(0.075, 0.42, 5), 0, 0.26, -0.05, -0.45, 0); for (const e of [-1, 1]) one(new THREE.ConeGeometry(0.06, 0.32, 5), e * 0.22, 0.03, 0, 0, -e * 1.35);
+    }
     const [sx, sz] = SKULL, sk = new THREE.Mesh(geo.skull, M.prop); sk.position.set(sx, land(sx, sz) - 0.02, sz); sk.rotation.set(0.05, 0.42, 0.05, 'YXZ'); sk.scale.setScalar(1.22); sk.castShadow = sk.receiveShadow = true; group.add(sk);
     const mesh = new THREE.Mesh(m.done(), M.vc); mesh.castShadow = mesh.receiveShadow = true; ribs.castShadow = true; group.add(ribs, mesh);
   }
@@ -259,23 +270,27 @@ function volcano(T, geo, sheet) {
   function smithy(group, k, { lone, light, fires, smokes, lamps, glints }) {
     const M = k.mats, r = rng(17), P = V(), ry = -0.22, sc = 1.16, cy = land(...FORGE) - 0.03, own = m => { m.castShadow = m.receiveShadow = true; group.add(m); return m; };
     const f = own(new THREE.Mesh(geo.forge, M.prop)); f.position.set(FORGE[0], cy, FORGE[1]); f.rotation.y = ry; f.scale.setScalar(sc);
-    const spot = (x, y, z) => P.set(x, y, z).multiplyScalar(sc).applyAxisAngle(V(0, 1, 0), ry).add(V(FORGE[0], cy, FORGE[1])).clone(), mouth = spot(0, 0.12, 0.62), top = spot(0, 2.3, -0.42);
-    fires.push([mouth.x, mouth.y, mouth.z, 0.26]); smokes.push([top.x, top.y, top.z], [top.x, top.y + 0.1, top.z]); { const l = spot(0, 0.7, 1.75); light(l.x, l.y, l.z, 13, 5, '#ff7a2a'); lamps.push(spot(0, 0.45, 0.9)); }
+    const spot = (x, y, z) => P.set(x, y, z).multiplyScalar(sc).applyAxisAngle(V(0, 1, 0), ry).add(V(FORGE[0], cy, FORGE[1])).clone(), mouth = spot(0, -0.02, 1.02), top = spot(0, 2.3, -0.42);
+    fires.push([mouth.x, mouth.y, mouth.z, 0.2]); smokes.push([top.x, top.y, top.z], [top.x, top.y + 0.1, top.z]); { const l = spot(0, 0.7, 1.75); light(l.x, l.y, l.z, 13, 5, '#ff7a2a'); lamps.push(spot(0, 0.45, 0.9)); }
     lone(geo.anvil, M.prop, 10.1, 18.75, 0.95, 0.5, -0.01); glints.push([10.0, land(10.1, 18.75) + 0.75, 18.7, '#ffffff', 0.26, 0.5, 1.1]);
     for (const [x, z, s] of [[13.95, 19.05, 1.0], [14.55, 18.35, 0.8]]) { lone(geo.crucible, M.prop, x, z, s, r() * 6, -0.02); const y = land(x, z) + 0.48 * s; glints.push([x, y, z, '#ff9a3a', 1.1 * s, 0.4]); fires.push([x, y - 0.03, z, 0.07 * s, 1]); }
     const m = mesher(), g = mesher();
     for (let i = 0; i < 46; i++) { const a = r() * TAU, e = Math.sqrt(r()) * 0.55, x = 9.75 + Math.cos(a) * e, z = 17.25 + Math.sin(a) * e * 0.8, hot = r() < 0.14; m.add(new THREE.IcosahedronGeometry(0.07 + r() * 0.05, 0), hot ? lin('#ff6a1a') : ramp(ASH, r() * 0.4), T.mat4(x, land(x, z) + 0.02 + (0.55 - e) * 0.42, z, 1, 0.85, 1, r() * 6, r() * 6)); }   // coal
     for (let i = 0; i < 9; i++) { const j = i % 3, l = i / 3 | 0; g.add(dressed(0.34, 0.09, 0.15, 0.022), ramp(GOLD, 0.35 + 0.4 * r()), T.mat4(13.45 + (j - 1) * 0.02 + (l & 1 ? 0 : (j - 1) * 0.19), land(13.4, 20.1) + 0.05 + l * 0.095, 20.1 + (l & 1 ? (j - 1) * 0.19 : 0), 1, 1, 1, l & 1 ? 0.3 : 0.3 + Math.PI / 2)); }   // ingots
-    // the bridge: an arch of dressed stone, bound in bronze
-    const [bx, bz] = BRIDGE, N = 11, span = 2.7, rise = 0.46, arch = t => rise * (1 - t * t) + 0.02, bronze = lin('#d08a3a');
+    // the bridge: an arch of worn tuff in running bond, between two rows of basalt posts with their bronze caps
+    const [bx, bz] = BRIDGE, N = 13, span = 2.9, rise = 0.46, arch = t => rise * (1 - t * t) + 0.02, bronze = lin('#d08a3a'), b = mesher();
     for (let i = 0; i < N; i++) {
-      const t = (i + 0.5) / N * 2 - 1, z = bz + t * span / 2, y = arch(t), a = Math.atan2(-2 * rise * t, span / 2), L = span / N / Math.cos(a) * 0.965;
-      for (let j = -1; j <= 1; j++) { const wd = 0.42 + 0.03 * (hsh(i, j + 2, 4) - 0.5); m.add(dressed(wd * 0.97, 0.2, L, 0.03), (x, py, pz, nx, ny) => ramp(TUFF, 0.45 + 0.35 * hsh(i, j + 5, 9) + 0.2 * ny), T.mat4(bx + j * 0.425, y - 0.05, z, 1, 1, 1, 0, -a)); }
-      for (const s of [-1, 1]) { m.add(dressed(0.17, 0.26, L * 0.98, 0.035), (x, py, pz, nx, ny) => ramp(TUFF, 0.2 + 0.4 * hsh(i, s + 3, 8) + 0.25 * ny), T.mat4(bx + s * 0.72, y + 0.06, z, 1, 1, 1, 0, -a)); if (i % 5 === 0) g.add(new THREE.OctahedronGeometry(0.105, 0), bronze, T.mat4(bx + s * 0.72, y + 0.3, z, 1, 1.25, 1)); }
+      const t = (i + 0.5) / N * 2 - 1, z = bz + t * span / 2, y = arch(t), a = Math.atan2(-2 * rise * t, span / 2), L = span / N / Math.cos(a), cut = i & 1 ? [-0.64, -0.46, -0.04, 0.42, 0.64] : [-0.64, -0.20, 0.24, 0.64];
+      for (let j = 0; j + 1 < cut.length; j++) { const w = cut[j + 1] - cut[j], q = hsh(i, j, 9); b.add(dressed(w * 0.94, 0.2, L * 0.92, 0.035), (x, py, pz, nx, ny) => ramp(TUFF, 0.02 + 0.5 * q + 0.12 * ny), T.mat4(bx + (cut[j] + cut[j + 1]) / 2, y - 0.05 + 0.018 * (hsh(i, j, 4) - 0.5), z, 1, 1, 1, 0.03 * (hsh(i, j, 5) - 0.5), -a)); }
     }
-    for (const s of [-1, 1]) for (let i = 0; i < 7; i++) { const t = i / 6 * 2 - 1, z = bz + t * 1.05, h = arch(t * 0.8) + 0.32; m.add(dressed(0.10, h, 0.32, 0.02), ramp(ASH, 0.55 + 0.3 * r()), T.mat4(bx + s * 0.70, arch(t * 0.8) - 0.16 - h / 2 + (1 - Math.abs(t)) * 0.10, z)); }   // spandrels
+    for (const s of [-1, 1]) {
+      for (let i = 0; i < 6; i++) { const t = (i + 0.5) / 6 * 2 - 1, z = bz + t * span / 2, y = arch(t), e = 0.92 + 0.16 * hsh(i, s + 2, 3); b.add(new THREE.CylinderGeometry(0.115, 0.125, 0.62 * e, 6), (x, py, pz, nx, ny) => ramp(ASH, 0.35 + 0.35 * hsh(i, s + 3, 8) + 0.4 * Math.max(0, ny)), T.mat4(bx + s * 0.74, y + 0.03, z)); if (i % 5 === 0) g.add(new THREE.SphereGeometry(0.105, 10, 7), bronze, T.mat4(bx + s * 0.74, y + 0.42 * e, z, 1, 1.05, 1)); }
+      for (let i = 0; i < 5; i++) { const t = (i + 1) / 6 * 2 - 1, z = bz + t * span / 2, a = Math.atan2(-2 * rise * t, span / 2); b.add(dressed(0.12, 0.11, span / 6 * 0.62, 0.03), ramp(ASH, 0.7 + 0.25 * hsh(i, s + 5, 8)), T.mat4(bx + s * 0.74, arch(t) + 0.2, z, 1, 1, 1, 0, -a)); }
+      for (let i = 0; i < 7; i++) { const t = i / 6 * 2 - 1, z = bz + t * 1.12, h = arch(t * 0.8) + 0.32; b.add(dressed(0.10, h, 0.34, 0.02), ramp(ASH, 0.55 + 0.3 * r()), T.mat4(bx + s * 0.63, arch(t * 0.8) - 0.16 - h / 2 + (1 - Math.abs(t)) * 0.10, z)); }   // spandrels
+    }
+    own(new THREE.Mesh(b.done(), M.stone));
     own(new THREE.Mesh(m.done(), M.vc)); M.wares = M.wares || finished(std({ vertexColors: true, roughness: 0.3, metalness: 1, roughnessMap: plain(), metalnessMap: plain() }), 0, SKY); own(new THREE.Mesh(g.done(), M.wares));
-    const deck = mesher(); for (let i = 0; i < 9; i++) { const t = (i + 0.5) / 9 * 2 - 1; deck.add(new THREE.BoxGeometry(1.6, 0.42, span / 9 * 1.05), C.set('#000'), T.mat4(bx, arch(t) - 0.02, bz + t * span / 2)); } k.bridge = deck.done();
+    const deck = mesher(); for (let i = 0; i < 9; i++) { const t = (i + 0.5) / 9 * 2 - 1; deck.add(new THREE.BoxGeometry(1.7, 0.42, span / 9 * 1.05), C.set('#000'), T.mat4(bx, arch(t) - 0.02, bz + t * span / 2)); } k.bridge = deck.done();
   }
 
   // ---------- the arena for one level: a floor of basalt hexagons, posts, stumps of columns and anvils ----------
@@ -301,7 +316,7 @@ function volcano(T, geo, sheet) {
       const j = y * cols + x, cx = x + 0.5, cz = y + 0.5;
       if (!hard(x, y)) { if (!paved(x, y) && hsh(x, y, 24) < 0.14) put(peb, x + 0.15 + hsh(x, y, 25) * 0.7, -0.01, y + 0.15 + hsh(x, y, 26) * 0.7, 0.2, 0.16, 0.2, hsh(x, y, 27) * 6); continue; }
       const s = skin(j), ry = hsh(x, y, 3) * TAU, big = s === 'pillar' ? 1.42 : 1.3; put(ao, cx, 0.03, cz, big, 1, big);
-      if (s === 'pillar') { const v = [0, 1, 2, 1, 2][(x * 7 + y * 3 + (hsh(x, y, 6) * 3 | 0)) % 5], t = 0.98 + hsh(x, y, 5) * 0.08; put(posts[v], cx, Hh.pillar / 2, cz, 1, 1, 1, 0, C.setRGB(t, t, t)); occ.post.push([cx, cz, 0]); }
+      if (s === 'pillar') { const v = [0, 1, 2, 1, 2][(x * 7 + y * 3 + (hsh(x, y, 6) * 3 | 0)) % 5], t = 1.1 + hsh(x, y, 5) * 0.08; put(posts[v], cx, Hh.pillar / 2, cz, 1, 1, 1, 0, C.setRGB(t, t, t)); occ.post.push([cx, cz, 0]); }
       else if (s === 'rock') { put(rock, cx, -0.02, cz, 1, 1, 1, ry); occ.rock.push([cx, cz, ry]); } else { const a = (hsh(x, y, 3) - 0.5) * 1.1; put(anvil, cx, 0, cz, 0.98, 0.98, 0.98, a); occ.anvil.push([cx, cz, a]); }
     }
     group.add(...posts, ao, rock, anvil, peb);

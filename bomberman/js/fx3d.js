@@ -7,12 +7,13 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { makeChars } from './chars3d.js';
 import { load as loadBombers } from './bombers3d.js';
+import { clouds } from './air3d.js';
 
 const Fx3D = (() => {
   let renderer = null, scene, camera, hemi, sun, fill, key, canvas = null, onLost = null, world = null, light = null;
   let W = 1, H = 1, pr = 1, drawn = false, shakeCss = '', lastT = 0, warm = false;
   const bombs = new Map(), cards = new Map(), icons = {}, sparks = [], lights = [];
-  let catcher = null;
+  let catcher = null, air = null;
   const V = new THREE.Vector3(), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), C = new THREE.Color();
   const UP = new THREE.Vector3(0, 1, 0), AX = new THREE.Vector3();
   const frac = v => v - Math.floor(v), h1 = (i, k) => frac(Math.sin(i * 127.1 + k * 311.7) * 43758.5453);   // the same "random" number for the same (i, k)
@@ -370,9 +371,17 @@ const Fx3D = (() => {
         const gr = g.createRadialGradient(0, 0, 0, 0, 0, 1); gr.addColorStop(0, `rgba(255,238,204,${(0.25 + 0.4 * h1(i, 6)).toFixed(2)})`); gr.addColorStop(1, 'rgba(255,238,204,0)'); g.fillStyle = gr; g.fillRect(-1, -1, 2, 2); g.restore();
       } },
     shade: g => radial(g, [[0, 'rgba(70,36,12,0.6)'], [0.5, 'rgba(70,36,12,0.34)'], [1, 'rgba(70,36,12,0)']]),
-    crater: g => { g.fillStyle = 'rgba(38,24,20,1)'; g.beginPath(); g.ellipse(0, 0, 0.78, 0.7, 0, 0, 7); g.fill();
-      g.strokeStyle = 'rgba(98,62,48,1)'; g.lineWidth = 0.14; g.stroke();
-      const gr = g.createRadialGradient(0, 0, 0, 0, 0, 0.55); gr.addColorStop(0, 'rgba(255,150,40,0.9)'); gr.addColorStop(1, 'rgba(120,30,10,0)'); g.fillStyle = gr; g.beginPath(); g.ellipse(0, 0, 0.55, 0.48, 0, 0, 7); g.fill(); },
+    crater: g => {   // a lava vent: six blocks of basalt round a pool of melt with plates of crust adrift
+      const at = (a, r) => [Math.cos(a) * r, Math.sin(a) * r], poly = p => { g.beginPath(); p.forEach(q => g.lineTo(...q)); g.closePath(); }, hex = r => poly([0, 1, 2, 3, 4, 5].map(i => at((i + 0.5) * Math.PI / 3, r)));
+      radial(g, [[0, 'rgba(16,8,10,0.95)'], [0.8, 'rgba(16,8,10,0.8)'], [1, 'rgba(16,8,10,0)']]); g.save(); hex(0.70); g.clip();
+      const m = g.createRadialGradient(0, 0, 0, 0, 0, 0.72); [[0, '#ffd45a'], [0.45, '#ff8a1e'], [0.8, '#d83a08'], [1, '#6a1406']].forEach(([o, c]) => m.addColorStop(o, c)); g.fillStyle = m; g.fillRect(-1, -1, 2, 2);
+      for (let i = 0; i < 19; i++) { const d = 0.19 * Math.sqrt(i + 0.6), a = i * 2.4, [x, y] = at(a, d), R = 0.115 + 0.03 * h1(i, 3); if (i < 3) continue; poly([0, 1, 2, 3, 4, 5].map(j => { const b = j * 1.047 + i, e = R * (0.78 + 0.4 * h1(i * 7 + j, 5)); return [x + Math.cos(b) * e, y + Math.sin(b) * e]; })); g.fillStyle = `rgba(${40 + 50 * h1(i, 4) | 0},${14 + 12 * h1(i, 4) | 0},12,${(0.55 + 0.4 * d).toFixed(2)})`; g.fill(); }
+      hex(0.70); g.lineWidth = 0.2; g.strokeStyle = 'rgba(20,6,6,0.55)'; g.stroke(); g.restore();
+      for (let i = 0; i < 6; i++) {   // the sun falls from the left; the melt lights them from within
+        const a = i * Math.PI / 3, w = 0.485, lit = 0.5 - 0.5 * Math.cos(a) * 0.82 + 0.28 * Math.sin(a), k = 0.72 + 0.7 * Math.max(0, lit), tone = q => `rgb(${86 * k * q | 0},${74 * k * q | 0},${84 * k * q | 0})`;
+        poly([at(a - w, 1.0), at(a + w, 1.0), at(a + w * 0.94, 0.68), at(a - w * 0.94, 0.68)]); g.fillStyle = tone(0.55); g.fill(); poly([at(a - w * 0.93, 0.945), at(a + w * 0.93, 0.945), at(a + w * 0.86, 0.755), at(a - w * 0.86, 0.755)]); g.fillStyle = tone(1.1); g.fill();
+        g.beginPath(); g.moveTo(...at(a - w * 0.92, 0.70)); g.lineTo(...at(a + w * 0.92, 0.70)); g.lineWidth = 0.045; g.strokeStyle = 'rgba(255,132,40,0.9)'; g.stroke();
+      } },
     glow: g => radial(g, [[0, 'rgba(255,255,255,1)'], [0.35, 'rgba(255,255,255,0.55)'], [1, 'rgba(255,255,255,0)']]),
     warn: g => { g.beginPath(); g.roundRect(-0.9, -0.9, 1.8, 1.8, 0.28); g.fillStyle = 'rgba(255,255,255,0.45)'; g.fill(); g.lineWidth = 0.12; g.strokeStyle = 'rgba(255,255,255,1)'; g.stroke(); },
     ring: g => radial(g, [[0, 'rgba(255,255,255,0)'], [0.62, 'rgba(255,255,255,0)'], [0.84, 'rgba(255,255,255,1)'], [1, 'rgba(255,255,255,0)']]),
@@ -385,7 +394,7 @@ const Fx3D = (() => {
       const m = new THREE.InstancedMesh(geo, mat, cap); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
       m.count = 0; m.frustumCulled = false; m.renderOrder = order; scene.add(m); DEC[name] = m;
     };
-    mk('scorch', 200, false, -5); mk('ice', 120, false, -4, 256); mk('frost', 60, false, -4, 256); mk('sand', 60, false, -4, 256); mk('whirl', 60, false, -4, 256); mk('crater', 8, false, -4); mk('shade', 2, false, -3); mk('wisp', 12, false, -3, 256);
+    mk('scorch', 200, false, -5); mk('ice', 120, false, -4, 256); mk('frost', 60, false, -4, 256); mk('sand', 60, false, -4, 256); mk('whirl', 60, false, -4, 256); mk('crater', 8, false, -4, 256); mk('shade', 2, false, -3); mk('wisp', 12, false, -3, 256);
     mk('glow', 60, true, -3); mk('warn', 80, true, -3); mk('ring', 24, true, -3);
   }
   const hexRGB = h => { const n = parseInt(h.slice(1), 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
@@ -405,7 +414,7 @@ const Fx3D = (() => {
       else if (k === 2) { putDecal(DEC.sand, X(j), Z(j), 1.04, 0, 1, 1, 1, 1, 0.013); putDecal(DEC.whirl, X(j), Z(j), 0.98, j - t * (0.9 + (j % 3) * 0.25), 1, 1, 1, 1, 0.015); }
       else if (k === 3) {
         const v = st.vents && st.vents.find(v => v.j === j), hot = v && v.t < 1.2 ? 1 - v.t / 1.2 : 0, pulse = 0.5 + 0.2 * Math.sin(t * 3 + j) + hot * 1.2;
-        putDecal(DEC.crater, X(j), Z(j), 0.94, j, 1, 1, 1, 1, 0.013);
+        putDecal(DEC.crater, X(j), Z(j), 0.97, 0, 1, 1, 1, 1, 0.013);
         putDecal(DEC.glow, X(j), Z(j), 0.8 + hot * 1.1, 0, pulse, 0.42 * pulse, 0.08 * pulse, 1, 0.02);
       }
     }
@@ -752,7 +761,7 @@ const Fx3D = (() => {
     Object.assign(sun.shadow.camera, { left: -10.5, right: 10.5, top: 10.5, bottom: -10.5, near: 2, far: 40 }); sun.shadow.camera.updateProjectionMatrix();
     catcher = new THREE.Mesh(new THREE.PlaneGeometry(15, 13).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: 0.32, depthWrite: false }));
     catcher.position.set(7.5, 0.006, 6.5); catcher.receiveShadow = true; catcher.renderOrder = -6; scene.add(catcher);
-    K = makeKit(); chars = makeChars(scene, K.env); quadMesh(); fetchCast();
+    K = makeKit(); chars = makeChars(scene, K.env); quadMesh(); air = clouds(renderer); scene.add(air.mesh); fetchCast();
     cv.addEventListener('webglcontextlost', e => { e.preventDefault(); renderer = null; if (onLost) onLost(); }, false);
     return true;
   }
@@ -763,13 +772,14 @@ const Fx3D = (() => {
     hemi.color.set(sc.sky.color); hemi.groundColor.set(sc.sky.ground); hemi.intensity = sc.sky.intensity * 1.1;
     sun.color.set(sc.sun.color); sun.intensity = sc.sun.intensity; sun.position.set(7.5 + sc.sun.from[0], sc.sun.from[1], 6.5 + sc.sun.from[2]); sun.target.position.set(7.5, 0, 6.5);
     fill.color.set(sc.fill.color); fill.intensity = sc.fill.intensity + 0.25; fill.position.set(14, 6, 22); fill.target.position.set(7.5, 0, 6.5);
+    air.set(sc.clouds, sun.position.clone().sub(sun.target.position));
     const sh = /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?/.exec((w.light && w.light.shadow && w.light.shadow.color) || '');   // the world's shadow tint
     if (sh) { catcher.material.color.setRGB(sh[1] / 255, sh[2] / 255, sh[3] / 255, THREE.SRGBColorSpace); catcher.material.opacity = Math.min(0.55, 0.2 + (+sh[4] || 0.5) * 0.45); }
   }
   // Battery saver turns the cast shadows off (the soft contact blobs under everyone stay).
   function setShadows(on) {
     if (!renderer || sun.castShadow === !!on) return;
-    sun.castShadow = !!on; catcher.visible = !!on; chars.contact(!!on);
+    sun.castShadow = !!on; catcher.visible = !!on; chars.contact(!!on); air.enable(on);
   }
   function resize(w, h, dpr) {
     if (!renderer) return;
@@ -810,7 +820,7 @@ const Fx3D = (() => {
     stepParts(dt); drawParts();
     qn = 0; if (paint) paint(quad); quads.material.uniforms.top.value = (H - st.top) * pr;
     quads.visible = qn > 0; quads.geometry.instanceCount = qn; if (qn) { ink.clearUpdateRanges(); ink.addUpdateRange(0, qn * 11); ink.needsUpdate = true; }
-    renderer.render(scene, camera); drawn = true;
+    air.draw(camera, st.t, view.land, W, H, pr); renderer.render(scene, camera); drawn = true;
   }
   // Compile every shader variant once (a bomb, a card, the portal, flames, fragments, smoke, the world's blocks) and
   // upload every texture they will need (each power-up's face, the portal shut and open) so the first bomb, blast,

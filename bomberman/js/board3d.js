@@ -10,13 +10,14 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { FullScreenQuad } from '../vendor/postprocessing/Pass.js';
 import { UnrealBloomPass } from '../vendor/postprocessing/UnrealBloomPass.js';
+import { haze, relief } from './air3d.js';
 
 // Last pass, straight to the screen: soft focus (the arena stays sharp while the surroundings melt into a gentle blur, a
-// fake depth of field), then tone mapping.
+// fake depth of field), the air in between (air3d.js), then tone mapping.
 const FinishShader = {
-  uniforms: { tDiffuse: { value: null }, texel: { value: new THREE.Vector2(1, 1) }, rect: { value: new THREE.Vector4(0.5, 0.5, 0.5, 0.5) }, strength: { value: 3.5 } },
+  uniforms: { tDiffuse: { value: null }, texel: { value: new THREE.Vector2(1, 1) }, rect: { value: new THREE.Vector4(0.5, 0.5, 0.5, 0.5) }, strength: { value: 3.5 }, tAir: { value: null }, airy: { value: 0 }, grain: { value: new THREE.Vector2(1, 1) } },
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 texel; uniform vec4 rect; uniform float strength; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 texel; uniform vec4 rect; uniform float strength; uniform sampler2D tAir; uniform float airy; uniform vec2 grain; varying vec2 vUv;
     void main() {
       vec2 d = abs(vUv - rect.xy) / rect.zw;
       float m = smoothstep(1.0, 1.45, max(d.x, d.y)) * strength;
@@ -26,6 +27,7 @@ const FinishShader = {
         for (int i = 0; i < 12; i++) { float a = float(i) * 2.39996; float r = sqrt(float(i) + 0.5) / 3.5; acc += texture2D(tDiffuse, vUv + vec2(cos(a), sin(a)) * r * m * texel); }
         c = acc / 13.0;
       }
+      if (airy > 0.5) { vec4 a = vec4(0.0); for (int i = 0; i < 16; i++) a += texture2D(tAir, vUv + (vec2(i % 4, i / 4) - 1.5) * grain); a /= 16.0; c.rgb = c.rgb * a.a + a.rgb; }
       gl_FragColor = c;
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -34,7 +36,7 @@ const FinishShader = {
 };
 
 const Board3D = (() => {
-  let renderer = null, strip = null, full = null, bloom = null, copy = null, finish = null, page = null, scene, camera, sun, fill, sky, canvas = null, onLost = null;
+  let renderer = null, strip = null, full = null, bloom = null, copy = null, finish = null, air = null, land = null, page = null, scene, camera, sun, fill, sky, canvas = null, onLost = null;
   let world = null, cfg = null, kit = null, worldGroup = null, levelGroup = null, plan = null;
   let soft = null, softAo = null, hardAo = null, pillars = null, pcaps = null, dropping = null, prevGrid = null, lamps = [];
   let W = 1, H = 1, dirty = true, shakeCss = '', glints = [], sparkles = [];   // steady glows and glitter of the scenery, and of the level
@@ -928,7 +930,7 @@ const Board3D = (() => {
   // The board is a still picture: it is drawn once, as sharp as the screen, and what that took (the smoothed scene, the bloom's
   // mips, the sun's shadow map) is given back. The scene goes in strips, from the top down, so that smoothing its edges never
   // needs four samples of the whole screen at once. Then bloom (lanterns, sunlit highlights) and the last pass to the screen.
-  function picture() {
+  function picture(fresh) {
     const n = Math.ceil(PW * PH / 1.1e6), h = 2 * Math.ceil(PH / n / 2), css = CH / PH;   // an even height: shading works on blocks of 2×2 pixels
     strip.setSize(PW, h); full.setSize(PW, PH); bloom.setSize(PW, PH);
     for (let i = 0; i < n; i++) {
@@ -938,9 +940,11 @@ const Board3D = (() => {
     }
     camera.setViewOffset(W, H, -range[1], -range[3], CW, CH); camera.updateProjectionMatrix();
     full.viewport.set(0, 0, PW, PH); bloom.render(renderer, null, full);
-    pass(finish, null);
+    if (kit.light.air && fresh) { const w = PW >> 1, h = PH >> 1; air.draw(scene, camera, sun, w, h, kit.light.air); finish.uniforms.grain.value.set(1 / w, 1 / h); }
+    finish.uniforms.airy.value = kit.light.air ? 1 : 0; pass(finish, null);
     if (!fxLayer) return;   // without the 3D effects layer the next picture is never far away
-    for (const t of [strip, full, bloom.renderTargetBright, ...bloom.renderTargetsHorizontal, ...bloom.renderTargetsVertical]) t.dispose();
+    if (fresh && kit.light.clouds) land.chart(scene, kit.flow);
+    for (const t of [strip, full, air, bloom.renderTargetBright, ...bloom.renderTargetsHorizontal, ...bloom.renderTargetsVertical]) t.dispose();
     if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
   }
   function pass(mat, to) { renderer.autoClear = false; renderer.setRenderTarget(to); page.material = mat; page.render(renderer); renderer.autoClear = true; }
@@ -997,7 +1001,7 @@ const Board3D = (() => {
     strip = new THREE.WebGLRenderTarget(1, 1, { ...half, samples: 4 }); full = new THREE.WebGLRenderTarget(1, 1, { ...half, depthBuffer: false });
     bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.32, 0.45, 1.15);
     copy = new THREE.ShaderMaterial({ uniforms: { t: { value: strip.texture } }, vertexShader, fragmentShader: 'uniform sampler2D t; varying vec2 vUv; void main() { gl_FragColor = texture2D(t, vUv); }', depthTest: false, depthWrite: false });
-    finish = new THREE.ShaderMaterial(FinishShader); finish.uniforms.tDiffuse.value = full.texture; page = new FullScreenQuad();
+    finish = new THREE.ShaderMaterial(FinishShader); finish.uniforms.tDiffuse.value = full.texture; page = new FullScreenQuad(); air = haze(renderer); finish.uniforms.tAir.value = air.texture; land = relief(renderer);
     document.addEventListener('visibilitychange', () => { dirty = true; });
     cv.addEventListener('webglcontextlost', e => { e.preventDefault(); renderer = null; if (onLost) onLost(); }, false);
     return true;
@@ -1045,7 +1049,7 @@ const Board3D = (() => {
     const moved = sync(st);
     if (moved || dirty) {
       if (dirty || moved === 2) renderer.shadowMap.needsUpdate = true;   // animation frames reuse the last shadow map
-      picture(); dirty = false;
+      picture(dirty || moved === 2); dirty = false;
     }
   }
   // Lantern flicker and drifting motes, handed to the game's additive glow pass in screen space.
@@ -1086,7 +1090,7 @@ const Board3D = (() => {
     if (!fxLayer) { fxLayer = true; soft.visible = softAo.visible = false; dirty = true; }
     const h = world.scene3d.heights;
     return { camera, panX, panY, world, light: kit.light, brick: { geos: kit.geo.bricks || [kit.geo.brick], pick: kit.pickBrick, pieces: kit.pieces, debris: kit.debris, mat: kit.mats.brick, h: h.brick },
-      ao: { geo: kit.geo.ao, mat: kit.mats.ao, off: sunDrop() }, wall: { h: h.wall }, pillar: { geo: kit.geo.pillar, mat: kit.mats.pillar, h: h.pillar }, occluders: kit.occluders, flow: kit.flow, fires: kit.fires, smokes: kit.smokes, lanes: kit.lanes };
+      ao: { geo: kit.geo.ao, mat: kit.mats.ao, off: sunDrop() }, wall: { h: h.wall }, pillar: { geo: kit.geo.pillar, mat: kit.mats.pillar, h: h.pillar }, occluders: kit.occluders, flow: kit.flow, fires: kit.fires, smokes: kit.smokes, lanes: kit.lanes, land: land.texture };
   }
   return { init, setWorld, resize, build, frame, project, ambient, view, want, ready, awaitWorld, debug: () => ({ scene, camera, renderer, invalidate: () => { dirty = true; } }) };
 })();
