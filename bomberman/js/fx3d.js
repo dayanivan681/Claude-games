@@ -270,12 +270,12 @@ const Fx3D = (() => {
   }
   const radial = (g, stops, r = 1) => { const gr = g.createRadialGradient(0, 0, 0, 0, 0, r); for (const [k, c] of stops) gr.addColorStop(k, c); g.fillStyle = gr; g.fillRect(-1, -1, 2, 2); };
   const DRAW = {
-    scorch: g => {   // soot thrown outwards: a burnt heart and smudges that thin out as they fly from it
-      radial(g, [[0, 'rgba(14,8,6,0.84)'], [0.32, 'rgba(20,12,8,0.6)'], [0.66, 'rgba(26,17,12,0.24)'], [1, 'rgba(30,20,14,0)']]);
-      for (let i = 0; i < 64; i++) {
-        const l = 0.12 + 0.24 * h1(i, 3), d = (0.94 - l) * Math.sqrt(h1(i, 2)); g.save(); g.rotate(i * 2.4 + h1(i, 1)); g.translate(d, 0); g.scale(l, 0.025 + 0.075 * h1(i, 4));
-        const q = g.createRadialGradient(0, 0, 0, 0, 0, 1); q.addColorStop(0, `rgba(12,7,5,${(0.2 + 0.35 * h1(i, 5)).toFixed(2)})`); q.addColorStop(1, 'rgba(12,7,5,0)'); g.fillStyle = q; g.fillRect(-1, -1, 2, 2); g.restore();
-      } },
+    scorch: g => {   // soot: a burnt heart, soft smudges round it and a few faint streaks thrown outwards
+      radial(g, [[0, 'rgba(14,8,6,0.8)'], [0.3, 'rgba(18,11,8,0.62)'], [0.62, 'rgba(26,17,12,0.26)'], [1, 'rgba(30,20,14,0)']]);
+      const smudge = (turn, d, l, w, k) => { g.save(); g.rotate(turn); g.translate(d, 0); g.scale(l, w); const q = g.createRadialGradient(0, 0, 0, 0, 0, 1); q.addColorStop(0, `rgba(14,8,6,${k.toFixed(2)})`); q.addColorStop(1, 'rgba(14,8,6,0)'); g.fillStyle = q; g.fillRect(-1, -1, 2, 2); g.restore(); };
+      for (let i = 0; i < 46; i++) { const r = 0.09 + 0.17 * h1(i, 3); smudge(i * 2.4 + h1(i, 1), (0.92 - r) * Math.sqrt(h1(i, 2)), r, r * (0.6 + 0.4 * h1(i, 4)), 0.1 + 0.2 * h1(i, 5)); }
+      for (let i = 0; i < 16; i++) { const l = 0.16 + 0.18 * h1(i, 13); smudge(i * 0.4 + h1(i, 11) * 0.4, 0.92 - l - 0.2 * h1(i, 12), l, 0.05 + 0.05 * h1(i, 14), 0.1 + 0.14 * h1(i, 15)); }
+    },
     ice: g => {   // a frozen puddle: dark sea-blue glass with a rim of frost, a star where it once cracked and the gleam of the sky
       const rim = k => { g.beginPath(); for (let i = 0; i <= 72; i++) { const a = i / 72 * 6.2832, r = k * (0.905 + 0.045 * Math.sin(3 * a + 1) + 0.03 * Math.sin(5 * a + 2.2) + 0.02 * Math.sin(8 * a)), q = Math.pow(Math.abs(Math.cos(a)), 4) + Math.pow(Math.abs(Math.sin(a)), 4), R = r / Math.pow(q, 0.17); g.lineTo(Math.cos(a) * R, Math.sin(a) * R); } g.closePath(); };
       rim(1.02); g.fillStyle = 'rgba(240,250,255,0.95)'; g.fill(); g.save(); rim(0.93); g.clip();
