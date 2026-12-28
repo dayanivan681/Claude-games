@@ -214,7 +214,7 @@ async function dealt(d) {
   loading = key; match = d.m; tell('Preparando la arena…');
   await game.ready(d.w); if (!net || loading !== key) return;
   loading = ''; tell(''); O.on = O.hold = true; O.frozen = O.still = false; ready = d.r; epoch = 0; acts.length = 0; acked = true; claimed.clear(); shot = readyAt = now();
-  game.joinRound({ ...d, it: d.it.map(v => [v >> 4, TYPES[v & 15]]).filter(q => q[0] < N && q[1]), c: d.c.map(([k, n, w]) => ({ seat: k, me: k === seat, name: clean(n), wins: w, far: k !== seat, auto: false })).filter(q => PALS[q.seat]) });
+  game.joinRound({ ...d, to: d.to | 0, r: d.r | 0, it: d.it.map(v => [v >> 4, TYPES[v & 15]]).filter(q => q[0] < N && q[1]), c: d.c.map(([k, n, w]) => ({ seat: k, me: k === seat, name: clean(n), wins: w | 0, far: k !== seat, auto: false })).filter(q => PALS[q.seat]) });
 }
 function apply({ m: [mt, r, , ph, pt, tl, flags, P, B, E, F] }) {
   if (mt !== match || r !== ready) { if (!loading && seat >= 0 && (mt !== match || r > ready)) ask(); return; }
