@@ -42,7 +42,7 @@ const Board3D = (() => {
   const kits = {};
   // Sculpted worlds: a module each, fetched when it's wanted. Until it arrives (or if it never does) the procedural
   // world stands in, and the models take over at the next level.
-  const MODULES = { forest: () => import('./forest3d.js'), desert: () => import('./desert3d.js'), snow: () => import('./snow3d.js') }, packs = {}, coming = {}, held = {};
+  const MODULES = { forest: () => import('./forest3d.js'), desert: () => import('./desert3d.js'), snow: () => import('./snow3d.js'), volcano: () => import('./volcano3d.js') }, packs = {}, coming = {}, held = {};
   const ready = id => !MODULES[id] || !!packs[id];
   const want = id => (ready(id) ? Promise.resolve() : coming[id] || (coming[id] = MODULES[id]().then(m => m.load(tools)).then(p => { packs[id] = p; }).catch(() => { delete coming[id]; })));
   // A promise to hold a level's start for (ms at most, and only once) so it doesn't open in the stand-in; null when

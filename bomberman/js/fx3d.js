@@ -922,17 +922,22 @@ const Fx3D = (() => {
   function flowMesh(view) {
     if (flow) flow.visible = !!view.flow;
     if (!view.flow) return flow;
-    if (flow) { if (flow.geometry !== view.flow) { flow.geometry = view.flow; flow.material.uniforms.drift.value = view.flow.userData.drift || 0.5; } return flow; }
+    if (flow) { if (flow.geometry !== view.flow) { flow.geometry = view.flow; flow.material.uniforms.drift.value = view.flow.userData.drift || 0.5; flow.material.uniforms.lava.value = view.flow.userData.lava ? 1 : 0; } return flow; }
     flow = new THREE.Mesh(view.flow, new THREE.ShaderMaterial({
-      uniforms: { time: { value: 0 }, drift: { value: view.flow.userData.drift || 0.5 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      uniforms: { time: { value: 0 }, drift: { value: view.flow.userData.drift || 0.5 }, lava: { value: view.flow.userData.lava ? 1 : 0 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
       blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
       vertexShader: 'attribute vec3 flow; varying vec3 f; void main() { f = flow; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `uniform float time; uniform float drift; varying vec3 f; ${NOISE}
+      fragmentShader: `uniform float time; uniform float drift; uniform float lava; varying vec3 f; ${NOISE}
         void main() {
           vec2 p = vec2(f.x * 0.6 + 0.12 * sin(f.y * 1.7 + time * 0.8), f.y - time * drift);
           float a = n3(vec3(p * vec2(3.4, 1.9), time * 0.35)), b = n3(vec3(p * vec2(7.0, 3.6) + 9.0, time * 0.6));
           float line = pow(max(0.0, 1.0 - abs(a * 0.7 + b * 0.3 - 0.5) * 3.6), 9.0), spark = pow(max(0.0, b * a * 1.7 - 0.6), 2.0) * 2.0;
-          gl_FragColor = vec4(vec3(0.62, 0.92, 0.86) * (line * 0.2 + spark) * f.z, 0.0);
+          vec3 c = vec3(0.62, 0.92, 0.86) * (line * 0.2 + spark);
+          if (lava > 0.5) {   // the melt wells up between the plates and dims again
+            float w = n3(vec3(f.x * 0.9, (f.y - time * drift) * 0.7, time * 0.16)), v = n3(vec3(f.x * 2.6 + w * 2.0, (f.y - time * drift) * 2.1, time * 0.22 + 4.0));
+            c = mix(vec3(0.9, 0.16, 0.02), vec3(1.0, 0.52, 0.12), v) * (pow(max(0.0, 1.0 - abs(w * 0.6 + v * 0.4 - 0.5) * 4.2), 2.0) * 0.42 + smoothstep(0.56, 0.8, w) * 0.3);
+          }
+          gl_FragColor = vec4(c * f.z, 0.0);
         }` }));
     flow.frustumCulled = false; flow.renderOrder = -5; scene.add(flow);
     return flow;

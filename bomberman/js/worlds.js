@@ -245,6 +245,11 @@ WORLDS.volcano = {
     heights: { wall: 0.66, pillar: 0.6, brick: 0.6 },
     stone: { pillar: ['#c4b6aa', '#6e5e56'], wall: ['#5e4e48', '#22181a'] },
     brick: { style: 'magma', colors: ['#8c5844', '#7a4a38', '#966250', '#6c4030'], mortar: '#3a2014', glow: '#e8500e' },
+    // light for the sculpted kit (volcano3d.js), over the values above: a late sun from the front-left, violet smoke overhead, fire below
+    sculpted: {
+      sun: { color: '#ffd2a6', intensity: 3.1, from: [-6.5, 9.5, 4.5] }, sky: { color: '#a596d8', ground: '#8a3a22', intensity: 1.15 }, fill: { color: '#ff9a6a', intensity: 0.55 },
+      lamp: { color: '#ffa04e', intensity: 6, distance: 4.4 }, fog: '#4a2a38', exposure: 1.08, blur: 1.05,
+    },
   },
   levels: Object.assign(sameLevels([['rock', 3], ['stump', 2]]), { plazaPool: true }),
 };
