@@ -398,7 +398,7 @@ function lobby(c) {
   $('frName').value = store.get('nick', ''); $('frCode').value = c || ''; $('sFriends').classList.toggle('invited', !!c); $('sFriends').classList.toggle('shut', !WEB);
   $('frTitle').textContent = c ? 'TE INVITARON' : 'CON AMIGOS';
   $('frMsg').textContent = !WEB ? 'Aquí dentro el juego no puede conectarse con otros teléfonos. Para jugar con amigos, ábrelo en esta dirección:' : c ? `Pon tu nombre y entra a la sala ${c}.` : 'Cada quien en su teléfono, estén donde estén.';
-  $('frUrl').textContent = HOME.slice(8); show('sFriends');
+  $('frUrl').textContent = HOME.slice(8); $('frUrl').href = HOME; show('sFriends');
 }
 const link = () => (WEB ? location.origin + location.pathname.replace(/index\.html$/, '') : HOME) + '?sala=' + code;
 async function share() {
@@ -420,22 +420,22 @@ function draw() {
   const html = (room ? room.seats : []).map((s, k) => {
     const me = k === seat, ms = room.ms ? room.ms[k] : 0, dot = s && s.on && ms ? `<i class="${ms < 110 ? 'good' : ms < 220 ? 'fair' : 'poor'}"></i>` : '';
     const what = s ? me ? 'TÚ' : !s.on ? 'VOLVIENDO…' : s.id === room.hid ? 'ANFITRIÓN' : 'LISTO' : room.cpu ? 'CPU' : 'LIBRE';
-    return `<div class="seat${s ? s.on ? '' : ' off' : ' free'}${me ? ' me' : ''}"><button data-act="o:seat" data-v="${k}" aria-label="${CPU[k]}"><img src="${AVATARS[k]}" alt=""></button><b>${s ? s.n : '—'}</b><small>${dot}${what}</small>${boss && s && !me ? `<button class="x" data-act="o:kick" data-v="${k}" aria-label="Sacar a ${s.n}">✕</button>` : ''}</div>`;
+    return `<div class="seat${s ? s.on ? '' : ' off' : ' free'}${me ? ' me' : ''}"><button data-act="o:seat" data-v="${k}" aria-label="${CPU[k]}"><img src="${AVATARS[k]}" alt=""></button><b${s && s.n.length > 8 ? ' class="long"' : ''}>${s ? s.n : '—'}</b><small>${dot}${what}</small>${boss && s && !me ? `<button class="x" data-act="o:kick" data-v="${k}" aria-label="Sacar a ${s.n}">✕</button>` : ''}</div>`;
   }).join('');
   if (html !== seatsHtml) $('rmSeats').innerHTML = seatsHtml = html;
   for (const [seg, v] of room ? [['rmRounds', room.rounds], ['rmWorld', room.world], ['rmCpu', room.cpu]] : []) for (const b of $(seg).children) b.classList.toggle('on', b.dataset.v === String(v));
-  if (room && !boss) $('rmRules').textContent = `Gana quien llegue a ${room.rounds} · Mundo ${WORLDS[room.world] || ''} · ${room.cpu ? 'Con' : 'Sin'} CPU`;
+  if (room && !boss) $('rmRules').textContent = `Gana quien llegue a ${room.rounds} ${room.rounds > 1 ? 'rondas' : 'ronda'}\nMundo ${WORLDS[room.world] || ''} · ${room.cpu ? 'Con' : 'Sin'} CPU`;
   $('rmGo').classList.toggle('busy', busy); $('rmGo').disabled = offline && boss;
   $('rmMsg').textContent = status || (offline ? secs > 12 ? 'Sin conexión con la sala. Revisa tu internet: sigo intentando…' : 'Conectando con la sala…' : !room ? `La sala ${code} no está abierta todavía. En cuanto la abran, entras.`
     : boss ? people() > 1 ? '' : 'Entran con el enlace o con el código. El enlace es siempre el mismo.' : now() - heard > 6000 ? `Esperando a ${room.host}…` : room.playing ? 'La batalla ya empezó: entras enseguida.' : `Esperando a que ${room.host} empiece…`);
 }
 O.after = done => boss   // the buttons under the results
-  ? done ? '<button class="btn primary" data-act="o:go">REVANCHA</button><button class="btn" data-act="o:room">VOLVER A LA SALA</button><button class="btn ghost" data-act="title">SALIR</button>'
+  ? done ? '<button class="btn primary" data-act="o:go">REVANCHA</button><div class="pair"><button class="btn" data-act="o:room">IR A LA SALA</button><button class="btn ghost" data-act="title">SALIR</button></div>'
     : '<button class="btn primary" data-act="o:next">SIGUIENTE RONDA<span class="sub" id="rmIn"></span></button><button class="btn ghost" data-act="title">SALIR</button>'
   : `<div class="foot">${done ? `Si ${room.host} pide la revancha, entras solo.` : 'La siguiente ronda empieza en unos segundos.'}</div><button class="btn ghost" data-act="title">SALIR</button>`;
 O.sure = el => {   // leaving a battle, or closing a room with people in it, takes a second tap
   if (!net || !el || el.dataset.sure || !(boss ? people() > 1 : O.on && G.phase !== 'results')) return true;
-  const was = el.innerHTML; el.dataset.sure = 1; el.textContent = boss ? '¿SEGURO? SE CIERRA LA SALA' : '¿SEGURO? TOCA OTRA VEZ';
+  const was = el.innerHTML; el.dataset.sure = 1; el.textContent = boss ? '¿CERRAR LA SALA?' : '¿SEGURO?';
   setTimeout(() => { delete el.dataset.sure; el.innerHTML = was; }, 3000); return false;
 };
 O.act = (a, el) => {
