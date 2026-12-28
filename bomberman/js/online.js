@@ -201,6 +201,7 @@ function fromHost(m) {
     version = m.v; room = { ...m, host: clean(m.host), seats: [0, 1, 2, 3].map(k => { const s = m.seats[k]; return s ? { id: String(s.id), n: clean(s.n), on: !!s.on } : null; }) };
     const at = room.seats.findIndex(s => s && s.id === pid); if (at >= 0 && seat < 0) { status = ''; Sound.play.reveal(); } seat = at;
     if (seat < 0) greet();
+    if (!O.on) game.want(room.world);   // so that the arena is here when it starts
     if (O.on) for (const p of G.players) { const s = room.seats[p.id]; if (s && !p.human) p.name = s.n; }
     if (!room.playing) { match = 0; loading = ''; if (O.on) rest(); } else if (seat >= 0 && room.playing !== match) ask();
     draw();
@@ -320,6 +321,7 @@ O.grab = (p, type, j) => { claimed.set(j, now()); did('i', j); game.applyItem(p,
 O.died = (p, by) => { if (O.host) happened('d', p.id, by ? by.id : -1); else if (O.guest && p.human) did('d', by ? by.id : -1); };
 // Whose phone decides if a blast caught this player: their own, by what it showed them. The host steps in when they can't have seen it.
 O.judge = p => !O.on || (boss ? !p.far || now() - p.g.saw > 1500 : p.human && !p.auto);
+O.person = p => !!(room && room.seats[p.id]);
 O.friends = () => O.on && G.players.some(p => p.far && p.alive);   // someone else still playing: no fast-forward
 O.frame = gap => { if (!O.on) return; if (boss) hostFrame(now(), gap); else guestFrame(now()); };
 O.flush = () => {
@@ -333,7 +335,7 @@ function begin() { O.hold = false; banner(`RONDA ${G.round}`, `Primero en ganar 
 // Names over the heads: plain elements that the browser moves on its own, so the 2D canvas can stay off.
 let tagKey = '', noted = '';
 function tags() {
-  const box = $('names'), list = O.on ? G.players.filter(p => !p.human && room.seats[p.id]) : [], key = list.map(p => p.id + p.name).join();
+  const box = $('names'), list = O.on ? G.players.filter(p => !p.human && O.person(p)) : [], key = list.map(p => p.id + p.name).join();
   if (key !== tagKey) { tagKey = key; box.innerHTML = list.map(p => `<b style="color:${PALS[p.id].trim}">${p.name}</b>`).join(''); }
   list.forEach((p, i) => {
     const el = box.children[i], up = p.alive && G.phase !== 'results'; if (el.hidden === up) el.hidden = !up; if (!up) return;

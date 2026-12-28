@@ -941,11 +941,17 @@ const CROP = 0.65, EC = COLS - 2 * CROP, ER = ROWS - 2 * CROP;
 let TOPBAR = 0, VX = 0, VY = 0, VW = 0, VH = 0, VX0 = 0, VY0 = 0, CAM = 0, CAMX = 0, BW = 0, BH = 0, zoomed = false, side = false, tutTop = 0;
 const SIDE_W = 152;   // landscape side layout: width of each control margin
 function applyCam(c, cx = CAMX) { CAM = c; CAMX = cx; VY = VY0 - c; VX = VX0 - cx; FX = VX - CROP * T; FY = VY - CROP * T; }
+let watched = null;
+function subject() {   // whom the camera follows: you or, out of an online battle that goes on, somebody still in it
+  if (G.mode === 'demo') return null; if (!NET.on || (G.hero && G.hero.alive)) return G.hero;
+  if (!watched || !watched.alive || !G.players.includes(watched)) watched = G.players.find(p => p.alive && NET.person(p)) || G.players.find(p => p.alive) || watched;
+  return watched || G.hero;
+}
 function camTarget() {
   if (!zoomed) return 0;
   const lo = VY0 - TOPBAR - CROP * T, hi = VY0 + VH + CROP * T - H + SA.b + 4;   // full border wall in reach
   if (hi <= lo) return (lo + hi) / 2;
-  const h = G.hero && G.mode !== 'demo' ? G.hero : null;
+  const h = subject();
   const y = h ? VY0 + (h.y + 0.5 - CROP) * T : VY0 + VH / 2;
   return Math.max(lo, Math.min(hi, y - H * 0.52));
 }
@@ -953,7 +959,7 @@ function camTargetX() {
   if (!zoomed) return 0;
   const lo = VX0 - SA.l - 4, hi = VX0 + VW - W + SA.r + 4;
   if (hi <= lo) return 0;
-  const h = G.hero && G.mode !== 'demo' ? G.hero : null;
+  const h = subject();
   const x = h ? VX0 + (h.x + 0.5 - CROP) * T : VX0 + VW / 2;
   return Math.max(lo, Math.min(hi, x - W / 2));
 }
@@ -2421,7 +2427,7 @@ function render() {
   ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   PROJ = !!B3; shx = shy = 0;
   if (G.shake > 0.01 && settings.shake) { const m = G.shake * G.shake * T * 0.32; shx = rnd(-m, m); shy = rnd(-m, m); }
-  if (PROJ) B3.frame(boardState(), shx, shy, G.hero && G.mode !== 'demo' ? [G.hero.x + 0.5, G.hero.y + 0.5] : null);
+  if (PROJ) { const h = subject(); B3.frame(boardState(), shx, shy, h && [h.x + 0.5, h.y + 0.5]); }
   if (F3) { F3.frame(fxState(), B3.view(), shx, shy, paintFx); renderOver(); return; }
   if (canvas.hidden) canvas.hidden = false;
   if (PROJ) ctx.clearRect(0, 0, W, H);
@@ -3029,7 +3035,7 @@ window.addEventListener('keydown', e => {
   Sound.init(); TUT.how = 1;
   if (d !== undefined) { const k = input.keys, i = k.indexOf(d); if (i >= 0) k.splice(i, 1); k.push(d); return; }
   if (['Space', 'KeyJ', 'KeyZ', 'Enter'].includes(e.code) && inGame() && !G.paused) { e.preventDefault(); input.bomb = true; }
-  else if (['KeyX', 'KeyK', 'ShiftLeft', 'ShiftRight'].includes(e.code) && inGame()) input.det = true;
+  else if (['KeyX', 'KeyK', 'ShiftLeft', 'ShiftRight'].includes(e.code) && inGame() && !G.paused) input.det = true;
   else if (e.code === 'Escape' || e.code === 'KeyP') { if (G.paused) resume(); else pause(); }
 });
 window.addEventListener('keyup', e => { const d = KEYMAP[e.code]; if (d !== undefined) { const i = input.keys.indexOf(d); if (i >= 0) input.keys.splice(i, 1); } });
