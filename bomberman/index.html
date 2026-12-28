@@ -90,6 +90,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--
 #hud.battle .chip.pl{padding:0 6px 0 2px;gap:1px}
 #hud.battle .chip.pl img{width:28px;height:28px}
 #hud.battle .hbtn{width:36px}
+#hud.battle.over .chip.pl .px{display:none} #hud.battle.over .chip.pl{padding-right:8px;gap:3px}   /* landscape: face and wins, so the power-ups fit beside them */
 @media (max-width:440px){#hud.battle .chip.pl .px{display:none} #hud.battle .chip.pl{padding-right:7px;gap:3px}}   /* narrow phones: face and wins, so the clock fits */
 @media (max-width:440px){#hud:not(.battle){gap:4px} #hud:not(.battle) .chip{padding:0 6px;gap:5px} #hud:not(.battle) #hTimeC .px{display:none}}   /* and the level's score, however big */
 @media (max-width:396px){#hud:not(.battle){gap:3px;padding-left:4px;padding-right:4px} #hud:not(.battle) .chip{padding:0 4px;font-size:11px}}
@@ -112,6 +113,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--
 #controls.ghost .abtn.down{opacity:.85}
 #controls.ghost #bombBtn{box-shadow:0 4px 12px rgba(0,0,0,.25)}
 #powers.band{flex-wrap:nowrap;transform:translateX(-50%)}
+#powers.near{gap:3px} #powers.near .pw{padding:0 4px;gap:3px}
+@media (max-width:700px){#hud.battle.over{gap:2px} #hud.battle.over .chip.pl{padding-right:4px} #powers.near .pw{padding:0 2px}}
 .pw{display:flex;align-items:center;gap:3px;height:28px;padding:0 8px;border-radius:10px;background:rgba(14,17,38,.6);border:1px solid var(--line);
   font-weight:900;font-size:13px;font-variant-numeric:tabular-nums}
 .pw.sp2{color:#7ff3ff}
@@ -999,7 +1002,7 @@ function layout() {
       $('controls').classList.add('ghost'); $('controls').classList.remove('side');
     }
     pw.className = 'band'; Object.assign(pw.style, { left: (W / 2) + 'px', right: 'auto', width: 'auto', top: (SA.t + 8) + 'px' });
-    hud.classList.add('over');
+    hud.classList.add('over'); placePowers();
   }
   VW = T * EC; VH = T * ER;
   BH = Math.max(H, VY0 + VH + CROP * T + SA.b + 10); BW = Math.max(W, VX0 + VW + SA.r + 10);
@@ -1010,7 +1013,7 @@ function layout() {
     // the closer landscape view aims at about 37 px tiles: phones get the full 1.45×, larger screens less
     const zoom = portrait || side ? 1 : Math.min(1.45, Math.max(1, 37 / T));
     // landscape: the outer edge of the wall may slip under the HUD band so the arena itself can be bigger
-    B3.setWorld(G.world); B3.resize({ W, H, DPR: screenDPR(), T, fit, orient: portrait || side ? 'portrait' : 'landscape', crop: portrait ? { x: CROP, top: 0, bottom: 0 } : side ? { x: CROP, top: 0.62, bottom: 0.22 } : { x: 0, top: 0.62, bottom: 0.22 }, zoom }); if (F3) F3.resize(W, H, fxDPR());
+    B3.setWorld(G.world); B3.resize({ W, H, DPR: screenDPR(), T, fit, orient: portrait || side ? 'portrait' : 'landscape', crop: portrait ? { x: CROP, top: 0, bottom: 0 } : side ? { x: CROP, top: 0.62, bottom: 0.22 } : { x: 0, top: 0.62, bottom: 0.22 }, zoom, slack: Math.round(H * 0.2) }); if (F3) F3.resize(W, H, fxDPR());
   }
   CAMX = 0; applyCam(camTarget(), camTargetX());
   placeAt($('bombBtn'), ctrl.bombX, ctrl.bombY);
@@ -1025,7 +1028,10 @@ function layout() {
   buildSprites(); buildBg();
   $('rotateHint').hidden = !portrait || H < W * 1.6 || !('ontouchstart' in window);   // squarish screens: portrait is as big
 }
-function placePowers() { /* positioned in layout() */ }
+function placePowers() {   // landscape: in the middle of the HUD band or, in a battle, of what the faces leave free
+  if (portrait) return; const pw = $('powers'), free = $('hud').querySelector('.sp'), r = G.mode !== 'adventure' && free ? free.getBoundingClientRect() : { width: 0 };
+  pw.classList.toggle('near', r.width > 0); pw.style.left = (r.width ? (r.left + r.right) / 2 : W / 2) + 'px';
+}
 function placeAt(el, x, y) { el.style.transform = `translate(${x}px,${y}px)`; }
 
 // ================= board (painted by js/board.js) =================

@@ -885,8 +885,9 @@ const Board3D = (() => {
   // game reserves for it, keeping the world's camera angle; the lens is shifted to centre it there.
   // crop: how much of the outer wall may fall outside the rectangle ({ x, top, bottom } in tiles).
   // With zoom > 1 the canvas is rendered larger than the screen (covering every pan the lens can reach) and
-  // panning is a CSS translate, so following the hero never re-renders the scene.
-  let fitRect = null, crop = { x: 0, top: 0, bottom: 0 }, orient = 'portrait', unitT = 1, zoom = 1, box0 = null, panX = 0, panY = 0, follow = null;
+  // panning is a CSS translate, so following the hero never re-renders the scene. slack: how far below the arena it may go (px),
+  // so that whoever is in the lower corners isn't left under the thumbs.
+  let fitRect = null, crop = { x: 0, top: 0, bottom: 0 }, orient = 'portrait', unitT = 1, zoom = 1, slack = 0, box0 = null, panX = 0, panY = 0, follow = null;
   let DPR = 1, CW = 1, CH = 1, PW = 1, PH = 1, range = [0, 0, 0, 0], panT = 0;
   function fitCamera() {
     const base = world.scene3d.camera, c = Object.assign({}, base, base[orient] || {});
@@ -905,7 +906,7 @@ const Board3D = (() => {
     camera.position.copy(center).addScaledVector(dir, d); camera.lookAt(center); camera.updateMatrixWorld(); camera.updateProjectionMatrix();
     scene.fog.near = d * 0.95; scene.fog.far = d * 2.3;
     camera.far = d * 4; camera.near = 0.5; camera.updateProjectionMatrix();
-    box0 = bounds(pts);
+    box0 = bounds(pts); if (zoom > 1) box0[3] += slack;
     const b = box0, x0 = fitRect.x + fitRect.w - b[2], x1 = fitRect.x - b[0], y0 = fitRect.y + fitRect.h - b[3], y1 = fitRect.y - b[1];
     range = [Math.min(x0, x1), Math.max(x0, x1), Math.min(y0, y1), Math.max(y0, y1)];
     if (zoom <= 1) { const c = panFor(null); range = [c[0], c[0], c[1], c[1]]; }
@@ -952,7 +953,7 @@ const Board3D = (() => {
   // Lens shift that centres a board point (or the arena) in the fit rectangle without showing past the arena's edges.
   function panFor(pt) {
     const b = box0, cx = fitRect.x + fitRect.w / 2, cy = fitRect.y + fitRect.h / 2;
-    let px = (b[0] + b[2]) / 2, py = (b[1] + b[3]) / 2;
+    let px = (b[0] + b[2]) / 2, py = (b[1] + b[3] - (zoom > 1 ? slack : 0)) / 2;
     if (pt && zoom > 1) {
       const e = VP.elements, x = pt[0], z = pt[1], w = e[3] * x + e[11] * z + e[15];
       px = ((e[0] * x + e[8] * z + e[12]) / w + 1) * 0.5 * W - panX; py = (1 - (e[1] * x + e[9] * z + e[13]) / w) * 0.5 * H - panY;   // VP includes the current pan
@@ -1028,7 +1029,7 @@ const Board3D = (() => {
   }
   function resize(o) {
     if (!renderer) return;
-    W = o.W; H = o.H; unitT = o.T; fitRect = o.fit; crop = o.crop; orient = o.orient; zoom = o.zoom || 1; panX = panY = 0; DPR = o.DPR;
+    W = o.W; H = o.H; unitT = o.T; fitRect = o.fit; crop = o.crop; orient = o.orient; zoom = o.zoom || 1; slack = o.slack || 0; panX = panY = 0; DPR = o.DPR;
     if (world) fitCamera(); dirty = true;
   }
   function build(st) {
