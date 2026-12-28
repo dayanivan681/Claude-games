@@ -59,6 +59,10 @@ const WORLDS = {
       fill: { color: '#9fc0ff', intensity: 0.32 },
       lamp: { color: '#ffb25c', intensity: 6, distance: 5 },
       fog: '#17210f', exposure: 1.28,
+      air: { sun: ['#ffe3a4', 1.0], sky: ['#8fc0c8', 0.35], density: 0.09, height: 1.5, inside: 0.2, beams: 0.5, lamps: 0.45 },   // what the light meets on its way (air3d.js)
+      clouds: { lit: '#fffdf2', dim: '#8fa9bd', cover: 0.49, low: 1.5, high: 4.0, thick: 4.5, wind: [0.32, 0.05], mist: 0.8, shadow: 0.4, dark: '#12302c', ray: ['#ffe9b0', 0.34, 0.12] },   // the air that moves
+      grade: { shadows: [0.88, 1.02, 1.05], lights: [1.05, 1.01, 0.92], contrast: 0.26, saturation: 1.1 },   // colour grading (grade3d.js)
+      dust: '#b9b08c', flakes: [[110, '#fff3b0', 0.026, [0.12, 0.02, 0.03], 2.4, 7, 0.75, 0.7]],   // dust under foot; what drifts through the air: how many, colour, size, speed, height, seconds, strength, glow
       heights: { wall: 0.66, pillar: 0.6, brick: 0.6 },
       stone: { pillar: ['#d6dad9', '#8a9192'], wall: ['#b2b8b6', '#646c6a'] }, base: '#1e3d12',
       brick: { colors: ['#de6c2c', '#c4561f', '#e67a38', '#b54c1b'], mortar: '#b07446' },
@@ -128,6 +132,9 @@ WORLDS.desert = {
     fill: { color: '#ffd6a0', intensity: 0.3 },
     lamp: { color: '#ff9a3c', intensity: 6, distance: 5 },
     fog: '#d8a868', exposure: 1.12, base: '#8a5a2c',
+    air: { sun: ['#ffd9a0', 0.9], sky: ['#e0b8a0', 0.4], density: 0.08, height: 1.6, inside: 0.2, beams: 0.3, lamps: 0.45 },
+    clouds: { lit: '#ffeccb', dim: '#d3a56e', cover: 0.47, low: 0.9, high: 3.0, thick: 1.15, wind: [0.62, 0.06], mist: 0.35, shadow: 0.4, dark: '#6a3a22', ray: ['#ffe2a8', 0.26, 0.08] },
+    grade: { shadows: [0.96, 0.93, 1.1], lights: [1.05, 1.0, 0.91], contrast: 0.2, saturation: 1.08 }, dust: '#e6c48c', flakes: [[130, '#ffe9bd', 0.022, [1.5, 0.05, 0.16], 1.3, 4, 0.6, 0.35]],
     heights: { wall: 0.66, pillar: 0.6, brick: 0.6 },
     stone: { pillar: ['#f4dba6', '#b98c50'], wall: ['#dcb47a', '#8e6436'] },
     brick: { style: 'crate', colors: ['#d08e4c', '#b8783c', '#dc9c5a', '#a8692f'], mortar: '#4a2e14' },
@@ -187,6 +194,9 @@ WORLDS.snow = {
     fill: { color: '#a8c6ff', intensity: 0.45 },
     lamp: { color: '#ffc77a', intensity: 6, distance: 5 },
     fog: '#a9c2de', exposure: 0.9, base: '#9fb6d0',
+    air: { sun: ['#fff0dc', 0.8], sky: ['#8fb4f0', 0.6], density: 0.09, height: 1.5, inside: 0.15, beams: 0.4, lamps: 0.4 },
+    clouds: { lit: '#ffffff', dim: '#8fabd8', cover: 0.49, low: 1.4, high: 3.8, thick: 4.0, wind: [-0.42, 0.06], mist: 0.5, shadow: 0.46, dark: '#4f74b8', ray: ['#fff2d8', 0.24, 0.08] },
+    grade: { shadows: [0.88, 0.97, 1.13], lights: [1.04, 1.01, 0.95], contrast: 0.2, saturation: 1.12 }, dust: '#f2f7ff', smoke: ['#eef0f4', 0.5, 0.1], flakes: [[300, '#ffffff', 0.042, [-0.4, -1.05, 0.12], 4.4, 4.2, 0.95, 0]],
     heights: { wall: 0.66, pillar: 0.6, brick: 0.6 },
     stone: { pillar: ['#bfe6ff', '#5aa2d8'], wall: ['#b4c2d0', '#5e6e7e'] },
     brick: { style: 'ice', colors: ['#9fd2f4', '#86c2ec', '#b4dcf8', '#78b4e2'], mortar: '#eef8ff' },
@@ -242,9 +252,17 @@ WORLDS.volcano = {
     fill: { color: '#ff6a3a', intensity: 0.4 },
     lamp: { color: '#ff6a1a', intensity: 8, distance: 5.5 },
     fog: '#1c0d0a', exposure: 1.32, base: '#1a100c',
+    air: { sun: ['#ff9a5a', 0.5], sky: ['#7452b0', 0.4], density: 0.14, height: 1.6, inside: 0.2, beams: 0.5, lamps: 0.6 },
+    clouds: { lit: '#a08c98', dim: '#2a1f33', cover: 0.49, low: 1.4, high: 4.0, thick: 3.6, wind: [0.28, -0.1], mist: 0.5, shadow: 0.42, dark: '#160c1c', ray: ['#ff9a5a', 0.24, 0.07], glow: '#ff5a18' },
+    grade: { shadows: [0.94, 0.9, 1.14], lights: [1.08, 0.98, 0.88], contrast: 0.2, saturation: 1.08 }, dust: '#7d6c70', smoke: ['#4a4046', 0.62, 0.55], flakes: [[110, '#ff9a3a', 0.024, [0.18, 0.55, -0.05], 0.6, 5, 0.95, 1], [90, '#8d8288', 0.028, [0.25, -0.4, -0.08], 3.4, 8.5, 0.7, 0]],
     heights: { wall: 0.66, pillar: 0.6, brick: 0.6 },
     stone: { pillar: ['#c4b6aa', '#6e5e56'], wall: ['#5e4e48', '#22181a'] },
     brick: { style: 'magma', colors: ['#8c5844', '#7a4a38', '#966250', '#6c4030'], mortar: '#3a2014', glow: '#e8500e' },
+    // light for the sculpted kit (volcano3d.js), over the values above: a late sun from the front-left, violet smoke overhead, fire below
+    sculpted: {
+      sun: { color: '#ffdcb8', intensity: 3.5, from: [-6.5, 9.5, 4.5] }, sky: { color: '#9d98ff', ground: '#8a3a22', intensity: 1.35 }, fill: { color: '#ff9a6a', intensity: 0.45 },
+      lamp: { color: '#ffa04e', intensity: 6, distance: 4.4 }, fog: '#4a2f48', exposure: 1.1, blur: 1.05,
+    },
   },
   levels: Object.assign(sameLevels([['rock', 3], ['stump', 2]]), { plazaPool: true }),
 };

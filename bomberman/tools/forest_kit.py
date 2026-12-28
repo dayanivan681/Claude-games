@@ -892,39 +892,41 @@ def from_bl(v):
     return np.stack([v[:, 0], v[:, 2], -v[:, 1]], -1)
 
 
-def bl_object(name, v, f, col=None):
+def bl_object(name, v, f, col=None, finish=None):
     import bpy
     me = bpy.data.meshes.new(name)
     me.vertices.add(len(v)); me.vertices.foreach_set('co', to_bl(v).astype(F).ravel())
     me.loops.add(len(f) * 3); me.loops.foreach_set('vertex_index', f.ravel())
     me.polygons.add(len(f)); me.polygons.foreach_set('loop_start', np.arange(0, len(f) * 3, 3, dtype=np.int32))
     me.update(); me.validate()
-    if col is not None:
-        at = me.color_attributes.new('Col', 'FLOAT_COLOR', 'POINT')
-        at.data.foreach_set('color', np.concatenate([col, np.ones((len(col), 1), F)], 1).ravel())
+    for layer, c in (('Col', col), ('Msk', finish)):
+        if c is None or c.shape[1] < 3: continue
+        at = me.color_attributes.new(layer, 'FLOAT_COLOR', 'POINT')
+        at.data.foreach_set('color', np.concatenate([c[:, :3], np.ones((len(c), 1), F)], 1).astype(F).ravel())
     me.shade_smooth()
     ob = bpy.data.objects.new(name, me); bpy.context.collection.objects.link(ob)
     return ob
 
 
-def emit_material(vertex=True, image=None):
+def emit_material(vertex=True, image=None, layer='Col'):
     import bpy
     m = bpy.data.materials.new('m'); m.use_nodes = True; nt = m.node_tree; nt.nodes.clear()
     out = nt.nodes.new('ShaderNodeOutputMaterial'); em = nt.nodes.new('ShaderNodeEmission'); nt.links.new(em.outputs[0], out.inputs[0])
     if vertex:
-        a = nt.nodes.new('ShaderNodeVertexColor'); a.layer_name = 'Col'; nt.links.new(a.outputs[0], em.inputs[0])
+        a = nt.nodes.new('ShaderNodeVertexColor'); a.layer_name = layer; nt.links.new(a.outputs[0], em.inputs[0])
     if image:
         t = nt.nodes.new('ShaderNodeTexImage'); t.image = image; nt.nodes.active = t
     return m
 
 
 def bake(name):
+    """Colours of six columns carry a finish as well (glow, roughness, metal): it is baked into a third texture."""
     import bpy
     a = ASSETS[name]; os.makedirs(CACHE, exist_ok=True)
-    v, f, col, lv, lf = sculpt(name, True)
+    v, f, col, lv, lf = sculpt(name, True); finish = col[:, 3:] if col.shape[1] > 3 else None
     bpy.ops.wm.read_factory_settings(use_empty=True)
     sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.samples = 4; sc.cycles.device = 'CPU'
-    hi = bl_object('high', v, f, col); hi.data.materials.append(emit_material())
+    hi = bl_object('high', v, f, col, finish); hi.data.materials.append(emit_material())
     low = bl_object('low', lv, lf)
     md = low.modifiers.new('d', 'DECIMATE'); md.ratio = a['tris'] / len(lf)
     dg = bpy.context.evaluated_depsgraph_get(); me = bpy.data.meshes.new_from_object(low.evaluated_get(dg)); low.modifiers.clear(); low.data = me
@@ -947,11 +949,13 @@ def bake(name):
     low.data.materials.clear(); low.data.materials.append(emit_material(False, img))
     hi.select_set(True); low.select_set(True); bpy.context.view_layer.objects.active = low
     from PIL import Image
-    for kind in ('EMIT', 'NORMAL'):
+    for tag, kind, layer in (('c', 'EMIT', 'Col'), ('m', 'EMIT', 'Msk'), ('n', 'NORMAL', 'Col')):
+        if tag == 'm' and finish is None: continue
+        hi.data.materials.clear(); hi.data.materials.append(emit_material(layer=layer))
         bpy.ops.object.bake(type=kind, use_selected_to_active=True, cage_extrusion=0.03, max_ray_distance=0.09, margin=20, use_clear=True)
         px = np.empty(res * res * 4, F); img.pixels.foreach_get(px)
         px = np.clip(px.reshape(res, res, 4)[::-1, :, :3], 0, 1)
-        Image.fromarray((px * 255 + 0.5).astype(np.uint8)).resize((a['px'], a['px']), Image.LANCZOS).save(os.path.join(CACHE, f'{name}_{"c" if kind == "EMIT" else "n"}.png'))
+        Image.fromarray((px * 255 + 0.5).astype(np.uint8)).resize((a['px'], a['px']), Image.LANCZOS).save(os.path.join(CACHE, f'{name}_{tag}.png'))
     nl = len(me.loops); vi = np.empty(nl, np.int32); me.loops.foreach_get('vertex_index', vi)
     uv = np.empty(nl * 2, F); me.uv_layers.active.data.foreach_get('uv', uv); uv = uv.reshape(-1, 2)
     nr = np.empty(len(me.vertices) * 3, F); me.vertices.foreach_get('normal', nr); nr = nr.reshape(-1, 3)
@@ -983,13 +987,14 @@ def pack(kit='forest', squeeze=None, quality=86):
     objs, blob = {}, bytearray()
     for sh, size in SHEETS.items():
         names = sorted([n for n in ASSETS if ASSETS[n]['sheet'] == sh], key=lambda n: -ASSETS[n]['px'])
-        C, N = Image.new('RGB', (size, size), (0, 0, 0)), Image.new('RGB', (size, size), (128, 128, 255))
+        C, N, M = Image.new('RGB', (size, size), (0, 0, 0)), Image.new('RGB', (size, size), (128, 128, 255)), Image.new('RGB', (size, size), (0, 220, 0)); shiny = False
         unit = 256; w = size // unit; used = np.zeros((w, w), bool)
         for n in names:
             k = ASSETS[n]['px'] // unit
             cy, cx = next((j, i) for j in range(w - k + 1) for i in range(w - k + 1) if not used[j:j + k, i:i + k].any())
             used[cy:cy + k, cx:cx + k] = True
             C.paste(Image.open(os.path.join(CACHE, n + '_c.png')), (cx * unit, cy * unit)); N.paste(Image.open(os.path.join(CACHE, n + '_n.png')), (cx * unit, cy * unit))
+            if os.path.exists(os.path.join(CACHE, n + '_m.png')): M.paste(Image.open(os.path.join(CACHE, n + '_m.png')), (cx * unit, cy * unit)); shiny = True
             g = np.load(os.path.join(CACHE, n + '.npz')); s = ASSETS[n]['px'] / size
             uv = np.stack([cx * unit / size + g['uv'][:, 0] * s, 1 - (cy * unit + ASSETS[n]['px']) / size + g['uv'][:, 1] * s], -1)
             lo, hi = g['pos'].min(0), g['pos'].max(0)
@@ -1002,6 +1007,7 @@ def pack(kit='forest', squeeze=None, quality=86):
             blob += q.tobytes() + np.round(uv * 65535).astype('<u2').tobytes() + g['idx'].astype('<u2').tobytes() + nr.tobytes()
         if sh == 's': N = N.resize((size // 2, size // 2), Image.LANCZOS)              # scenery is seen from further away
         bleed(C).save(os.path.join(OUT, f'{kit}-{sh}-color.webp'), quality=quality, method=6); N.save(os.path.join(OUT, f'{kit}-{sh}-normal.webp'), quality=86, method=6)
+        if shiny: M.resize((size // 2, size // 2), Image.LANCZOS).save(os.path.join(OUT, f'{kit}-{sh}-finish.webp'), quality=88, method=6)      # glow, roughness, metal
     with open(os.path.join(OUT, f'{kit}-kit.js'), 'w') as fh:
         fh.write(f'// Generated by tools/{kit}_kit.py: the {kit} props\' geometry ({"packed by squeeze(), unpacked by js/kit3d.js" if squeeze else "positions u16, uvs u16, indices u16, normals i8"}). Do not edit.\n')
         fh.write('export const OBJS = ' + json.dumps(objs, separators=(',', ':')) + ';\nexport const DATA = \'' + base64.b64encode(bytes(blob)).decode() + '\';\n')
@@ -1018,10 +1024,13 @@ def preview(out, names, elev=54, res=(1500, 560), ground=(0.10, 0.22, 0.05), tur
     x = 0
     for n in names:
         v, f, col = sculpt(n); print(n, len(f)); w = ASSETS[n]['hi'][0] - ASSETS[n]['lo'][0]
-        ob = bl_object(n, v, f, col); ob.location.x = x + w / 2; ob.rotation_euler.z = math.radians(turn); x += w + 0.12
+        ob = bl_object(n, v, f, col, col[:, 3:]); ob.location.x = x + w / 2; ob.rotation_euler.z = math.radians(turn); x += w + 0.12
         m = bpy.data.materials.new('p'); m.use_nodes = True; b = m.node_tree.nodes['Principled BSDF']; b.inputs['Roughness'].default_value = 0.75
         a = m.node_tree.nodes.new('ShaderNodeVertexColor'); a.layer_name = 'Col'; gm = m.node_tree.nodes.new('ShaderNodeGamma'); gm.inputs[1].default_value = 2.2
         m.node_tree.links.new(a.outputs[0], gm.inputs[0]); m.node_tree.links.new(gm.outputs[0], b.inputs['Base Color']); ob.data.materials.append(m)
+        if col.shape[1] > 3:
+            nt = m.node_tree; k = nt.nodes.new('ShaderNodeVertexColor'); k.layer_name = 'Msk'; sp = nt.nodes.new('ShaderNodeSeparateColor'); nt.links.new(k.outputs[0], sp.inputs[0]); nt.links.new(sp.outputs[1], b.inputs['Roughness']); nt.links.new(sp.outputs[2], b.inputs['Metallic'])
+            mu = nt.nodes.new('ShaderNodeMath'); mu.operation = 'MULTIPLY'; mu.inputs[1].default_value = 2.2; nt.links.new(sp.outputs[0], mu.inputs[0]); nt.links.new(mu.outputs[0], b.inputs['Emission Strength']); nt.links.new(gm.outputs[0], b.inputs['Emission Color'])
     bpy.ops.mesh.primitive_plane_add(size=40); g = bpy.context.object; m = bpy.data.materials.new('g'); m.use_nodes = True; m.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (*ground, 1); g.data.materials.append(m)
     s = bpy.data.lights.new('s', 'SUN'); s.energy = 3.6; s.color = (1, 0.86, 0.68); s.angle = 0.05; so = bpy.data.objects.new('s', s); so.rotation_euler = Vector((0.42, 0.18, -0.80)).to_track_quat('-Z', 'Y').to_euler(); bpy.context.collection.objects.link(so)
     wd = bpy.data.worlds.new('w'); wd.use_nodes = True; wd.node_tree.nodes['Background'].inputs[0].default_value = (0.62, 0.72, 0.85, 1); wd.node_tree.nodes['Background'].inputs[1].default_value = 0.75; sc.world = wd

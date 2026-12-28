@@ -6,6 +6,22 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { unpack } from './kit3d.js';
 
+// Bones travel to the shader as uniforms, not in the texture three.js makes for each skeleton: rewriting a texture the
+// graphics chip may still be reading makes a phone wait for the frame before, or cuts the drawing pass in two, once
+// for every character and frame.
+const BONES = 16;   // the most any of them has (tools/clay.py)
+const SKIN = `#ifdef USE_SKINNING
+  uniform mat4 bindMatrix; uniform mat4 bindMatrixInverse; uniform mat4 uBones[ ${BONES} ];
+  mat4 getBoneMatrix( const in float i ) { return uBones[ int( i ) ]; }
+#endif`;
+const skin = sh => { sh.vertexShader = sh.vertexShader.replace('#include <skinning_pars_vertex>', SKIN); };
+// The same bones, for the sun's shadow.
+function shade(bones) {
+  const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  m.onBeforeCompile = sh => { sh.uniforms.uBones = bones; skin(sh); }; m.customProgramCacheKey = () => 'cast-shadow';
+  return m;
+}
+
 // Loads ../models/<name>-{color,normal,finish}.webp and unpacks its kit ({ OBJS, DATA }). again: 0, or which new attempt
 // this is, for the browser to ask the network anew (it never requests twice a module that failed to load).
 export async function cast(name, module, again) {
@@ -18,13 +34,13 @@ export async function cast(name, module, again) {
   // Baked colour, normals and finish; a glow that can pulse, a rim light so they stand out from the board, a coat of
   // varnish only where the surface is smooth, a coat of ice, a hem that can dissolve (spirits), heat (the dragon's
   // throat), and nothing drawn below the floor (the scorpion digs in).
-  // L: { coat, rim, glow, op, fade }
-  function material(L, env) {
+  // L: { coat, rim, glow, op, fade }; bones: the uniform they come in
+  function material(L, env, bones) {
     const m = new THREE.MeshPhysicalMaterial({ map, normalMap, roughnessMap: finish, metalnessMap: finish, roughness: 1, metalness: 1,
       clearcoat: Math.max(0.01, L.coat), clearcoatRoughness: 0.14, envMap: env, envMapIntensity: 0.85, transparent: !!L.op, opacity: L.op || 1 });
-    const u = m.userData.u = { uGlow: { value: L.glow || 1 }, uRim: { value: new THREE.Color(L.rim).multiplyScalar(0.55) }, uFade: { value: new THREE.Vector2(...(L.fade || [-9, -8])) }, uIce: { value: 0 }, uHeat: { value: 0 } };
+    const u = m.userData.u = { uGlow: { value: L.glow || 1 }, uRim: { value: new THREE.Color(L.rim).multiplyScalar(0.55) }, uFade: { value: new THREE.Vector2(...(L.fade || [-9, -8])) }, uIce: { value: 0 }, uHeat: { value: 0 }, uBones: bones };
     m.onBeforeCompile = sh => {
-      Object.assign(sh.uniforms, u);
+      Object.assign(sh.uniforms, u); skin(sh);
       sh.vertexShader = 'uniform vec2 uFade; varying float vFade; varying float vHigh;\n' + sh.vertexShader
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFade = smoothstep( uFade.x, uFade.y, position.y );')
         .replace('#include <project_vertex>', '#include <project_vertex>\nvHigh = ( modelMatrix * vec4( transformed, 1.0 ) ).y;');
@@ -50,8 +66,9 @@ export async function cast(name, module, again) {
     });
     bones[0].updateMatrixWorld(true);
     if (!inverses[id]) inverses[id] = bones.map(j => j.matrixWorld.clone().invert());
-    const mat = material(L, env), mesh = new THREE.SkinnedMesh(geo[id], mat);
-    mesh.add(bones[0]); mesh.bind(new THREE.Skeleton(bones, inverses[id]), new THREE.Matrix4()); mesh.frustumCulled = false;
+    const skeleton = new THREE.Skeleton(bones, inverses[id]); skeleton.computeBoneTexture();   // (it moves the matrices to an array of its own; nothing ever uploads the texture)
+    const pose = { value: skeleton.boneMatrices }, mat = material(L, env, pose), mesh = new THREE.SkinnedMesh(geo[id], mat);
+    mesh.add(bones[0]); mesh.bind(skeleton, new THREE.Matrix4()); mesh.frustumCulled = false; mesh.customDepthMaterial = shade(pose);
     return { mesh, mat, b, u: mat.userData.u };
   }
   return { has: id => !!kit.OBJS[id], info: id => kit.OBJS[id], rig, textures: [map, normalMap, finish] };

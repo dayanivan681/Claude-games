@@ -5,13 +5,14 @@ import * as THREE from '../vendor/three.module.min.js';
 
 const TAU = Math.PI * 2, { abs } = Math;
 
-// The textures of a kit: { id: [colour file, normal file] } → { id: { map, normalMap } }.
+// The textures of a kit: { id: [colour, normal, finish?] } → { id: the maps of its material }. The finish keeps glow, roughness
+// and metal in its three channels: three.js reads the last two by itself, finished() below adds the glow and the reflections.
 export async function sheets(files) {
   const loader = new THREE.TextureLoader(), sheet = {};
   await Promise.all(Object.entries(files).map(async ([id, names]) => {
-    const [map, normalMap] = await Promise.all(names.map(f => loader.loadAsync(new URL('../models/' + f, import.meta.url).href)));
+    const [map, normalMap, finish] = await Promise.all(names.map(f => loader.loadAsync(new URL('../models/' + f, import.meta.url).href)));
     map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = normalMap.anisotropy = 8;
-    sheet[id] = { map, normalMap };
+    sheet[id] = Object.assign({ map, normalMap }, finish && { roughnessMap: finish, metalnessMap: finish, roughness: 1, metalness: 1 });
   }));
   return sheet;
 }
@@ -186,6 +187,25 @@ export function workshop(T) {
   // Foliage is shaded with its crown's normals from both sides: undo three's back-face flip.
   const steady = mat => { mat.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0')); }; mat.customProgramCacheKey = () => 'steady'; return mat; };
   const std = o => new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.9, metalness: 0 }, o));
+  // A baked finish: what glows gives light of its own; metal and glass mirror a small sky ([land, horizon, zenith] as [r, g, b]).
+  // It is worked out in the shader, so the same material serves both layers of the game.
+  const v3 = c => `vec3(${c.map(q => q.toFixed(3))})`;
+  const finished = (mat, glow, [land, horizon, zenith]) => {
+    mat.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      { vec3 eye = normalize(vViewPosition); float h = dot(reflect(-eye, normal), normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)), gloss = 1.0 - roughnessFactor;
+        vec3 sky = mix(${v3(land)}, mix(${v3(horizon)}, ${v3(zenith)}, smoothstep(0.1, 0.85, h)), smoothstep(-0.3, 0.12, h)), f0 = mix(vec3(0.04), diffuseColor.rgb, metalnessFactor);
+        totalEmissiveRadiance += sky * (f0 + (1.0 - f0) * 0.6 * pow(1.0 - clamp(dot(eye, normal), 0.0, 1.0), 4.0)) * gloss * gloss + diffuseColor.rgb * texelRoughness.r * ${glow.toFixed(2)}; }`); };
+    mat.customProgramCacheKey = () => 'finished' + glow + land + horizon + zenith; return mat;
+  };
+  // A box with its edges rounded off by b.
+  function dressed(w, h, d, b) {
+    const g = new THREE.BoxGeometry(w, h, d, 3, 3, 3), p = g.attributes.position, n = g.attributes.normal, q = V(), e = V(), hold = (v, s) => Math.max(b - s / 2, Math.min(s / 2 - b, v));
+    for (let i = 0; i < p.count; i++) {
+      q.fromBufferAttribute(p, i); const snap = (v, s) => abs(v) > s * 0.49 ? v : Math.sign(v) * (s / 2 - b); q.set(snap(q.x, w), snap(q.y, h), snap(q.z, d));
+      e.set(hold(q.x, w), hold(q.y, h), hold(q.z, d)); q.sub(e); if (q.lengthSq() < 1e-9) q.fromBufferAttribute(n, i); q.normalize(); n.setXYZ(i, q.x, q.y, q.z); q.multiplyScalar(b).add(e); p.setXYZ(i, q.x, q.y, q.z);
+    }
+    return g;
+  }
   const centred = (g, h) => g.clone().translate(0, -h / 2, 0);   // the game places posts and blocks by their centre
-  return { V, X, SIDE, NL, NR, M4, Q, S, C, clamp, smooth, ramp, pal, mesher, leaf, blades, flower, rod, lilyPad, mirror, cut, flagstones, slab, steady, std, centred, sheetOf, flip, ripples };
+  return { V, X, SIDE, NL, NR, M4, Q, S, C, clamp, smooth, ramp, pal, mesher, leaf, blades, flower, rod, lilyPad, mirror, cut, flagstones, slab, steady, std, finished, dressed, centred, sheetOf, flip, ripples };
 }

@@ -8,17 +8,17 @@
 //
 // World space: one unit per tile; tile (x, y) covers x..x+1 and z = y..y+1; the floor's top is y = 0.
 import * as THREE from '../vendor/three.module.min.js';
-import { EffectComposer } from '../vendor/postprocessing/EffectComposer.js';
-import { RenderPass } from '../vendor/postprocessing/RenderPass.js';
+import { FullScreenQuad } from '../vendor/postprocessing/Pass.js';
 import { UnrealBloomPass } from '../vendor/postprocessing/UnrealBloomPass.js';
-import { ShaderPass } from '../vendor/postprocessing/ShaderPass.js';
-import { OutputPass } from '../vendor/postprocessing/OutputPass.js';
+import { haze, relief } from './air3d.js';
+import { GRADE, setGrade } from './grade3d.js';
 
-// Soft focus: the arena stays sharp while the surroundings melt into a gentle blur (fake depth of field).
-const FocusShader = {
-  uniforms: { tDiffuse: { value: null }, texel: { value: new THREE.Vector2(1, 1) }, rect: { value: new THREE.Vector4(0.5, 0.5, 0.5, 0.5) }, strength: { value: 3.5 } },
+// Last pass, straight to the screen: soft focus (the arena stays sharp while the surroundings melt into a gentle blur, a
+// fake depth of field), the air in between (air3d.js), then tone mapping.
+const FinishShader = {
+  uniforms: { tDiffuse: { value: null }, texel: { value: new THREE.Vector2(1, 1) }, rect: { value: new THREE.Vector4(0.5, 0.5, 0.5, 0.5) }, strength: { value: 3.5 }, tAir: { value: null }, airy: { value: 0 }, grain: { value: new THREE.Vector2(1, 1) }, grade: { value: GRADE } },
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 texel; uniform vec4 rect; uniform float strength; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 texel; uniform vec4 rect; uniform float strength; uniform sampler2D tAir; uniform float airy; uniform vec2 grain; varying vec2 vUv;
     void main() {
       vec2 d = abs(vUv - rect.xy) / rect.zw;
       float m = smoothstep(1.0, 1.45, max(d.x, d.y)) * strength;
@@ -28,12 +28,16 @@ const FocusShader = {
         for (int i = 0; i < 12; i++) { float a = float(i) * 2.39996; float r = sqrt(float(i) + 0.5) / 3.5; acc += texture2D(tDiffuse, vUv + vec2(cos(a), sin(a)) * r * m * texel); }
         c = acc / 13.0;
       }
+      if (airy > 0.5) { vec4 a = vec4(0.0); for (int i = 0; i < 16; i++) a += texture2D(tAir, vUv + (vec2(i % 4, i / 4) - 1.5) * grain); a /= 16.0; c.rgb = c.rgb * a.a + a.rgb; }
       gl_FragColor = c;
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
     }`,
+  depthTest: false, depthWrite: false,
 };
 
 const Board3D = (() => {
-  let renderer = null, composer = null, bloom = null, focus = null, scene, camera, sun, fill, sky, canvas = null, onLost = null;
+  let renderer = null, strip = null, full = null, bloom = null, copy = null, finish = null, air = null, land = null, page = null, scene, camera, sun, fill, sky, canvas = null, onLost = null;
   let world = null, cfg = null, kit = null, worldGroup = null, levelGroup = null, plan = null;
   let soft = null, softAo = null, hardAo = null, pillars = null, pcaps = null, dropping = null, prevGrid = null, lamps = [];
   let W = 1, H = 1, dirty = true, shakeCss = '', glints = [], sparkles = [];   // steady glows and glitter of the scenery, and of the level
@@ -41,7 +45,7 @@ const Board3D = (() => {
   const kits = {};
   // Sculpted worlds: a module each, fetched when it's wanted. Until it arrives (or if it never does) the procedural
   // world stands in, and the models take over at the next level.
-  const MODULES = { forest: () => import('./forest3d.js'), desert: () => import('./desert3d.js'), snow: () => import('./snow3d.js') }, packs = {}, coming = {}, held = {};
+  const MODULES = { forest: () => import('./forest3d.js'), desert: () => import('./desert3d.js'), snow: () => import('./snow3d.js'), volcano: () => import('./volcano3d.js') }, packs = {}, coming = {}, held = {};
   const ready = id => !MODULES[id] || !!packs[id];
   const want = id => (ready(id) ? Promise.resolve() : coming[id] || (coming[id] = MODULES[id]().then(m => m.load(tools)).then(p => { packs[id] = p; }).catch(() => { delete coming[id]; })));
   // A promise to hold a level's start for (ms at most, and only once) so it doesn't open in the stand-in; null when
@@ -883,7 +887,7 @@ const Board3D = (() => {
   // With zoom > 1 the canvas is rendered larger than the screen (covering every pan the lens can reach) and
   // panning is a CSS translate, so following the hero never re-renders the scene.
   let fitRect = null, crop = { x: 0, top: 0, bottom: 0 }, orient = 'portrait', unitT = 1, zoom = 1, box0 = null, panX = 0, panY = 0, follow = null;
-  let DPR = 1, CW = 1, CH = 1, range = [0, 0, 0, 0], panT = 0;
+  let DPR = 1, CW = 1, CH = 1, PW = 1, PH = 1, range = [0, 0, 0, 0], panT = 0;
   function fitCamera() {
     const base = world.scene3d.camera, c = Object.assign({}, base, base[orient] || {});
     const el = c.elevation * Math.PI / 180, center = new THREE.Vector3(7.5, 0, 6.5), dir = new THREE.Vector3(0, Math.sin(el), Math.cos(el));
@@ -906,15 +910,14 @@ const Board3D = (() => {
     range = [Math.min(x0, x1), Math.max(x0, x1), Math.min(y0, y1), Math.max(y0, y1)];
     if (zoom <= 1) { const c = panFor(null); range = [c[0], c[0], c[1], c[1]]; }
     CW = Math.ceil(W + range[1] - range[0]); CH = Math.ceil(H + range[3] - range[2]);
-    const pr = Math.min(DPR, 2.5, Math.sqrt(4.5e6 / (CW * CH)));   // keep the oversized canvas within a mobile memory budget
-    renderer.setPixelRatio(pr); renderer.setSize(CW, CH, false);
-    composer.setPixelRatio(pr); composer.setSize(CW, CH);
+    const pr = Math.min(DPR, Math.sqrt(4.5e6 / (CW * CH)));   // keep the oversized canvas within a mobile memory budget
+    renderer.setPixelRatio(pr); renderer.setSize(CW, CH, false); PW = canvas.width; PH = canvas.height;
     canvas.style.width = CW + 'px'; canvas.style.height = CH + 'px';
-    focus.uniforms.texel.value.set(1 / CW, 1 / CH);
+    finish.uniforms.texel.value.set(1 / CW, 1 / CH);
     // the canvas shows the screen window shifted by the largest pan; refocus in canvas space
     camera.setViewOffset(W, H, -range[1], -range[3], CW, CH); camera.updateProjectionMatrix();
     const fb = bounds(all, true);
-    focus.uniforms.rect.value.set((fb[0] + fb[2]) / 2 / CW, 1 - (fb[1] + fb[3]) / 2 / CH, (fb[2] - fb[0]) / 2 / CW * 1.02, (fb[3] - fb[1]) / 2 / CH * 1.04);
+    finish.uniforms.rect.value.set((fb[0] + fb[2]) / 2 / CW, 1 - (fb[1] + fb[3]) / 2 / CH, (fb[2] - fb[0]) / 2 / CW * 1.02, (fb[3] - fb[1]) / 2 / CH * 1.04);
     setPan(0, 0); const pan = panFor(follow); setPan(pan[0], pan[1]);
   }
   // Screen-space projection (used by the game's 2D layer) for a pan, and the CSS offset of the oversized canvas.
@@ -925,6 +928,27 @@ const Board3D = (() => {
     camera.setViewOffset(W, H, -range[1], -range[3], CW, CH); camera.updateProjectionMatrix();
     shakeCss = null;
   }
+  // The board is a still picture: it is drawn once, as sharp as the screen, and what that took (the smoothed scene, the bloom's
+  // mips, the sun's shadow map) is given back. The scene goes in strips, from the top down, so that smoothing its edges never
+  // needs four samples of the whole screen at once. Then bloom (lanterns, sunlit highlights) and the last pass to the screen.
+  function picture(fresh) {
+    const n = Math.ceil(PW * PH / 1.1e6), h = 2 * Math.ceil(PH / n / 2), css = CH / PH;   // an even height: shading works on blocks of 2×2 pixels
+    strip.setSize(PW, h); full.setSize(PW, PH); bloom.setSize(PW, PH);
+    for (let i = 0; i < n; i++) {
+      camera.setViewOffset(W, H, -range[1], i * h * css - range[3], CW, h * css); camera.updateProjectionMatrix();
+      renderer.setRenderTarget(strip); renderer.render(scene, camera);
+      full.viewport.set(0, PH - (i + 1) * h, PW, h); pass(copy, full);
+    }
+    camera.setViewOffset(W, H, -range[1], -range[3], CW, CH); camera.updateProjectionMatrix();
+    full.viewport.set(0, 0, PW, PH); bloom.render(renderer, null, full);
+    if (kit.light.air && fresh) { const w = PW >> 1, h = PH >> 1; air.draw(scene, camera, sun, w, h, kit.light.air); finish.uniforms.grain.value.set(1 / w, 1 / h); }
+    finish.uniforms.airy.value = kit.light.air ? 1 : 0; pass(finish, null);
+    if (!fxLayer) return;   // without the 3D effects layer the next picture is never far away
+    if (fresh && kit.light.clouds) land.chart(scene, kit.flow);
+    for (const t of [strip, full, air, bloom.renderTargetBright, ...bloom.renderTargetsHorizontal, ...bloom.renderTargetsVertical]) t.dispose();
+    if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+  }
+  function pass(mat, to) { renderer.autoClear = false; renderer.setRenderTarget(to); page.material = mat; page.render(renderer); renderer.autoClear = true; }
   // Lens shift that centres a board point (or the arena) in the fit rectangle without showing past the arena's edges.
   function panFor(pt) {
     const b = box0, cx = fitRect.x + fitRect.w / 2, cy = fitRect.y + fitRect.h / 2;
@@ -951,16 +975,16 @@ const Board3D = (() => {
   }
   const P0 = [0, 0], P1 = [0, 0], P2 = [0, 0];
   // Where a board point (in tiles) lands on screen: [x, y, pixels per tile across, depth foreshortening].
-  function project(x, z) {
+  function project(x, z, o = [0, 0, 0, 0]) {
     toScreen(x, 0, z, P0); toScreen(x + 0.5, 0, z, P1); toScreen(x, 0, z + 0.5, P2);
     const across = Math.hypot(P1[0] - P0[0], P1[1] - P0[1]) * 2, deep = Math.hypot(P2[0] - P0[0], P2[1] - P0[1]) * 2;
-    return [P0[0], P0[1], across, deep / across];
+    o[0] = P0[0]; o[1] = P0[1]; o[2] = across; o[3] = deep / across; return o;
   }
 
   // ---------- public API ----------
   function init(cv, lost) {
     try {
-      renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: false });
+      renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: false, depth: false, powerPreference: 'high-performance' });   // only finished pictures reach it (see picture)
     } catch (e) { renderer = null; return false; }
     canvas = cv; onLost = lost;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -974,24 +998,29 @@ const Board3D = (() => {
     const sc = sun.shadow.camera; sc.left = -15; sc.right = 15; sc.top = 15; sc.bottom = -15; sc.near = 1; sc.far = 60;
     scene.add(sun, sun.target);
     fill = new THREE.DirectionalLight('#fff', 0.4); scene.add(fill, fill.target);
-    // post-processing: MSAA scene → bloom (lanterns, sunlit highlights) → soft focus around the arena → tone map
-    composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
-    composer.addPass(new RenderPass(scene, camera));
-    bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.32, 0.45, 1.15); composer.addPass(bloom);
-    focus = new ShaderPass(FocusShader); composer.addPass(focus);
-    composer.addPass(new OutputPass());
+    const half = { type: THREE.HalfFloatType }, vertexShader = FinishShader.vertexShader;
+    strip = new THREE.WebGLRenderTarget(1, 1, { ...half, samples: 4 }); full = new THREE.WebGLRenderTarget(1, 1, { ...half, depthBuffer: false });
+    bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.32, 0.45, 1.15);
+    copy = new THREE.ShaderMaterial({ uniforms: { t: { value: strip.texture } }, vertexShader, fragmentShader: 'uniform sampler2D t; varying vec2 vUv; void main() { gl_FragColor = texture2D(t, vUv); }', depthTest: false, depthWrite: false });
+    finish = new THREE.ShaderMaterial(FinishShader); finish.uniforms.tDiffuse.value = full.texture; page = new FullScreenQuad(); air = haze(renderer); finish.uniforms.tAir.value = air.texture; land = relief(renderer);
     document.addEventListener('visibilitychange', () => { dirty = true; });
     cv.addEventListener('webglcontextlost', e => { e.preventDefault(); renderer = null; if (onLost) onLost(); }, false);
     return true;
   }
+  // The pictures of the world left behind leave the graphics memory (tens of MB each); going back uploads them again.
+  function rest() {
+    const mats = new Set();
+    for (const g of [worldGroup, levelGroup]) if (g) g.traverse(o => { if (o.material) for (const m of [o.material].flat()) mats.add(m); });
+    for (const m of mats) for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'alphaMap', 'aoMap', 'bumpMap']) if (m[k] && !m[k].isRenderTargetTexture) m[k].dispose();
+  }
   function setWorld(w) {
     const pack = packs[w.id];
     if (!renderer || (w === world && !kit.sculpted === !pack)) return;   // same world, unless its models have just arrived
-    world = w; const sc = Object.assign({}, w.scene3d, pack && w.scene3d.sculpted);
+    if (world) rest(); world = w; const sc = Object.assign({}, w.scene3d, pack && w.scene3d.sculpted);
     kit = kits[w.id]; if (!kit || !kit.sculpted !== !pack) kit = kits[w.id] = pack ? pack.makeKit(w) : makeKit(w);
-    kit.light = sc; focus.uniforms.strength.value = sc.blur === undefined ? 3.5 : sc.blur;
+    kit.light = sc; finish.uniforms.strength.value = sc.blur === undefined ? 3.5 : sc.blur;
     scene.background = lin(sc.fog); scene.fog.color = lin(sc.fog);
-    renderer.toneMappingExposure = sc.exposure;
+    renderer.toneMappingExposure = sc.exposure; setGrade(sc.grade);
     sky.color = lin(sc.sky.color); sky.groundColor = lin(sc.sky.ground); sky.intensity = sc.sky.intensity;
     sun.color = lin(sc.sun.color); sun.intensity = sc.sun.intensity; sun.position.set(7.5 + sc.sun.from[0], sc.sun.from[1], 6.5 + sc.sun.from[2]); sun.target.position.set(7.5, 0, 6.5);
     fill.color = lin(sc.fill.color); fill.intensity = sc.fill.intensity; fill.position.set(14, 6, 22); fill.target.position.set(7.5, 0, 6.5);
@@ -1021,21 +1050,23 @@ const Board3D = (() => {
     const moved = sync(st);
     if (moved || dirty) {
       if (dirty || moved === 2) renderer.shadowMap.needsUpdate = true;   // animation frames reuse the last shadow map
-      composer.render(); dirty = false;
+      picture(dirty || moved === 2); dirty = false;
     }
   }
   // Lantern flicker and drifting motes, handed to the game's additive glow pass in screen space.
-  const AP = [0, 0];
-  function ambient(t, emit) {
+  const AP = [0, 0], AQ = [0, 0, 0, 0];
+  function shine(list, from, t, emit) {   // steady glows [x, y, z, colour, size, alpha] and, with a speed, quick sparkles (sun on the water)
+    for (let n = 0; n < list.length; n++) {
+      const g = list[n], i = from + n, a = g[6] ? g[5] * Math.pow(Math.max(0, Math.sin(t * g[6] + i * 2.4)), 9) : g[5] * (0.85 + 0.15 * Math.sin(t * 1.7 + i)); if (a < 0.03) continue;
+      toScreen(g[0], g[1], g[2], AP); if (AP[0] > -40 && AP[0] < W + 40 && AP[1] > -40 && AP[1] < H + 40) emit(AP[0], AP[1], project(g[0], g[2], AQ)[2] * g[4], g[3], a);
+    }
+  }
+  function ambient(t, emit, motes = true) {   // motes: false when the layer of moving things has its own
     if (!world) return;
     const M = world.light.motes, lc = world.outside.lantern.glow;
-    lamps.forEach((l, i) => { toScreen(l.x, l.y, l.z, AP); const u = project(l.x, l.z)[2]; emit(AP[0], AP[1], u * (0.95 + 0.07 * Math.sin(t * 7 + i)), lc, 0.55 + 0.1 * Math.sin(t * 11 + i * 3) + 0.07 * Math.sin(t * 29 + i)); });
-    // steady glows [x, y, z, colour, size, alpha] and, with a speed, quick sparkles (sun on the water)
-    [...glints, ...sparkles].forEach(([x, y, z, col, size, al, sp], i) => {
-      const a = sp ? al * Math.pow(Math.max(0, Math.sin(t * sp + i * 2.4)), 9) : al * (0.85 + 0.15 * Math.sin(t * 1.7 + i)); if (a < 0.03) return;
-      toScreen(x, y, z, AP); if (AP[0] > -40 && AP[0] < W + 40 && AP[1] > -40 && AP[1] < H + 40) emit(AP[0], AP[1], project(x, z)[2] * size, col, a);
-    });
-    for (let i = 0; i < M.count; i++) {
+    lamps.forEach((l, i) => { toScreen(l.x, l.y, l.z, AP); const u = project(l.x, l.z, AQ)[2]; emit(AP[0], AP[1], u * (0.95 + 0.07 * Math.sin(t * 7 + i)), lc, 0.55 + 0.1 * Math.sin(t * 11 + i * 3) + 0.07 * Math.sin(t * 29 + i)); });
+    shine(glints, 0, t, emit); shine(sparkles, glints.length, t, emit);
+    if (motes) for (let i = 0; i < M.count; i++) {
       const sp = 0.15 + hsh(i, 3, 77) * 0.25, x0 = 1 + hsh(i, 1, 77) * 13, z0 = 1 + hsh(i, 2, 77) * 11;
       let x, y, z, a, size = 0.15;
       if (M.kind === 'fall') {        // snowflakes: drift down and sideways, fade in at the top and out at the ground
@@ -1048,7 +1079,7 @@ const Board3D = (() => {
         x = x0 + Math.sin(t * sp + i * 1.7) * 0.9; z = z0 + Math.cos(t * sp * 0.8 + i) * 0.7; y = 0.35 + 0.3 * Math.sin(t * 0.5 + i);
         a = Math.max(0, Math.sin(t * (0.5 + sp) + i * 2.3)) * 0.5;
       }
-      if (a > 0.03) { toScreen(x, y, z, AP); emit(AP[0], AP[1], project(x, z)[2] * size, M.color, a); }
+      if (a > 0.03) { toScreen(x, y, z, AP); emit(AP[0], AP[1], project(x, z, AQ)[2] * size, M.color, a); }
     }
   }
   // Board camera and lens pan, for layers drawn through the same view (fx3d.js).
@@ -1060,7 +1091,7 @@ const Board3D = (() => {
     if (!fxLayer) { fxLayer = true; soft.visible = softAo.visible = false; dirty = true; }
     const h = world.scene3d.heights;
     return { camera, panX, panY, world, light: kit.light, brick: { geos: kit.geo.bricks || [kit.geo.brick], pick: kit.pickBrick, pieces: kit.pieces, debris: kit.debris, mat: kit.mats.brick, h: h.brick },
-      ao: { geo: kit.geo.ao, mat: kit.mats.ao, off: sunDrop() }, wall: { h: h.wall }, pillar: { geo: kit.geo.pillar, mat: kit.mats.pillar, h: h.pillar }, occluders: kit.occluders, flow: kit.flow, fires: kit.fires, smokes: kit.smokes, lanes: kit.lanes };
+      ao: { geo: kit.geo.ao, mat: kit.mats.ao, off: sunDrop() }, wall: { h: h.wall }, pillar: { geo: kit.geo.pillar, mat: kit.mats.pillar, h: h.pillar }, occluders: kit.occluders, flow: kit.flow, fires: kit.fires, smokes: kit.smokes, lanes: kit.lanes, land: land.texture };
   }
   return { init, setWorld, resize, build, frame, project, ambient, view, want, ready, awaitWorld, debug: () => ({ scene, camera, renderer, invalidate: () => { dirty = true; } }) };
 })();
