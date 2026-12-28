@@ -141,7 +141,12 @@ export function clouds(renderer) {
       vec2 e = (vUv - vec2(from.x < 0.0 ? 0.0 : 1.0, 1.0)); float fade = smoothstep(1.35, 0.1, length(e)); S += ray * beam / float(STEPS) * fade * mix(more.w, more.z, sh) + dark * T * under;
       gl_FragColor = vec4(S, 1.0 - T * (1.0 - under)) * here;
     }` });
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { map: { value: to.texture } }, vertexShader: QUAD_VS, fragmentShader: 'uniform sampler2D map; varying vec2 vUv; void main() { gl_FragColor = texture2D(map, vUv); }', depthTest: false, depthWrite: false, transparent: true,
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { map: { value: to.texture }, size: { value: new THREE.Vector2(1, 1) } }, vertexShader: QUAD_VS, fragmentShader: `
+    uniform sampler2D map; uniform vec2 size; varying vec2 vUv;
+    void main() {   // the small picture enlarged with a smooth curve through its dots (cubic B-spline in four reads), so no steps show on the edges
+      vec2 p = vUv * size - 0.5, f = fract(p), c = p - f + 0.5, r = 1.0 - f, a = r * r * r / 6.0, d = f * f * f / 6.0, b = 2.0 / 3.0 - f * f * (1.0 - 0.5 * f), e = 1.0 - a - b - d, g = a + b, h = e + d; vec4 q = vec4(c - 1.0 + b / g, c + 1.0 + d / h) / size.xyxy;
+      gl_FragColor = g.y * (g.x * texture2D(map, q.xy) + h.x * texture2D(map, q.zy)) + h.y * (g.x * texture2D(map, q.xw) + h.x * texture2D(map, q.zw));
+    }`, depthTest: false, depthWrite: false, transparent: true,
     blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor })); mesh.frustumCulled = false; mesh.renderOrder = 98; mesh.visible = false;
   // colours as they reach the screen (this layer is painted after tone mapping)
   const flat = (c, hex) => { const n = parseInt(hex.slice(1), 16); c.setRGB((n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255, THREE.LinearSRGBColorSpace); };
@@ -160,7 +165,7 @@ export function clouds(renderer) {
         renderer.readRenderTargetPixelsAsync(flat, 0, 0, N, N * N, t3.image.data).then(() => { t3.needsUpdate = true; baked = 2; }).catch(() => {}).finally(() => flat.dispose());
       }
       if (baked < 2) return; if (born < 0 || t < born) born = t; mesh.visible = true; u.here.value = Math.min(1, (t - born) / 2.5);
-      const s = Math.min(0.46, Math.sqrt(7.5e4 * Math.min(1, sharp / 2) / (w * h))), W = Math.ceil(w * s), H = Math.ceil(h * s); if (to.width !== W || to.height !== H) { raw.setSize(W, H); to.setSize(W, H); soften.uniforms.px.value.set(0.7 / W, 0.7 / H); }
+      const s = Math.min(0.46, Math.sqrt(7.5e4 * Math.min(1, sharp / 2) / (w * h))), W = Math.ceil(w * s), H = Math.ceil(h * s); if (to.width !== W || to.height !== H) { raw.setSize(W, H); to.setSize(W, H); soften.uniforms.px.value.set(0.7 / W, 0.7 / H); mesh.material.uniforms.size.value.set(W, H); }
       u.tLand.value = land; u.time.value = t % 3600; u.toWorld.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse); u.eye.value.setFromMatrixPosition(camera.matrixWorld);
       renderer.autoClear = false; page.material = mat; renderer.setRenderTarget(raw); page.render(renderer); page.material = soften; renderer.setRenderTarget(to); page.render(renderer); renderer.setRenderTarget(null); renderer.autoClear = true;
     },
