@@ -255,6 +255,30 @@ h2.warn{color:var(--warn)} h2.good{color:var(--good)}
   background:rgba(255,255,255,.05);border:1px solid var(--line)}
 .help p{margin:4px 0}
 .help b{color:var(--gold)}
+/* online battles: the way in, the room, the names over the heads */
+.pair{display:flex;gap:10px;width:min(310px,82vw)} .pair .btn{flex:1;width:auto;padding-left:6px;padding-right:6px;font-size:16px;letter-spacing:.03em} .pair .btn .sub{letter-spacing:.08em}
+.btn:disabled{opacity:.5}
+.in{appearance:none;width:min(310px,82vw);padding:12px 10px;border-radius:16px;border:2px solid var(--line);background:rgba(0,0,0,.45);color:#fff;-webkit-user-select:text;user-select:text;
+  font:900 22px/1.2 var(--font);letter-spacing:.08em;text-align:center;text-transform:uppercase}
+.in:focus{outline:none;border-color:var(--gold)} .in::placeholder{color:rgba(255,255,255,.28)}
+.pair .in{flex:1;width:0;letter-spacing:.2em} #sFriends .foot,#sRoom .foot{font-size:14px;color:#fff} #frUrl{display:none;color:var(--gold);font-size:15px;-webkit-user-select:text;user-select:text}
+#sFriends.invited #frNew,#sFriends.invited #frOr,#sFriends.invited #frCode{display:none} #sFriends.invited .pair .btn{font-size:19px;padding:15px 18px}
+#sFriends.shut .in,#sFriends.shut .pair,#sFriends.shut .label,#sFriends.shut #frNew{display:none} #sFriends.shut #frUrl{display:block}
+#sRoom .cols,#sRoom .cols>div{display:flex;flex-direction:column;align-items:center;gap:12px;max-width:100%}
+#rmCode{font:400 34px/1 'Pix',var(--font);color:var(--gold);letter-spacing:.12em;margin-right:-.12em;-webkit-user-select:text;user-select:text}
+#rmSeats{display:flex;gap:7px;justify-content:center;min-height:104px}
+.seat{position:relative;width:min(80px,21vw);padding:7px 3px 8px;border-radius:14px;background:var(--panel);border:2px solid transparent}
+.seat button{appearance:none;border:0;padding:0;background:none;display:block;margin:0 auto} .seat img{display:block;width:54px;height:54px;margin:auto}
+.seat b{display:block;font-size:11px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:clip} .seat small{display:block;font-size:9px;font-weight:900;letter-spacing:.05em;color:var(--muted)}
+.seat.me{border-color:var(--gold)} .seat.free img{opacity:.4;filter:grayscale(1)} .seat.off{opacity:.55}
+.seat i{display:inline-block;width:7px;height:7px;margin-right:4px;border-radius:50%;background:var(--good)} .seat i.fair{background:var(--gold)} .seat i.poor{background:var(--warn)}
+.seat .x{position:absolute;right:-7px;top:-9px;width:30px;height:30px;border-radius:50%;background:#3a4483;color:#fff;font:900 13px/30px var(--font);cursor:pointer}
+#rmQr{width:186px;height:186px;border-radius:12px;flex:none} #sRoom .seg button{padding:9px 11px;font-size:13px} #rmWorld{flex-wrap:wrap;justify-content:center;max-width:460px}
+#sRoom.guest .host,#sRoom:not(.guest) #rmRules,#sRoom.waiting .pair,#sRoom.waiting #rmSeats{display:none} #sRoom .host{display:flex;flex-direction:column;align-items:center;gap:12px}
+#names{position:absolute;inset:0;pointer-events:none}
+#names b{position:absolute;left:0;top:0;padding:3px 5px 2px;border-radius:5px;background:rgba(10,8,24,.62);font:400 8px/1 'Pix',var(--font);white-space:nowrap;will-change:transform}
+#netnote{position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 58px);z-index:7;transform:translateX(-50%);padding:9px 15px;border-radius:14px;pointer-events:none;
+  background:rgba(10,8,24,.86);border:1px solid var(--line);font-weight:900;font-size:14px;white-space:nowrap}
 /* centred when it fits, scrollable from the top when it doesn't */
 .screen>:first-child{margin-top:auto}
 .screen>:last-child{margin-bottom:auto}
@@ -263,6 +287,8 @@ h2.warn{color:var(--warn)} h2.good{color:var(--good)}
   .logo{font-size:48px} .logoBomb{width:52px;height:52px;margin-bottom:-8px} .tag{display:none}
   .btn{padding:10px 16px;font-size:16px} .btn .sub{display:none} .menu{gap:8px}
   .stat{min-width:78px;padding:6px 10px} .stat b{font-size:17px}
+  .pair .btn{font-size:14px} .in{padding:8px 10px;font-size:18px} #sFriends.invited .pair .btn{padding:10px 16px;font-size:16px} #rmCode{font-size:26px}
+  #sRoom .cols{flex-direction:row;gap:22px} #sRoom .cols>div,#sRoom .host{gap:8px} #sRoom .seg{padding:3px} #sRoom .seg button{padding:7px 9px;font-size:12px} #rmQr{width:132px;height:132px}
   h2{font-size:34px} .help{font-size:12.5px;line-height:1.35} .tog{padding:10px 14px} .rows{gap:5px} .row img{width:34px;height:34px}
 }
 @media (prefers-reduced-motion:reduce){
@@ -278,6 +304,7 @@ h2.warn{color:var(--warn)} h2.good{color:var(--good)}
     <div id="shade"></div>
     <canvas id="fx"></canvas>
     <canvas id="game"></canvas>
+    <div id="names"></div>
   </div>
   <div id="touch"></div>
   <div id="controls" hidden>
@@ -290,6 +317,7 @@ h2.warn{color:var(--warn)} h2.good{color:var(--good)}
   <div id="hud" hidden></div>
   <div id="banner"></div>
   <div id="toast"></div>
+  <div id="netnote" role="status" hidden></div>
   <div id="fps" hidden></div>
 
   <section class="screen" id="sTitle" hidden>
@@ -302,7 +330,10 @@ h2.warn{color:var(--warn)} h2.good{color:var(--good)}
     <div class="menu">
       <button class="btn primary" data-act="adventure">AVENTURA<span class="sub">DESDE EL NIVEL 1</span></button>
       <button class="btn" data-act="continue" id="btnContinue">CONTINUAR<span class="sub" id="contSub">NIVEL 1</span></button>
-      <button class="btn" data-act="battleMenu">BATALLA<span class="sub">TÚ CONTRA 3 RIVALES</span></button>
+      <div class="pair">
+        <button class="btn" data-act="battleMenu">BATALLA<span class="sub">CONTRA LA CPU</span></button>
+        <button class="btn" data-act="o:friends">CON AMIGOS<span class="sub">EN LÍNEA</span></button>
+      </div>
       <button class="btn" data-act="achievements">LOGROS Y RÉCORDS<span class="sub" id="achSub">0 DE 15</span></button>
       <button class="btn ghost" data-act="settings">AJUSTES Y CONTROLES</button>
     </div>
@@ -331,6 +362,44 @@ h2.warn{color:var(--warn)} h2.good{color:var(--good)}
     </div>
   </section>
 
+  <section class="screen solid" id="sFriends" hidden>
+    <h2 id="frTitle">CON AMIGOS</h2>
+    <div class="foot" id="frMsg" role="status"></div>
+    <b id="frUrl"></b>
+    <label class="label" for="frName">TU NOMBRE</label>
+    <input class="in" id="frName" maxlength="10" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done">
+    <button class="btn primary" id="frNew" data-act="o:new">CREAR SALA<span class="sub">INVITAS CON UN ENLACE</span></button>
+    <label class="label" id="frOr" for="frCode">¿TE DIERON UN CÓDIGO?</label>
+    <div class="pair"><input class="in" id="frCode" maxlength="4" placeholder="ABCD" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go"><button class="btn primary" id="frJoin" data-act="o:join">ENTRAR</button></div>
+    <button class="btn ghost" data-act="title">VOLVER</button>
+  </section>
+
+  <section class="screen solid" id="sRoom" hidden>
+    <div class="cols">
+      <div>
+        <div class="label" id="rmOf">TU SALA</div>
+        <div id="rmCode"></div>
+        <div id="rmSeats"></div>
+        <div class="pair"><button class="btn" data-act="o:share">INVITAR</button><button class="btn" data-act="o:qr">CÓDIGO QR</button></div>
+        <canvas id="rmQr" hidden></canvas>
+      </div>
+      <div>
+        <div class="host">
+          <div class="label">RONDAS PARA GANAR</div>
+          <div class="seg" id="rmRounds"><button data-act="o:rounds" data-v="1">1</button><button data-act="o:rounds" data-v="2">2</button><button data-act="o:rounds" data-v="3">3</button><button data-act="o:rounds" data-v="5">5</button></div>
+          <div class="label">MUNDO</div>
+          <div class="seg" id="rmWorld"><button data-act="o:world" data-v="random">AL AZAR</button><button data-act="o:world" data-v="forest">BOSQUE</button><button data-act="o:world" data-v="desert">DESIERTO</button><button data-act="o:world" data-v="snow">NIEVE</button><button data-act="o:world" data-v="volcano">VOLCÁN</button></div>
+          <div class="label">LUGARES LIBRES: CPU</div>
+          <div class="seg" id="rmCpu"><button data-act="o:cpu" data-v="0">NO</button><button data-act="o:cpu" data-v="1">FÁCIL</button><button data-act="o:cpu" data-v="2">NORMAL</button><button data-act="o:cpu" data-v="3">DIFÍCIL</button></div>
+        </div>
+        <div class="foot" id="rmRules"></div>
+        <div class="foot" id="rmMsg" role="status"></div>
+        <button class="btn primary host" id="rmGo" data-act="o:go">¡EMPEZAR!</button>
+        <button class="btn ghost" data-act="title">SALIR</button>
+      </div>
+    </div>
+  </section>
+
   <section class="screen solid" id="sAch" hidden>
     <h2>LOGROS Y RÉCORDS</h2>
     <div class="stats" id="recStats"></div>
@@ -354,6 +423,7 @@ h2.warn{color:var(--warn)} h2.good{color:var(--good)}
       <p><b>Detonador:</b> botón azul, cuando lo consigas.</p>
       <p><b>Aventura:</b> rompe bloques, vence a todos los enemigos y entra al portal.</p>
       <p><b>Combo:</b> varios enemigos con una sola explosión duplican los puntos.</p>
+      <p><b>Con amigos:</b> crea tu sala y manda el enlace; cada quien juega en su teléfono. Hasta 4 en la misma batalla.</p>
       <p><b>Teclado:</b> flechas/WASD, Espacio = bomba, X = detonar, P = pausa.</p>
       <p><b>Control (Backbone, PlayStation, Xbox):</b> palanca o cruceta = mover, A = bomba, B o X = detonar, Menú = pausa. En los menús: cruceta para elegir, A para aceptar, B para volver.</p>
     </div>
@@ -362,11 +432,12 @@ h2.warn{color:var(--warn)} h2.good{color:var(--good)}
   </section>
 
   <section class="screen solid" id="sPause" hidden>
-    <h2>PAUSA</h2>
+    <h2 id="pzTitle">PAUSA</h2>
+    <div class="foot" id="pzOn" hidden>La batalla sigue: tu personaje se quedó quieto.</div>
     <div class="menu">
       <button class="btn primary" data-act="resume">CONTINUAR</button>
-      <button class="btn" data-act="restart">REINICIAR</button>
-      <button class="btn" data-act="title">MENÚ PRINCIPAL</button>
+      <button class="btn" data-act="restart" id="pzAgain">REINICIAR</button>
+      <button class="btn" data-act="title" id="pzOut">MENÚ PRINCIPAL</button>
     </div>
     <div class="toggles">
       <button class="tog" data-act="tog" data-k="music">Música <span>SÍ</span></button>
@@ -399,6 +470,9 @@ h2.warn{color:var(--warn)} h2.good{color:var(--good)}
 <script src="js/worlds.js"></script>
 <script src="js/levels.js"></script>
 <script src="js/board.js"></script>
+<script src="js/net.js"></script>
+<script src="js/qr.js"></script>
+<script src="js/online.js"></script>
 <script type="module" src="js/board3d.js"></script>
 <script type="module" src="js/fx3d.js"></script>
 <script>
@@ -451,13 +525,15 @@ const ACH = [
 ];
 const achGot = new Set(store.get('ach', []));
 let toastTimer = 0;
+function toast(text, small) {
+  const el = $('toast'); el.innerHTML = text + (small ? `<small>${small}</small>` : ''); el.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
+}
 function award(id) {
   if (achGot.has(id) || G.mode === 'demo') return;
   const a = ACH.find(a => a.id === id); if (!a) return;
   achGot.add(id); store.set('ach', [...achGot]);
-  const el = $('toast'); el.innerHTML = `${a.i} ¡LOGRO! ${a.n}<small>${a.d}</small>`; el.classList.add('show');
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
-  Sound.play.oneup();
+  toast(`${a.i} ¡LOGRO! ${a.n}`, a.d); Sound.play.oneup();
 }
 function stat(k, n = 1) { const st = store.get('stats', {}); st[k] = (st[k] || 0) + n; store.set('stats', st); return st[k]; }
 function showAchievements() {
@@ -1205,47 +1281,57 @@ function gameOver() {
 }
 
 // ---- battle ----
-function newBattle(diff, target, demo) {
-  G.mode = demo ? 'demo' : 'battle'; G.difficulty = diff; G.target = target; G.round = 0;
-  G.players = PALS.map((pal, i) => makePlayer(i, pal, !demo && i === 0));
-  G.hero = demo ? null : G.players[0];
+// Online (NET, js/online.js) the same rules run on the host's phone, and the guests' phones follow it. `far` marks the players whose
+// place on this screen comes from elsewhere: on the host, those with a phone of their own; on a guest's, everybody else.
+function newBattle(diff, target, demo, people) {
+  G.mode = demo ? 'demo' : 'battle'; G.difficulty = diff; G.target = target; G.round = 0; G.players = [];
+  cast(people || PALS.map((_, i) => ({ seat: i, me: !demo && i === 0 })));
   if (!demo) enterGame();
   startRound();
 }
-function startRound() {
-  cineReset();
+function cast(people) {   // [{ seat, me, name, far, wins … }]: whoever keeps the seat keeps the wins
+  G.players = people.map(({ seat, me, ...more }) => Object.assign(G.players.find(p => p.id === seat && p.human === !!me) || makePlayer(seat, PALS[seat], !!me), more));
+  G.hero = G.players.find(p => p.human) || null;
+}
+function joinRound(d) {   // a guest: the round as the host dealt it (null hero: watching until the next one)
+  if (G.mode !== 'battle') G.players = [];
+  G.mode = 'battle'; G.target = d.to; G.round = d.r - 1; cast(d.c); enterGame(); startRound(d);
+}
+function startRound(dealt) {
+  cineReset(); G.paused = false;
   G.round++;
-  const bw = G.mode === 'battle' ? store.get('bworld', 'random') : 'random', here = w => !w.scene3d.sculpted || (booting ? w.id === 'forest' : !B3 || B3.ready(w.id));
-  G.world = WORLDS[bw] || pick(battleWorlds().filter(here));   // at random: any world whose models are here (the demo behind the title tours them all)
+  const bw = G.mode === 'battle' ? NET.on ? NET.world : store.get('bworld', 'random') : 'random', here = w => !w.scene3d.sculpted || (booting ? w.id === 'forest' : !B3 || B3.ready(w.id));
+  G.world = WORLDS[dealt ? dealt.w : bw] || pick(battleWorlds().filter(here));   // at random: any world whose models are here (the demo behind the title tours them all)
   resetWorld();
-  G.players.forEach((p, i) => Object.assign(p, {
-    x: CORNERS[i][0], y: CORNERS[i][1], alive: true, deadT: 0, active: 0, bombs: 1, power: 2, speed: 2.8,
+  for (const p of G.players) Object.assign(p, {
+    x: CORNERS[p.id][0], y: CORNERS[p.id][1], alive: true, deadT: 0, active: 0, bombs: 1, power: 2, speed: 2.8,
     kick: false, remote: false, bpass: false, wpass: false, pierce: false, throw: false, shieldT: 0, inv: 0, path: null, goal: -1, think: rnd(0.4),
-    fleeing: false, moving: false, face: 0, winner: false }));
-  const prot = [];
+    fleeing: false, moving: false, face: 0, winner: false, nm: false });
+  const prot = [], seed = dealt ? dealt.s : (Math.random() * 4294967296) >>> 0;
   for (const [x, y] of CORNERS) prot.push([x, y], [x + (x === 1 ? 1 : -1), y], [x, y + (y === 1 ? 1 : -1)]);
-  buildArena(makeRng((Math.random() * 4294967296) >>> 0), G.world.levels.density.battle, prot);
-  for (const j of cells(SOFT)) if (Math.random() < 0.32) G.items[j] = weighted(BATTLE_ITEMS);
+  buildArena(makeRng(seed), G.world.levels.density.battle, prot);
+  if (dealt) for (const [j, it] of dealt.it) G.items[j] = it; else for (const j of cells(SOFT)) if (Math.random() < 0.32) G.items[j] = weighted(BATTLE_ITEMS);
   G.timeLeft = G.timeTotal = 100; G.phase = G.mode === 'demo' ? 'play' : 'intro'; G.phaseT = 0;
   buildSprites(); buildBg(); tutStart();
   if (G.mode === 'battle') {
-    show(null); $('controls').hidden = false;
-    banner(`RONDA ${G.round}`, `Primero en ganar ${G.target}`, 1.6);
-    setMusic('battle'); buildHud();
+    show(null); $('controls').hidden = $('powers').hidden = !G.hero;
+    if (!NET.on) banner(`RONDA ${G.round}`, `Primero en ganar ${G.target}`, 1.6);   // online, once everybody has it ready
+    setMusic('battle'); buildHud(); if (NET.host) NET.deal(G.world.id, seed);
   }
 }
+const nameOf = p => p.name || p.pal.name;
 function showResults(w) {
   const match = !!w && w.wins >= G.target;
   const t = $('rTitle');
   t.className = w ? (w.human ? 'good' : 'warn') : '';
-  t.textContent = !w ? '¡EMPATE!' : w.human ? (match ? '¡CAMPEÓN!' : '¡GANASTE LA RONDA!') : (match ? `${w.pal.name} GANA` : `RONDA PARA ${w.pal.name}`);
-  $('rRows').innerHTML = G.players.map((p, i) =>
-    `<div class="row${p === w ? ' win' : ''}"><img src="${AVATARS[i]}" alt=""><span class="nm">${p.pal.name}</span><span class="st">${'★'.repeat(p.wins)}${'☆'.repeat(Math.max(0, G.target - p.wins))}</span></div>`).join('');
-  $('rBtns').innerHTML = match
+  t.textContent = !w ? '¡EMPATE!' : w.human ? (match ? '¡CAMPEÓN!' : '¡GANASTE LA RONDA!') : (match ? `${nameOf(w)} GANA` : `RONDA PARA ${nameOf(w)}`);
+  $('rRows').innerHTML = G.players.map(p =>
+    `<div class="row${p === w ? ' win' : ''}"><img src="${AVATARS[p.id]}" alt=""><span class="nm">${nameOf(p)}</span><span class="st">${'★'.repeat(p.wins)}${'☆'.repeat(Math.max(0, G.target - p.wins))}</span></div>`).join('');
+  $('rBtns').innerHTML = NET.on ? NET.after(match) : match
     ? '<button class="btn primary" data-act="rematch">REVANCHA</button><button class="btn" data-act="title">MENÚ PRINCIPAL</button>'
     : '<button class="btn primary" data-act="nextRound">SIGUIENTE RONDA</button><button class="btn ghost" data-act="title">SALIR</button>';
   if (match && w.human) { store.set('cups', store.get('cups', 0) + 1); award('cup'); }
-  show('sResult'); $('controls').hidden = true;
+  G.paused = false; show('sResult'); $('controls').hidden = true;
   Sound.music(false);
   if (w && w.human) Sound.play.clear(); else Sound.play.over();
 }
@@ -1259,17 +1345,18 @@ function update(dt) {
   switch (G.phase) {
     case 'intro':
       input.bomb = input.det = false;   // a tap during the intro (or the one that started the game) must not drop a bomb at "¡YA!"
-      if (G.phaseT > 1.5) { G.phase = 'play'; G.phaseT = 0; banner('¡YA!', '', 0.6, 'white'); Sound.play.go(); }
+      if (NET.hold) G.phaseT = 0;
+      if (G.phaseT > 1.5 && !NET.guest) { G.phase = 'play'; G.phaseT = 0; banner('¡YA!', '', 0.6, 'white'); Sound.play.go(); }
       break;
     case 'play': case 'dying': case 'clear': case 'roundEnd': case 'demoWait':
       simulate(dt); break;
   }
   if (G.mode !== 'demo') tutTick(dt);
-  checkEnd();
+  if (!NET.guest) checkEnd();
 }
 function simulate(dt) {
   if (G.phase === 'play') updateTimers(dt);
-  computeDanger();
+  if (!NET.guest) computeDanger();
   for (const p of G.players) updatePlayer(p, dt);
   updateBombs(dt);
   for (let j = 0; j < N; j++) if (G.fire[j] > 0) G.fire[j] -= dt;
@@ -1323,7 +1410,7 @@ function checkEnd() {
     const alive = G.players.filter(p => p.alive);
     if (G.phase === 'play') {
       if (alive.length <= 1) { G.phase = 'roundEnd'; G.phaseT = 0; if (G.mode === 'battle') cineSlow(0.4, 0.9); }
-      G.fast = G.mode === 'battle' && !G.hero.alive && alive.length > 1;
+      G.fast = G.mode === 'battle' && !G.hero.alive && alive.length > 1 && !NET.friends();
     } else if (G.phase === 'roundEnd' && G.phaseT > 1.6) {
       G.fast = false;
       const w = alive.length === 1 ? alive[0] : null;
@@ -1343,7 +1430,9 @@ function updatePlayer(p, dt) {
   if (G.phase !== 'play' && G.phase !== 'roundEnd') { p.moving = false; return; }
   if (p.stunT > 0) { p.stunT -= dt; p.moving = false; input.bomb = false; return; }   // frozen solid by the yeti's stomp
   let moved = 0;
-  if (p.human) {
+  if (p.far || p.auto) moved = p.nm ? p.speed * dt : 0;   // moved by NET
+  else if (p.human && NET.frozen) input.bomb = input.det = false;
+  else if (p.human) {
     const d = readDir();
     const here = idx(Math.round(p.x), Math.round(p.y)), floor = G.mode === 'adventure' ? G.tile[here] : 0, onIce = floor === ICE && G.grid[here] === EMPTY;
     if (d.p) {
@@ -1361,8 +1450,8 @@ function updatePlayer(p, dt) {
         if (moved < 1e-4) p.slide = null; else if (Math.random() < dt * 20) addP({ kind: 'smoke', x: p.x + rnd(-0.15, 0.15), y: p.y + 0.35, vx: 0, vy: -0.2, life: 0.35, size: 0.08, color: '#eaf6ff' });
       } else p.slide = null;
     }
-    if (input.bomb) { input.bomb = false; if ((p.throw && gloveBomb(p) && throwBomb(p)) || placeBomb(p)) haptic('light'); }   // with the glove, a bomb under or in front of you is thrown first
-    if (input.det) { input.det = false; detonate(p); }
+    if (input.bomb) { input.bomb = false; if (NET.guest) NET.press(p); else if ((p.throw && gloveBomb(p) && throwBomb(p)) || placeBomb(p)) haptic('light'); }   // with the glove, a bomb under or in front of you is thrown first
+    if (input.det) { input.det = false; if (NET.guest) NET.trigger(); else detonate(p); }
   } else moved = updateBot(p, dt);
   p.moving = moved > 1e-4;
   if (p.moving) {
@@ -1370,7 +1459,7 @@ function updatePlayer(p, dt) {
     if (p.dust <= 0) { p.dust = 0.5; addP({ kind: 'smoke', x: p.x + rnd(-0.12, 0.12), y: p.y + 0.32, vx: 0, vy: -0.25, life: 0.45, size: 0.1, color: '#e8e0d0' }); }
   }
   const j = idx(Math.round(p.x), Math.round(p.y)), it = G.items[j];
-  if (it && G.grid[j] === EMPTY) { G.items[j] = null; applyItem(p, it); }
+  if (it && G.grid[j] === EMPTY && !p.far && !p.auto) { G.items[j] = null; if (NET.guest) NET.grab(p, it, j); else { applyItem(p, it); NET.took(p, it, j); } }
 }
 function applyItem(p, type) {
   switch (type) {
@@ -1469,7 +1558,7 @@ function throwBomb(p) {
     if (G.grid[j] !== EMPTY || G.bombGrid[j] || G.enemies.some(e => e.alive && Math.round(e.x) === x && Math.round(e.y) === y)) continue;
     G.bombGrid[idx(bx, by)] = null; b.passers.clear();
     b.fly = { x0: bx, y0: by, x1: x, y1: y, t: 0, dur: 0.25 + k * 0.05 };
-    Sound.play.kick();
+    Sound.play.kick(); NET.rolled();
     return true;
   }
   return false;
@@ -1479,8 +1568,9 @@ function detonate(p) {
   if (b) explode(b);
 }
 function tryKick(b, dx, dy) {
+  if (NET.guest) { NET.kick(b, dx, dy); return; }
   if (bombBlocked(b.tx + dx, b.ty + dy, b)) return;
-  b.mv = [dx, dy]; Sound.play.kick();
+  b.mv = [dx, dy]; Sound.play.kick(); NET.rolled();
 }
 function bombBlocked(x, y, b) {
   const j = idx(x, y);
@@ -1502,7 +1592,7 @@ function slideBomb(b, dt) {
 function updateBombs(dt) {
   for (const b of G.bombs.slice()) {
     if (b.dead) continue;
-    if (b.fly) {   // in the air: no fuse, no fire, lands on its tile at the end of the arc
+    if (b.fly && !NET.guest) {   // in the air: no fuse, no fire, lands on its tile at the end of the arc
       const f = b.fly; f.t += dt; const k = Math.min(1, f.t / f.dur);
       b.x = f.x0 + (f.x1 - f.x0) * k; b.y = f.y0 + (f.y1 - f.y0) * k; b.z = Math.sin(k * Math.PI) * 1.2;
       if (k >= 1) {
@@ -1515,6 +1605,7 @@ function updateBombs(dt) {
     }
     for (const e of b.passers) if (!e.alive || !overlapTile(e, b.x, b.y)) b.passers.delete(e);
     if (b.mv) slideBomb(b, dt);
+    if (b.fly || (NET.guest && b.timer <= dt)) continue;   // the host says when it goes off, and where it lands
     if (!b.remote || b.chain || !b.owner.alive) b.timer -= basics() && G.danger[idx(Math.round(G.hero.x), Math.round(G.hero.y))] < Infinity ? dt * 0.55 : dt;   // the lessons give you time to get away
     const j = idx(b.tx, b.ty);
     if (G.fire[j] > 0 && !b.chain) { b.chain = G.fireChain[j]; b.timer = Math.min(b.timer, 0.05); }
@@ -1551,12 +1642,23 @@ function explode(b) {
       if (G.exit && G.exit.x === x && G.exit.y === y) exitHit();
     }
   }
-  G.explosions.push({ x: cx, y: cy, arms, t: 0, dur: 0.62, power: b.power });
-  fxExplosion(cx, cy, arms, b.power); if (b.owner === G.hero) TUT.boom = 0.7;
-  G.shake = Math.min(1.1, G.shake + 0.4);
-  Sound.play.boom((cx - (COLS - 1) / 2) / ((COLS - 1) / 2), b.power);
-  if (b.owner.human) haptic('heavy');
+  blast(cx, cy, arms, b.power, b.owner); NET.blast(b, cx, cy, arms);
 }
+function blast(cx, cy, arms, power, owner) {   // what everybody sees, hears and feels of it
+  G.explosions.push({ x: cx, y: cy, arms, t: 0, dur: 0.62, power });
+  fxExplosion(cx, cy, arms, power); if (owner && owner === G.hero) TUT.boom = 0.7;
+  G.shake = Math.min(1.1, G.shake + 0.4);
+  Sound.play.boom((cx - (COLS - 1) / 2) / ((COLS - 1) / 2), power);
+  if (owner && owner.human) haptic('heavy');
+}
+function replayBlast(cx, cy, arms, power, owner) {   // a guest: one that went off on the host's phone
+  ignite(idx(cx, cy), 0, owner);
+  for (let d = 0; d < 4; d++) for (let i = 1; i <= Math.ceil(arms[d]); i++) {
+    const x = cx + DIRS[d][0] * i, y = cy + DIRS[d][1] * i, j = idx(x, y); if (canBurn(x, y)) { if (G.grid[j] === SOFT) destroySoft(x, y); ignite(j, 0, owner); }
+  }
+  blast(cx, cy, arms, power, owner);
+}
+const canBurn = (x, y) => x > 0 && y > 0 && x < COLS - 1 && y < ROWS - 1 && G.grid[idx(x, y)] !== HARD;
 function destroySoft(x, y) {
   G.grid[idx(x, y)] = BURN; G.burning.push({ x, y, t: 0 }); Sound.play.crumble();
   fxDebris(x, y);
@@ -1572,7 +1674,7 @@ function exitHit() {
 }
 function collisions() {
   for (const p of G.players) {
-    if (!p.alive || G.phase === 'clear') continue;
+    if (!p.alive || G.phase === 'clear' || !NET.judge(p)) continue;
     const j = idx(Math.round(p.x), Math.round(p.y));
     if (G.fire[j] > 0 && p.shieldT <= 0 && p.inv <= 0) { if (basics()) tutBump(p); else killPlayer(p, G.fireOwner[j]); continue; }
     if (G.mode === 'adventure' && p.shieldT <= 0 && p.inv <= 0) for (const e of G.enemies) {   // the shield and respawn grace also hold off enemies
@@ -1614,7 +1716,7 @@ function drawBossBar() {
 }
 function killPlayer(p, by) {
   if (!p.alive) return;
-  G.kills.push([p.id, by ? by.id : -1]);
+  G.kills.push([p.id, by ? by.id : -1]); NET.died(p, by);
   p.alive = false; p.deadT = 0; p.path = null;
   G.shake = Math.max(G.shake, 0.6);
   fxStars(p.x, p.y, p.pal.suit, 14);
@@ -1909,12 +2011,12 @@ function spawnSwarm() {
 
 // ---- sudden death (battle) ----
 function updateSudden(dt) {
-  if (G.sudden && G.phase !== 'demoWait') {
+  if (G.sudden && G.phase !== 'demoWait' && !NET.guest) {
     G.suddenT -= dt;
     while (G.suddenT <= 0 && G.suddenIdx < G.spiral.length) {
       const j = G.spiral[G.suddenIdx++];
       if (G.grid[j] === HARD) continue;
-      G.falling.push({ j, t: 0 }); G.suddenT += 0.22;
+      G.falling.push({ j, t: 0 }); NET.fell(j); G.suddenT += 0.22;
     }
   }
   for (let i = G.falling.length - 1; i >= 0; i--) {
@@ -1928,7 +2030,7 @@ function land(j) {
   const b = G.bombGrid[j];
   if (b) { b.dead = true; G.bombs.splice(G.bombs.indexOf(b), 1); G.bombGrid[j] = null; b.owner.active = Math.max(0, b.owner.active - 1); }
   for (let i = G.burning.length - 1; i >= 0; i--) if (G.burning[i].x === x && G.burning[i].y === y) G.burning.splice(i, 1);
-  for (const p of G.players) if (p.alive && Math.round(p.x) === x && Math.round(p.y) === y) killPlayer(p);
+  for (const p of G.players) if (p.alive && Math.round(p.x) === x && Math.round(p.y) === y && NET.judge(p)) killPlayer(p);
   paintHardToBg(x, y);
   G.shake = Math.max(G.shake, 0.18);
   for (let i = 0; i < 4; i++) addP({ kind: 'smoke', x: x + rnd(-0.5, 0.5), y: y + 0.4, vx: rnd(-1, 1), vy: rnd(-0.3, 0.1), life: 0.5, size: 0.18, color: '#bdb6aa' });
@@ -2768,7 +2870,7 @@ function buildHud() {
     h.innerHTML = `${pause}<div class="chip">${pix('heart')}<b id="hLives"></b></div><div class="chip"><small>NIVEL</small><b id="hStage"></b></div>` +
       `<div class="sp"></div><div class="chip" id="hTimeC">${pix('clock')}<b id="hTime"></b></div><div class="chip gold"><b id="hScore"></b></div>`;
   } else {
-    h.innerHTML = pause + G.players.map((p, i) => `<div class="chip pl" id="hp${i}"><img src="${AVATARS[i]}" alt="${p.pal.name}">${pix('star')}<b id="hw${i}"></b></div>`).join('') +
+    h.innerHTML = pause + G.players.map((p, i) => `<div class="chip pl" id="hp${i}"><img src="${AVATARS[p.id]}" alt="${nameOf(p)}">${pix('star')}<b id="hw${i}"></b></div>`).join('') +
       `<div class="sp"></div><div class="chip" id="hTimeC"><b id="hTime"></b></div>`;
   }
   hudCache = {}; powersKey = '';
@@ -2844,21 +2946,28 @@ function enterGame() {
 function requestWake() {
   try { if (navigator.wakeLock && !wakeLock) navigator.wakeLock.request('screen').then(l => { wakeLock = l; l.addEventListener('release', () => { wakeLock = null; }); }).catch(() => {}); } catch (e) { /* unsupported */ }
 }
-function toTitle() {
-  if (updateReady) { applyUpdate(); return; }   // a new build arrived during the game: load it now
+function backdrop() {   // the CPU plays behind the menus
   G.paused = false;
   newBattle(1, 99, true);
-  show('sTitle'); $('hud').hidden = true; $('controls').hidden = true; $('powers').hidden = true;
-  updateTitle(); setMusic('title'); releaseStick();
+  $('hud').hidden = true; $('controls').hidden = true; $('powers').hidden = true;
+  setMusic('title'); releaseStick();
+}
+function toTitle() {
+  NET.leave();
+  if (updateReady) { applyUpdate(); return; }   // a new build arrived during the game: load it now
+  backdrop(); show('sTitle'); updateTitle();
   if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
 }
 const inGame = () => (G.mode === 'adventure' || G.mode === 'battle') && ['intro', 'play', 'dying', 'clear', 'roundEnd'].includes(G.phase);
 function pause() {
   if (!inGame() || G.paused) return;
-  G.paused = true; releaseStick(); show('sPause'); Sound.music(false); Sound.play.pause();
+  G.paused = true; releaseStick(); Sound.play.pause(); if (!NET.on) Sound.music(false);   // online only this player stops: the menu opens and the battle goes on
+  $('pzTitle').textContent = NET.on ? 'MENÚ' : 'PAUSA'; $('pzOn').hidden = !NET.on; $('pzAgain').hidden = NET.on; $('pzOut').textContent = NET.on ? 'SALIR DE LA BATALLA' : 'MENÚ PRINCIPAL';
+  show('sPause');
 }
-function resume() { G.paused = false; show(null); setMusic(G.musicKey); }
+function resume() { G.paused = false; show(null); if (!NET.on) setMusic(G.musicKey); }
 function act(a, el) {
+  if (a.startsWith('o:')) { NET.act(a.slice(2), el); return; }
   const level = a === 'adventure' || a === 'continue' || a === 'tutorial', fight = a === 'battleStart';
   if (level || fight) {   // a game also waits a moment for its models: the enemies' and its world's
     const id = fight ? store.get('bworld', 'random') : a === 'continue' ? worldForStage(store.get('lastStage', 1)).id : 'forest';
@@ -2878,7 +2987,7 @@ function act(a, el) {
     case 'bworld': store.set('bworld', el.dataset.v); syncToggles(); break;
     case 'settings': syncToggles(); show('sSettings'); break;
     case 'achievements': showAchievements(); break;
-    case 'title': toTitle(); break;
+    case 'title': if (NET.sure(el)) toTitle(); break;
     case 'pause': pause(); break;
     case 'resume': resume(); break;
     case 'restart': G.paused = false; show(null); if (G.mode === 'adventure') restartStage(); else newBattle(G.difficulty, G.target, false); break;
@@ -2887,7 +2996,7 @@ function act(a, el) {
     case 'rematch': newBattle(G.difficulty, G.target, false); break;
     case 'tog': {
       const k = el.dataset.k; settings[k] = !settings[k]; store.set(k, settings[k]); Sound.apply(); syncToggles();
-      if (k === 'music' && !G.paused) setMusic(G.musicKey);
+      if (k === 'music' && (!G.paused || NET.on)) setMusic(G.musicKey);
       if (k === 'saver') { if (F3) F3.setShadows(!settings.saver); resharp(); }   // battery saver: fewer pixels to draw, no cast shadows
       if (k === 'fps') $('fps').hidden = !settings.fps;
       break;
@@ -2903,6 +3012,7 @@ document.addEventListener('click', e => {
 const input = { keys: [], bomb: false, det: false, stick: { id: null, ox: 0, oy: 0, p: null, s: null } };
 const KEYMAP = { ArrowDown: 0, KeyS: 0, ArrowLeft: 1, KeyA: 1, ArrowRight: 2, KeyD: 2, ArrowUp: 3, KeyW: 3 };
 window.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;   // writing a name or a code
   const d = KEYMAP[e.code];
   if (d !== undefined) e.preventDefault();
   if (e.repeat) return;
@@ -2914,6 +3024,7 @@ window.addEventListener('keydown', e => {
 });
 window.addEventListener('keyup', e => { const d = KEYMAP[e.code]; if (d !== undefined) { const i = input.keys.indexOf(d); if (i >= 0) input.keys.splice(i, 1); } });
 function readDir() {
+  if (G.paused) return { p: null, s: null };
   if (pad.dir !== null) return { p: DIRS[pad.dir], s: pad.sec !== null ? DIRS[pad.sec] : null };
   const st = input.stick;
   if (st.id !== null) return { p: st.p !== null ? DIRS[st.p] : null, s: st.s !== null ? DIRS[st.s] : null };
@@ -3010,9 +3121,9 @@ document.addEventListener('touchend', unlock, { passive: true });
 document.addEventListener('pointerdown', unlock, { passive: true });
 document.addEventListener('keydown', unlock);
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { pause(); Sound.music(false); Sound.suspend(); }
-  else if (!G.paused && G.phase !== 'over' && G.phase !== 'results') { Sound.init(); setTimeout(() => setMusic(G.musicKey), 80); }
-  if (!document.hidden && inGame()) requestWake();
+  if (document.hidden) { if (NET.on) { releaseStick(); NET.away(); } else pause(); Sound.music(false); Sound.suspend(); }
+  else if ((!G.paused || NET.on) && G.phase !== 'over' && G.phase !== 'results') { Sound.init(); setTimeout(() => setMusic(G.musicKey), 80); }
+  if (!document.hidden && (inGame() || NET.room)) requestWake();
 });
 window.addEventListener('blur', () => { input.keys.length = 0; });
 let resizeQueued = false;
@@ -3114,11 +3225,11 @@ function showFps(dt) {
 function frame(now) {
   requestAnimationFrame(frame);
   if (now - last < 9.5 && now > last) return;   // screens over 100 Hz: every other refresh, a steady 60 that doesn't heat the phone
-  const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now; renderDt = dt || 1 / 60;
-  pollPad();
+  const gap = (now - last) / 1000, dt = Math.min(0.1, Math.max(0, gap)); last = now; renderDt = dt || 1 / 60;
+  pollPad(); NET.frame(gap);
   watchPerf(dt); if (settings.fps) showFps(dt);
   if (G.stopT > 0 && !G.paused) G.stopT -= dt;   // hit-stop: a few frames' freeze on a big hit
-  else if (!G.paused) {
+  else if (!G.paused || NET.on) {
     // Snap frame times that are within a hair of whole sim steps (60/120 Hz with rAF jitter), so each frame
     // advances the same number of steps and movement stays perfectly even.
     const q = Math.round(dt / STEP) * STEP, sd = q > 0 && Math.abs(q - dt) < 0.0022 ? q : dt;
@@ -3127,10 +3238,14 @@ function frame(now) {
     while (acc >= STEP - 1e-7 && n < 14) { update(STEP); acc -= STEP; n++; }
     if (n === 14) acc = 0;
   }
-  updateCam(dt); if (!G.paused) updateCine(dt); render(); hudTick();
+  updateCam(dt); if (!G.paused || NET.on) updateCine(dt); render(); hudTick(); NET.flush();
 }
+const NET = window.Online({ G, PALS, ITEMS, AVATARS, COLS, ROWS, EMPTY, HARD, SOFT, DIRS, BUILD, store, $, show, banner, toast, Sound, haptic, pt, tile: () => T,
+  newBattle, cast, startRound, joinRound, showResults, backdrop, toTitle, inGame, cineSlow, overlapTile, gloveBomb, throwBomb, placeBomb, detonate, tryKick, applyItem, killPlayer, replayBlast, paintHardToBg,
+  wake: requestWake, checkUpdate, want: id => { if (B3 && WORLDS[id]) B3.want(id); },
+  ready: async id => { while (booting) await new Promise(r => setTimeout(r, 100)); await Promise.all([F3 && F3.awaitCast(5000, false), B3 && B3.awaitWorld(id, 5000)].filter(Boolean)); } });
 layout();
-toTitle();
+toTitle(); NET.invited();
 $('fps').hidden = !settings.fps;
 requestAnimationFrame(t => { last = t; frame(t); });
 // Live updates: an installed app is resumed, not reloaded, so on every return (and every 10 minutes) it asks
@@ -3146,7 +3261,7 @@ async function checkUpdate() {
     // reload — once per build, so a stale cache can never loop.
     let tried = null; try { tried = sessionStorage.getItem('bomblast_reloadFor'); } catch (e) { /* no storage */ }
     if (tried === id) return;
-    updateReady = true; if (!inGame()) applyUpdate();
+    updateReady = true; if (!inGame() && !NET.room) applyUpdate();
   } catch (e) { /* offline, or a host without sw.js */ }
 }
 function applyUpdate() {
@@ -3160,7 +3275,7 @@ setInterval(() => { if (!document.hidden) checkUpdate(); }, 600000);
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
 }
-window.BOMBLAST = { G, input, Sound, step: n => { for (let i = 0; i < n; i++) update(STEP); }, act, layout };
+window.BOMBLAST = { G, NET, input, Sound, step: n => { for (let i = 0; i < n; i++) update(STEP); }, act, layout };
 })();
 </script>
 <script src="../juegos.js" data-on="#sTitle:not([hidden])" defer></script>
