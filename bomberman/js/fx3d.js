@@ -270,8 +270,12 @@ const Fx3D = (() => {
   }
   const radial = (g, stops, r = 1) => { const gr = g.createRadialGradient(0, 0, 0, 0, 0, r); for (const [k, c] of stops) gr.addColorStop(k, c); g.fillStyle = gr; g.fillRect(-1, -1, 2, 2); };
   const DRAW = {
-    scorch: g => { radial(g, [[0, 'rgba(18,10,6,0.85)'], [0.45, 'rgba(26,16,10,0.6)'], [0.8, 'rgba(30,20,14,0.18)'], [1, 'rgba(30,20,14,0)']]);
-      for (let i = 0; i < 7; i++) { const a = i * 2.39, d = 0.35 + (i % 3) * 0.14; g.fillStyle = 'rgba(12,8,6,0.35)'; g.beginPath(); g.arc(Math.cos(a) * d, Math.sin(a) * d, 0.16 + (i % 2) * 0.08, 0, 7); g.fill(); } },
+    scorch: g => {   // soot thrown outwards: a burnt heart and smudges that thin out as they fly from it
+      radial(g, [[0, 'rgba(14,8,6,0.84)'], [0.32, 'rgba(20,12,8,0.6)'], [0.66, 'rgba(26,17,12,0.24)'], [1, 'rgba(30,20,14,0)']]);
+      for (let i = 0; i < 64; i++) {
+        const l = 0.12 + 0.24 * h1(i, 3), d = (0.94 - l) * Math.sqrt(h1(i, 2)); g.save(); g.rotate(i * 2.4 + h1(i, 1)); g.translate(d, 0); g.scale(l, 0.025 + 0.075 * h1(i, 4));
+        const q = g.createRadialGradient(0, 0, 0, 0, 0, 1); q.addColorStop(0, `rgba(12,7,5,${(0.2 + 0.35 * h1(i, 5)).toFixed(2)})`); q.addColorStop(1, 'rgba(12,7,5,0)'); g.fillStyle = q; g.fillRect(-1, -1, 2, 2); g.restore();
+      } },
     ice: g => {   // a frozen puddle: dark sea-blue glass with a rim of frost, a star where it once cracked and the gleam of the sky
       const rim = k => { g.beginPath(); for (let i = 0; i <= 72; i++) { const a = i / 72 * 6.2832, r = k * (0.905 + 0.045 * Math.sin(3 * a + 1) + 0.03 * Math.sin(5 * a + 2.2) + 0.02 * Math.sin(8 * a)), q = Math.pow(Math.abs(Math.cos(a)), 4) + Math.pow(Math.abs(Math.sin(a)), 4), R = r / Math.pow(q, 0.17); g.lineTo(Math.cos(a) * R, Math.sin(a) * R); } g.closePath(); };
       rim(1.02); g.fillStyle = 'rgba(240,250,255,0.95)'; g.fill(); g.save(); rim(0.93); g.clip();
@@ -326,7 +330,7 @@ const Fx3D = (() => {
       const m = new THREE.InstancedMesh(geo, mat, cap); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
       m.count = 0; m.frustumCulled = false; m.renderOrder = order; scene.add(m); DEC[name] = m;
     };
-    mk('scorch', 200, false, -5); mk('ice', 120, false, -4, 256); mk('frost', 60, false, -4, 256); mk('sand', 60, false, -4, 256); mk('whirl', 60, false, -4, 256); mk('crater', 8, false, -4, 256); mk('shade', 2, false, -3); mk('wisp', 12, false, -3, 256);
+    mk('scorch', 200, false, -5, 256); mk('ice', 120, false, -4, 256); mk('frost', 60, false, -4, 256); mk('sand', 60, false, -4, 256); mk('whirl', 60, false, -4, 256); mk('crater', 8, false, -4, 256); mk('shade', 2, false, -3); mk('wisp', 12, false, -3, 256);
     mk('glow', 60, true, -3); mk('warn', 80, true, -3); mk('ring', 24, true, -3);
   }
   const hexRGB = h => { const n = parseInt(h.slice(1), 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
