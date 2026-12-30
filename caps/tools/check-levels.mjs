@@ -3,20 +3,20 @@
 // (on both sides) and every hazard swollen with the level still winnable. 0.3 is roughly ±70 ms on each jump.
 //
 //   node tools/check-levels.mjs            all levels
-//   node tools/check-levels.mjs 3 7        only F3 and F7
+//   node tools/check-levels.mjs 3 7        only F3 and F7 (0 is the tutorial)
 //   node tools/check-levels.mjs --map DIR  also draws each level with the winning run (needs ffmpeg)
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { Worker, isMainThread, parentPort } from 'node:worker_threads';
 import { cpus } from 'node:os';
 import { spawn, step, TUNE, TICK, topOf, floorAt, isOff } from '../js/physics.js';
-import { buildLevel, LEVEL_LIST } from '../js/levels.js';
+import { buildLevel, levelInfo, LEVEL_LIST, TOUR } from '../js/levels.js';
 
 const EVERY = 5;                                          // the button can change every 5 steps (42 ms)
 const args = process.argv.slice(2), mapAt = args.indexOf('--map');
 const mapDir = mapAt >= 0 ? args.splice(mapAt, 2)[1] : null;
 const quick = args.includes('--quick') && args.splice(args.indexOf('--quick'), 1);
-const picked = args.length ? args.map(a => +a - 1) : LEVEL_LIST.map(l => l.n);
+const picked = args.length ? args.map(a => +a - 1) : [TOUR, ...LEVEL_LIST.map(l => l.n)];
 
 // States already visited are never visited again, even later in time. Where something moves by the clock (lifts,
 // typed keys, stamps close ahead) its phase is part of the state. Skipping too much could only miss a way to win:
@@ -32,7 +32,7 @@ const stateKey = (w, s, grain) => {
   k = k * 60 + Math.round((s.vy + 25) * (grain > 1 ? 1.2 : 0.8));
   k = k * 20 + Math.round(s.charge * 9 * grain);
   k = k * 2 + (s.hold ? 1 : 0);
-  k = k * 8 + s.mask;
+  k = k * 16 + s.mask;
   k = k * 4 + (s.ground >= 0 ? 2 : 0) + (s.boost > 0 ? 1 : 0);
   k = k * 64 + (sink % 64);
   if (w.lights) k = k * 2 + s.lit;
@@ -130,13 +130,13 @@ function deadEnds(w) {
 }
 
 function check(n) {
-  const t0 = Date.now(), w = buildLevel(n), name = `${LEVEL_LIST[n].key} ${w.name}`.padEnd(24);
+  const t0 = Date.now(), w = buildLevel(n), info = levelInfo(n), name = `${info.key} ${w.name}`.padEnd(24);
   const all = solve(w), any = all.path ? all : solve(w, { wantAll: false });
   let line = `${name} ${Math.round(w.end)} long `, bad = 0;
-  if (w.letters.length !== LEVEL_LIST[n].letters.length) { line += `HAS ${w.letters.length} OF ITS ${LEVEL_LIST[n].letters.length} KEYS; `; bad++; }
+  if (w.letters.length !== info.letters.length) { line += `HAS ${w.letters.length} OF ITS ${info.letters.length} KEYS; `; bad++; }
   if (!any.path) { line += `CANNOT BE WON: he gets as far as ${any.farthest.toFixed(1)}`; bad++; }
-  else if (!all.path) { line += `won in ${any.time.toFixed(1)} s, but NOT with the three keys (reached ${all.farthest.toFixed(1)})`; bad++; }
-  else line += `won with the three keys in ${all.time.toFixed(1)} s`;
+  else if (!all.path) { line += `won in ${any.time.toFixed(1)} s, but NOT with every key (reached ${all.farthest.toFixed(1)})`; bad++; }
+  else line += `won with every key in ${all.time.toFixed(1)} s`;
   if (any.path && !quick) {
     // he may get to a checkpoint with either light on: both must be good
     const from = w.checks.map((_, c) => c).slice(1).filter(c => (w.lights ? [0, 1] : [0]).some(lit => !solve(w, { from: { ...spawn(w, c), lit }, wantAll: false }).path));

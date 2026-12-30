@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Caps vuelve a casa</title>
-<meta name="claude:search" content="Un juego de saltos en 3D de un solo botón. Mantienes pulsado para agachar a Caps, un caracol que lleva una tecla como caparazón, y sueltas para que salte. Son dieciséis niveles por una repisa de libros, un escritorio, un teclado al amanecer y un taller de electrónica, con sal, sellos, gomas que rebotan, luces que se turnan y un gato. Las teclas suenan como las de un teclado mecánico. También: plataformas, runner, juego de caracol, one-button platformer.">
+<meta name="claude:search" content="Un juego de saltos en 3D de un solo botón. Mantienes pulsado para agachar a Caps, un caracol que lleva una tecla como caparazón, y sueltas para que salte; la primera vez, un tutorial corto enseña los movimientos. Son dieciséis niveles por una repisa de libros, un escritorio, un teclado al amanecer y un taller de electrónica, con sal, sellos, gomas que rebotan, luces que se turnan y un gato. Las teclas suenan como las de un teclado mecánico. También: plataformas, runner, juego de caracol, one-button platformer.">
 <meta name="description" content="Mantén, suelta y salta: lleva a Caps de vuelta a su teclado.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#2a1020">
@@ -24,8 +24,10 @@
   <button id="pause" class="key small" aria-label="Pausa">Esc</button>
   <div id="bar" role="progressbar" aria-label="Avance del nivel" aria-valuemin="0" aria-valuemax="100"><i></i><u hidden></u><b></b></div>
   <div id="slots" aria-label="Teclas rescatadas"></div>
+  <button id="skip" class="key small" hidden>Omitir</button>
   <p id="name"></p>
   <p id="tip" role="status"></p>
+  <div id="coach" role="status"><div class="dial"><i></i></div><p><strong></strong><span></span></p></div>
 </div>
 
 <main id="title" class="screen" hidden>

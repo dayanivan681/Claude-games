@@ -8,7 +8,7 @@ class Layout {
     // `margin` makes every gap wider and every hazard bigger: the checker uses it to see how much room for error a level leaves.
     this.m = margin;
     this.x = 0; this.y = 0; this.open = false; this.on = null;
-    Object.assign(this, { solids: [], hazards: [], pads: [], letters: [], checks: [], tips: [], goal: null, chase: null });
+    Object.assign(this, { solids: [], hazards: [], pads: [], letters: [], checks: [], tips: [], lessons: [], goal: null, chase: null });
   }
   solid(x0, x1, y0, y1, extra) {
     const b = { id: this.solids.length, x0, x1, y0, y1, kind: 'block', lift: null, sink: -1, light: -1, ...extra };
@@ -55,10 +55,12 @@ class Layout {
     this.hazards.push({ kind: 'stamp', x0: x - m, x1: x + len + m, y0: this.on.y1, x, len, y: this.on.y1, stamp: { period, phase, high } }); return this;
   }
   boost(dx, len = 1.2) { this.pads.push({ x0: this.at(dx) - 0.2, x1: this.at(dx) + len + 0.2, x: this.at(dx), len, y: this.on.y1 }); return this; }
-  letter(dx, dy) { this.letters.push({ x: this.at(dx), y: this.on.y1 + dy, r: TUNE.letter - this.m / 2 }); return this; }
+  letter(dx, dy, r = TUNE.letter) { this.letters.push({ x: this.at(dx), y: this.on.y1 + dy, r: r - this.m / 2 }); return this; }
   /** `lit` says which light is on when he starts again from here. */
   check(dx = 1.5, lit = 0) { this.checks.push({ x: this.at(dx), y: this.on.y1, solid: this.on.id, lit }); return this; }
   tip(dx, len, text) { this.tips.push({ x0: this.at(dx), x1: this.at(dx) + len, text }); return this; }
+  /** Something to teach here (tutorial.js): `x` is where it starts, `at` the place that matters. */
+  lesson(id, dx, at) { this.lessons.push({ id, x: this.at(dx), at: this.at(at) }); return this; }
   cat(speed, lead = 6.4, far = 6.4, wait = 1.2) { this.chase = { speed, lead, far, wait }; return this; }
   // ---- the Enter key at the end (or, in the last level, the empty place on the keyboard)
   enter() { this.platform(9, { kind: 'end' }); this.goal = { x: this.on.left + 3.6, y: this.on.y1 }; return this; }
@@ -100,7 +102,7 @@ const LEVELS = [
     .up(0.8).run(5).up(0.8).run(10).salt(3.4, 1.8).check(7.6)
     .gap(3.2).run(3.4).gap(3).run(8.5).salt(5, 1.2).letter(-1.5, 2.8)
     .gap(3).up(1).run(13).gate(3, 2.2).salt(8, 2.2)
-    .gap(3).down(1).run(3.4).gap(3).down(1).run(3.4).gap(3).down(1).run(12).salt(3.8, 1).salt(8.4, 1).letter(6.6, 1.4)
+    .gap(3).down(1).run(4).gap(3).down(1).run(4).gap(3).down(1).run(14.5).salt(4.2, 1).salt(10.4, 1).letter(7.8, 1.4)
     .gap(3).enter() },
   { name: 'El gato despierta', letters: 'PAS', build: l => l
     .run(17).tip(1, 9, '¡Que no te alcance la zarpa!')
@@ -129,12 +131,13 @@ const LEVELS = [
     .gap(2.7).run(6.4).gate(2.2, 1.8).gap(2.7).sink(2.6).gap(2.7).run(7.5)
     .gap(2.8).sink(2.5).gap(2.8).sink(2.5).letter(1.2, 3.2).gap(2.8).sink(2.5).gap(2.8).enter() },
   { name: 'Sello urgente', letters: 'LZX', build: l => l
-    .run(19).stamp(10.5, 2, 2.8, 0.1).tip(2, 8, 'El sello cae de golpe: mantén pulsado para frenar')
-    .gap(3).run(15).stamp(4, 2, 2.8, 0.3).stamp(9.6, 2, 2.8, 0.05).letter(7.8, 2.6)
+    .run(11.5).tip(1.5, 8.5, 'El sello cae de golpe: espera en el escalón y salta a tiempo')
+    .up(1.5).run(10).stamp(3.8, 2, 2.8, 0.84)
+    .gap(3).run(7.5).up(1.5).run(12.5).stamp(3.6, 2, 2.8, 0).letter(8.8, 2.9)
     .gap(1).lift(3.4, 4, 3.6).gap(0.6).up(4).run(9).check(1.4)
-    .gap(3).run(11).gate(2.6, 2).stamp(7, 2, 2.6, 0.4)
+    .gap(3).run(8).gate(2.6, 2).up(1.5).run(9).stamp(3.6, 2, 2.6, 0)
     .gap(2.4).lift(3.2, 2.2, 3).gap(2.4).lift(3.2, 2.2, 3, 0.5).gap(2.4).run(8).letter(-1.4, 4.2)
-    .down(2).run(14).salt(3, 1).stamp(6.6, 2, 2.6, 0).stamp(10.4, 2, 2.6, 0.5)
+    .down(2).run(9).salt(4.4, 1).up(1.5).run(15).stamp(3.6, 2, 2.6, 0).stamp(8.6, 2, 2.6, 0.5)
     .gap(3).run(6.5).letter(3.4, 3.9).gap(3).enter() },
   { name: '¡Corre, Caps!', letters: 'CVB', build: l => l
     .run(16)
@@ -166,7 +169,7 @@ const LEVELS = [
   { name: 'Pantalla completa', letters: '567', build: l => l
     .run(14).salt(9, 1.2)
     .gap(3).run(11).gate(2.8, 2.2).salt(7.4, 1.2).letter(8, 3.2)
-    .gap(1.4).eraser(2).gap(3.2).up(2.4).run(10).stamp(4.6, 2, 2.6, 0.2)
+    .gap(1.4).eraser(2).gap(3.2).up(2.4).run(10).stamp(4.6, 2, 2.6, 0.7)
     .gap(2.7).sink(2.6).gap(2.7).sink(2.6).gap(2.7).run(10).check(1.4)
     .key(2.2, 1.6, 2.6, 0.6).key(2.2, 1.6, 2.6, 0.3).key(2.2, 1.6, 2.6, 0).run(10).salt(4.4, 1.5).letter(5.1, 3.4)
     .gap(2.6).lift(3.2, 3, 3.4).gap(2.4).up(2.8).run(13).boost(5.4)
@@ -219,12 +222,24 @@ const LEVELS = [
     .gap(3).enter().cat(3.4) },
 ];
 
+// ---------------------------------------------------------------- before F1: his four moves, one at a time
+/** The number of the tutorial. It is not one of the levels: they keep theirs, and what was won in them stays. */
+export const TOUR = -1;
+const FIRST = { name: 'Primeros pasos', letters: 'CAPS', build: l => l
+  .run(12).lesson('tap', 8.8, 12)
+  .gap(1.8).run(12.5).letter(1.3, 1.4, 2).check(3.4).lesson('hold', 5.4, 12.5)
+  .up(3).run(24).letter(1.6, 1.4, 1.6).check(3.2).lesson('duck', 6.4, 11.5).gate(11.5, 3).letter(13, 0.55).check(19.4).lesson('dive', 20, 24)
+  .gap(1.4).eraser(2.4).run(18).gate(2.1, 2.6).letter(3.5, 0.55).check(9.6).lesson('free', 10.4, 18)
+  .gap(2.6).run(5).up(1.8).run(5.5).gap(2.8).down(0.8).enter() };
+
 /** Builds a level's world. The same number always gives the same world. */
 export function buildLevel(n, margin = 0) {
-  const def = LEVELS[n], l = new Layout(margin);
+  const def = n === TOUR ? FIRST : LEVELS[n], l = new Layout(margin);
   def.build(l);
-  const { solids, hazards, pads, letters, checks, tips, goal, chase } = l;
+  const { solids, hazards, pads, letters, checks, tips, lessons, goal, chase } = l;
   letters.forEach((p, i) => { p.ch = def.letters[i]; });
-  return index({ n, home: n === HOME, name: def.name, world: Math.floor(n / 4), solids, hazards, pads, letters, checks, tips, goal, chase, end: l.x });
+  return index({ n, home: n === HOME, tour: n === TOUR, name: def.name, world: Math.max(0, Math.floor(n / 4)), solids, hazards, pads, letters, checks, tips, lessons, goal, chase, end: l.x });
 }
 export const LEVEL_LIST = LEVELS.map((d, n) => ({ n, key: `F${n + 1}`, name: d.name, letters: d.letters, world: Math.floor(n / 4) }));
+/** What there is to say about a level, the tutorial included. */
+export const levelInfo = n => (n === TOUR ? { n, key: 'F0', name: FIRST.name, letters: FIRST.letters, world: 0 } : LEVEL_LIST[n]);

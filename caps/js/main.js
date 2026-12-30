@@ -1,10 +1,11 @@
 // The game: one button and a level for each function key. This file joins the rules (physics.js), the picture (scene.js, hero.js),
 // the sound and the menus, and keeps what has been won.
 import { TICK, EV, spawn, step, preview } from './physics.js';
-import { buildLevel, HOME, LEVEL_LIST, WORLDS } from './levels.js';
+import { buildLevel, levelInfo, HOME, LEVEL_LIST, TOUR, WORLDS } from './levels.js';
 import { Stage, groundAt } from './scene.js';
 import { Hero, loadCaps } from './hero.js';
 import { Title } from './title.js';
+import { Coach } from './tutorial.js';
 import { glyphSVG, lettering } from './glyphs.js';
 import * as sound from './sound.js';
 
@@ -13,10 +14,12 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 // ---------------------------------------------------------------- what is remembered
 const SAVE = 'caps.save';
-const save = { done: {}, opts: { music: true, fx: true, buzz: true, guide: true, keys: 'click' }, last: 0, over: false };
+const save = { done: {}, opts: { music: true, fx: true, buzz: true, guide: true, keys: 'click' }, last: 0, over: false, tour: false };
 try { const old = JSON.parse(localStorage.getItem(SAVE) || 'null'); if (old) { Object.assign(save, old, { opts: { ...save.opts, ...old.opts }, done: { ...old.done } }); } } catch { /* private window: it just will not remember */ }
 const keep = () => { try { localStorage.setItem(SAVE, JSON.stringify(save)); } catch { /* same */ } };
 const open = n => n === 0 || !!save.done[n - 1] || !!save.done[n];
+/** What the big button of the title opens: the tutorial, until it has been seen or skipped once. */
+const upNext = () => (save.tour ? nextLevel() : TOUR);
 const nextLevel = () => { const n = LEVEL_LIST.findIndex(l => !save.done[l.n]); return n < 0 ? LAST : n; };
 // up to the level where he gets home the lost keys are letters and numbers; after it, signs
 const LETTERS = LEVEL_LIST.slice(0, HOME + 1), SIGNS = LEVEL_LIST.slice(HOME + 1);
@@ -24,13 +27,13 @@ const rescued = list => list.reduce((n, l) => n + [1, 2, 4].filter(b => save.don
 const time = t => { const m = Math.floor(t / 60), s = t - m * 60; return m ? `${m}:${s.toFixed(1).padStart(4, '0')}` : `${s.toFixed(1)} s`; };
 
 // ---------------------------------------------------------------- the state of the game
-const game = { mode: 'load', n: 0, w: null, s: null, before: { x: 0, y: 0 }, acc: 0, mask: 0, fresh: 0, tries: 1, clock: 0, wait: 0, deadFor: 0, wonFor: 0, fallV: 0, fallY: 0, spot: null, tip: '', shown: -1, busy: false };
-let stage, hero, title = null;
+const game = { mode: 'load', n: 0, w: null, s: null, before: { x: 0, y: 0 }, acc: 0, mask: 0, fresh: 0, tries: 1, clock: 0, wait: 0, deadFor: 0, wonFor: 0, jolt: 0, fallV: 0, fallY: 0, spot: null, tip: '', shown: -1, busy: false };
+let stage, hero, title = null, coach = null;
 
 // ---------------------------------------------------------------- one button
 const held = new Set(), queue = [];
 const holding = () => held.size > 0;
-function press(id) { sound.unlock(); if (!held.size) { queue.push(true); if (game.mode === 'title' || game.mode === 'play') sound.play('press'); if (game.mode === 'title') { title?.press(true); $('titlehint').classList.toggle('off', (title?.jumps || 0) > 1); } } held.add(id); }
+function press(id) { sound.unlock(); if (!held.size) { queue.push(true); if (game.mode === 'title' || game.mode === 'play') { sound.play('press'); buzz(6); } if (game.mode === 'title') { title?.press(true); $('titlehint').classList.toggle('off', (title?.jumps || 0) > 1); } } held.add(id); }
 function release(id) { if (held.delete(id) && !held.size) { queue.push(false); if (game.mode === 'title' || game.mode === 'play') sound.play('up'); if (game.mode === 'title') title?.press(false); } }
 function letGo() { if (held.size) { held.clear(); queue.push(false); title?.press(false); } }
 const onControl = e => e.target.closest?.('button, input, label, .plate, .panel');
@@ -83,24 +86,25 @@ function toTitle() {
 }
 function start(n, from = {}) {
   curtain(() => {
-    title = null; game.n = n; game.w = buildLevel(n); stage.load(game.w); save.last = n; keep();
-    Object.assign(game, { mode: 'play', mask: from.mask || 0, fresh: 0, tries: from.tries || 1, clock: from.clock || 0, tip: '', shown: -1 }); begin(from.check || 0, 1.05);
-    show('hud'); hud(); $('bar').querySelector('u').hidden = !game.w.chase; const l = LEVEL_LIST[n]; $('name').innerHTML = `<b class="fkey">${l.key}</b>${lettering(l.name, { weight: 2.5 })}`; $('name').classList.add('on'); clearTimeout(game.nameOff); game.nameOff = setTimeout(() => $('name').classList.remove('on'), 2100);
+    title = null; coach?.end(); game.n = n; game.w = buildLevel(n); coach = n === TOUR ? new Coach(game.w, noise) : null; $('hud').classList.toggle('tour', !!coach); $('skip').hidden = !coach; stage.load(game.w); save.last = n; keep();
+    Object.assign(game, { mode: 'play', mask: from.mask || 0, fresh: 0, tries: from.tries || 1, clock: from.clock || 0, tip: null, shown: -1 }); begin(from.check || 0, 1.05);
+    show('hud'); hud(); $('bar').querySelector('u').hidden = !game.w.chase; const l = levelInfo(n); $('name').innerHTML = `<b class="fkey">${l.key}</b>${lettering(l.name, { weight: 2.5 })}`; named(true); stage.post.veil = 1; clearTimeout(game.nameOff); game.nameOff = setTimeout(named, 2100, false);
     sound.music(game.w.chase ? 'cat' : WORLDS[game.w.world].id); sound.duckMusic(false); document.activeElement?.blur();
   });
 }
+const named = on => $('name').classList.toggle('on', on);
 const go = n => { sound.play('tap'); start(n); };
 /** Puts Caps at a checkpoint. */
 function begin(check, pause) {
-  const s = game.s = spawn(game.w, check, game.mask); game.before.x = s.x; game.before.y = s.y; game.acc = 0; game.wait = pause; game.deadFor = 0; game.wonFor = 0; game.fallY = 0; game.spot = null; queue.length = 0;
-  stage.zoom = 1; stage.reset(s); stage.cat?.reset(s); stage.aim(0, s.x, s.y, true, true); hero.appear();
+  const s = game.s = spawn(game.w, check, game.mask); game.before.x = s.x; game.before.y = s.y; game.acc = 0; game.wait = pause; game.deadFor = 0; game.wonFor = 0; game.jolt = 0; game.fallY = 0; game.spot = null; queue.length = 0;
+  stage.zoom = 1; stage.reset(s); stage.cat?.reset(s); stage.aim(0, s.x, s.y, true, true); hero.appear(); coach?.back(s.x);
 }
 function respawn(byHand) { if (game.s?.won || game.busy) return; if (byHand && game.s.dead) return; const c = game.s.check; game.mask = game.s.mask; game.tries++; curtain(() => { if (game.mode === 'play') begin(c, 0.32); }); }
 function escape() {
   if (game.busy) return;
   if (game.mode === 'play') pause(); else if (game.mode === 'pause') resume(); else if (game.mode === 'map') { sound.play('back'); toTitle(); } else if (game.mode === 'set') { sound.play('back'); game.mode = 'title'; show('title'); }
 }
-function pause() { if (game.s.won) return; letGo(); game.mode = 'pause'; sound.play('back'); sound.duckMusic(true); card('Pausa', toggles(), [['Seguir', resume, 'big coral'], ['Reiniciar nivel', () => go(game.n)], ['Niveles', toMap]]); }
+function pause() { if (game.s.won) return; letGo(); coach?.end(); game.mode = 'pause'; sound.play('back'); sound.duckMusic(true); card('Pausa', toggles(), [['Seguir', resume, 'big coral'], [coach ? 'Desde el principio' : 'Reiniciar nivel', () => go(game.n)], ['Niveles', toMap]]); }
 function resume() { sound.play('tap'); sound.duckMusic(false); game.mode = 'play'; show('hud'); document.activeElement?.blur(); if (!game.s.dead) game.wait = Math.max(game.wait, 0.35); }
 function settings() { game.mode = 'set'; card('Ajustes', toggles(), [['Listo', () => { sound.play('back'); game.mode = 'title'; show('title'); }, 'big coral']]); }
 
@@ -125,7 +129,15 @@ function toggles() {
   pick.onchange = e => { save.opts.keys = e.target.value; keep(); sound.setKeys(save.opts.keys); sound.play('sample'); buzz(12); }; box.append(pick);
   return box;
 }
+/** The end of the tutorial: his four moves, each one beside the key that was won with it. */
+const MOVES = ['Toca y suelta: salto corto', 'Carga y suelta: salto alto', 'Mantén: se agacha', 'En el aire, mantén: cae antes'];
+function learnt() {
+  save.tour = true; keep(); const n = nextLevel(), box = document.createElement('div'); box.style.display = 'contents';
+  box.innerHTML = `<ul class="moves">${game.w.letters.map((l, i) => `<li><span class="slot ${game.s.mask & (1 << i) ? 'got' : ''}">${glyphSVG(l.ch, { weight: 2.3 })}</span>${MOVES[i]}</li>`).join('')}</ul>`;
+  game.mode = 'card'; sound.music(WORLDS[game.w.world].id); sound.duckMusic(true); card('¡Listo!', box, [[`Empezar ${levelInfo(n).key}`, () => go(n), 'big coral'], ['Repetir', () => go(TOUR)], ['Niveles', toMap]]); game.spot = freeSpot();
+}
 function result() {
+  if (coach) return learnt();
   const l = LEVEL_LIST[game.n], s = game.s, old = save.done[game.n], best = old ? Math.min(old.time, game.clock) : game.clock, record = old && game.clock < old.time;
   save.done[game.n] = { time: best, mask: (old?.mask || 0) | s.mask }; const home = game.n === HOME, last = game.n === LAST; if (home) save.over = true; keep();
   const box = document.createElement('div'); box.style.display = 'contents';
@@ -141,9 +153,9 @@ function result() {
 const BOARD = ['¡!¿?+-=*#%/@', '1234567890', 'QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'];
 function toMap() { sound.play('tap'); const open = () => { game.mode = 'map'; drawMap(); show('map'); $('map').scrollTop = 0; showNext(); }; if (game.mode === 'title') open(); else curtain(() => { open(); sound.duckMusic(true); }); }
 function drawMap() {
-  const have = new Set(), next = nextLevel(), whole = !missing(LETTERS); for (const l of LEVEL_LIST) [...l.letters].forEach((c, i) => { if (save.done[l.n]?.mask & (1 << i)) have.add(c); });
+  const have = new Set(), next = upNext(), whole = !missing(LETTERS); for (const l of LEVEL_LIST) [...l.letters].forEach((c, i) => { if (save.done[l.n]?.mask & (1 << i)) have.add(c); });
   $('maptitle').innerHTML = lettering('Niveles', { weight: 2.4 }); $('count').textContent = `${rescued(LEVEL_LIST)} de ${LEVEL_LIST.length * 3} teclas rescatadas`;
-  $('worlds').innerHTML = WORLDS.map((w, i) => `<section><h3>${w.name}</h3><div>${LEVEL_LIST.filter(l => l.world === i).map(l => `<button class="key level w${i} ${l.n === next && open(l.n) ? 'next' : ''}" data-n="${l.n}" ${open(l.n) ? '' : 'disabled'} aria-label="${l.key}, ${l.name}${open(l.n) ? '' : ', cerrado'}">${l.key}<span>${[0, 1, 2].map(k => `<i class="${save.done[l.n]?.mask & (1 << k) ? 'got' : ''}"></i>`).join('')}</span></button>`).join('')}</div></section>`).join('');
+  $('worlds').innerHTML = `<button class="key first ${next === TOUR ? 'next' : ''}" data-n="${TOUR}"><b class="fkey">F0</b>Primeros pasos<small>${save.tour ? 'Repasa los cuatro movimientos' : 'Aprende los cuatro movimientos'}</small></button>` + WORLDS.map((w, i) => `<section><h3>${w.name}</h3><div>${LEVEL_LIST.filter(l => l.world === i).map(l => `<button class="key level w${i} ${l.n === next && open(l.n) ? 'next' : ''}" data-n="${l.n}" ${open(l.n) ? '' : 'disabled'} aria-label="${l.key}, ${l.name}${open(l.n) ? '' : ', cerrado'}">${l.key}<span>${[0, 1, 2].map(k => `<i class="${save.done[l.n]?.mask & (1 << k) ? 'got' : ''}"></i>`).join('')}</span></button>`).join('')}</div></section>`).join('');
   // the signs have a row of their own, of smaller keys; data-key is the note each one gives
   $('board').innerHTML = BOARD.map((row, r) => { const list = [...row], signs = r === 0; if (r === 3 && whole) list.push('Ñ'); const pad = signs ? 0 : (20 - list.length * 2) / 2; return `<div${signs ? ' class="signs"' : ''}>${list.map((c, i) => `${have.has(c) || c === 'Ñ' ? `<button class="${c === 'Ñ' ? 'enye' : ''}" data-key="${signs ? 8 + i : (4 - r) * 3 + i}" aria-label="${c}"` : '<span'}${i === 0 && pad ? ` style="grid-column:${pad + 1} / span 2"` : ''}>${glyphSVG(c, { weight: 1.9 })}</${have.has(c) || c === 'Ñ' ? 'button' : 'span'}>`).join('')}</div>`; }).join('');
   $('board').classList.toggle('lit', !missing(SIGNS));
@@ -156,7 +168,8 @@ $('board').onpointerdown = e => { const i = keyOf(e); if (i < 0) return; sound.u
 $('board').onclick = e => { const i = keyOf(e); if (i < 0 || e.detail) return; sound.unlock(); pluck(i); setTimeout(pluck, 90, i, true); };      // Enter or the space bar: no finger
 for (const t of ['pointerup', 'pointercancel']) addEventListener(t, lift);
 $('mapback').onclick = () => escape();
-$('go').onclick = () => { sound.unlock(); go(nextLevel()); };
+$('go').onclick = () => { sound.unlock(); go(upNext()); };
+$('skip').onclick = () => { save.tour = true; keep(); go(nextLevel()); };
 $('tomap').onclick = toMap; $('toset').onclick = () => { sound.play('tap'); settings(); }; $('pause').onclick = () => escape();
 
 // ---------------------------------------------------------------- while playing
@@ -182,22 +195,23 @@ function happen(s) {
   if (e & EV.CHECK) sound.play('check');
   if (e & EV.BOOST) { sound.play('boost'); buzz(20); }
   if (e & EV.SINK) sound.play('sink');
-  if (e & EV.FAIL) { sound.play(s.dead === 'cat' ? 'paw' : 'fail'); if (s.dead === 'salt') sound.play('fizz'); buzz(40); game.fallV = Math.min(0, s.vy); }
+  if (e & EV.FAIL) { sound.play(s.dead === 'cat' ? 'paw' : 'fail'); if (s.dead === 'salt') sound.play('fizz'); buzz(40); game.fallV = Math.min(0, s.vy); game.jolt = s.dead === 'fall' ? 0 : 0.075; }
   if (e & EV.WIN) { const home = game.w.home; sound.music(null); sound.play(home ? 'home' : 'win'); buzz([20, 60, 20, 60, 40]); stage.goal.push(); stage.ripple(s.x, home); hero.cheer(); }
 }
 function play(dt) {
-  const s = game.s, w = game.w; let a = 1;
+  const s = game.s, w = game.w, pace = coach ? coach.update(dt, s, holding()) : 1, real = dt; let a = 1;
+  if (game.jolt > 0) { game.jolt -= dt; dt *= 0.05; } else if (s.won && game.wonFor < 0.2 && !calm.matches) dt *= 0.4;      // a blow holds the picture for a moment, and so does getting there
   if (game.wait > 0) { game.wait -= dt; if (queue.length && queue[0]) game.wait = 0; else queue.length = 0; }
   else if (!s.dead && !s.won) {
-    game.acc += dt; game.clock += dt;
+    game.acc += dt * pace; game.clock += dt * pace; if (coach && queue.length) game.acc = Math.max(game.acc, TICK);      // time may be standing still: the finger always counts
     while (game.acc >= TICK) {
-      game.acc -= TICK; game.before.x = s.x; game.before.y = s.y; const hold = queue.length ? queue.shift() : holding(); step(w, s, hold);
-      if (s.ev) { happen(s); stage.event(s, s.x, s.y); } if (s.dead || s.won) break;
+      game.acc -= TICK; game.before.x = s.x; game.before.y = s.y; const hold = queue.length ? queue.shift() : holding(); step(w, s, coach ? coach.button(s, hold) : hold);
+      if (s.ev) { happen(s); coach?.event(s); stage.event(s, s.x, s.y); } if (s.dead || s.won) break;
     }
     a = s.dead || s.won ? 1 : game.acc / TICK;
   }
   let x = game.before.x + (s.x - game.before.x) * a, y = game.before.y + (s.y - game.before.y) * a; const tick = s.tick + a - 1 + (game.deadFor + game.wonFor) / TICK, pose = { vx: s.vx, vy: s.vy, ground: s.ground >= 0, hold: s.hold, charge: s.charge, crouched: s.crouched, roofed: s.roofed, climb: s.climb, boost: s.boost, dead: s.dead, deadFor: game.deadFor };
-  if (game.wait > 0) pose.vx = 0;
+  if (game.wait > 0) pose.vx = 0; if (pace < 1) { pose.vx *= pace; dt *= 0.15 + 0.85 * pace; }      // from here on, everything that moves by itself goes at the world's pace
   if (s.dead) {
     game.deadFor += dt; if (s.dead === 'fall') { game.fallV -= 30 * dt; game.fallY += game.fallV * dt; y += game.fallY; pose.vy = game.fallV; } else if (s.dead !== 'cat') { game.fallV -= 40 * dt; game.fallY += game.fallV * dt; y = Math.max(groundAt(w, x), y + game.fallY); pose.vy = 0; }
     if (game.deadFor > (s.dead === 'fall' ? 0.42 : 0.72)) respawn();
@@ -209,26 +223,37 @@ function play(dt) {
   }
   const seek = w.letters.find((l, i) => !(s.mask & (1 << i)) && l.x > x - 0.5 && l.x < x + 6); if (seek && !s.dead) pose.lookAt = { x: 0.8, y: Math.max(-1, Math.min(1, (seek.y - y - 1) / 2.5)) };
   hero.update(dt, { x, y, ...pose }); stage.guide.set(save.opts.guide && s.hold && s.ground >= 0 && !s.roofed && !s.dead && !s.won ? preview(w, s) : null, dt);
-  stage.update(dt, s, x, y, tick); stage.aim(dt, x, s.dead === 'fall' ? stage.focus.y : s.won ? s.y : y, s.ground >= 0 || s.climb); if (game.spot) stage.slide(dt, x, s.y + 0.6, game.spot);
+  stage.update(dt, s, x, y, tick); stage.aim(real, x, s.dead === 'fall' ? stage.focus.y : s.won ? s.y : y, s.ground >= 0 || s.climb, false, s.boost > 0 && !s.dead && !s.won); if (game.spot) stage.slide(dt, x, s.y + 0.6, game.spot);
   const part = Math.max(0, Math.min(1, s.x / w.goal.x)), px = Math.round(part * 1000); if (px !== game.shown) { game.shown = px; $('bar').querySelector('i').style.width = `calc(${part * 100}% - 6px)`; $('bar').querySelector('b').style.left = `${part * 100}%`; if (px % 50 === 0) $('bar').setAttribute('aria-valuenow', Math.round(part * 100)); }
   if (w.chase) $('bar').querySelector('u').style.left = `calc(${part * 100}% - ${(9 + 17 * Math.max(0, Math.min(1, (s.x - s.paw - 0.5) / 5.9))).toFixed(1)}px)`;
   tips(s.x);
 }
 
 // ---------------------------------------------------------------- frames
-let then = 0, slow = 0, frames = 0, ratio = Math.min(2, devicePixelRatio || 1);
+let then = 0, ratio = 1;
+/**
+ * From the best picture to the lightest: how much is done to it (see post.js) and how many points per pixel. If the device cannot keep up it goes
+ * down a step, and if three steps change nothing it is not the picture: the device wants few frames (to save battery, say), so it goes back up.
+ */
+const STEPS = [[3, 2], [2, 2], [2, 1.6], [1, 1.6], [1, 1.25], [0, 1.25], [0, 1]], today = new Date().toDateString(), pace = { step: 0, gaps: [], from: null, fixed: false };
+function setStep(i) { pace.step = Math.max(0, Math.min(STEPS.length - 1, i)); pace.gaps.length = 0; const [tier, points] = STEPS[pace.step]; stage.post.setTier(tier); ratio = Math.min(points, devicePixelRatio || 1); size(); }
+function judge(gap) {
+  if (pace.fixed || gap > 0.2 || pace.gaps.push(gap) < 80) return; const mid = pace.gaps.sort((a, b) => a - b)[40], from = pace.from; pace.gaps.length = 0;
+  if (mid < 0.0215) { if (from) { pace.from = null; save.draw = { step: pace.step, day: today }; keep(); } return; }
+  if (from && pace.step - from.step >= 3 && mid > from.mid * 0.88) { pace.fixed = true; setStep(from.step); save.draw = { step: from.step, day: today, fixed: true }; keep(); return; }
+  if (pace.step === STEPS.length - 1) { pace.fixed = true; save.draw = { step: pace.step, day: today }; keep(); return; }
+  if (!from) pace.from = { step: pace.step, mid }; setStep(pace.step + 1);
+}
 function size() { stage.resize(innerWidth, innerHeight, ratio); room(); if (game.spot) game.spot = freeSpot(); if (game.s) stage.aim(0, game.s.x, game.s.y, true, true); }
 function frame(now) {
   requestAnimationFrame(frame); const gap = (now - then) / 1000; then = now; if (document.hidden) return; const dt = Math.min(0.05, Math.max(0, gap));
-  pads(); if (!stage.paused) draw(dt);
-  // if this device cannot keep up, draw fewer pixels
-  if (gap < 0.2) { slow += gap; if (++frames === 100) { if (slow / frames > 0.0225 && ratio > 1) { ratio = Math.max(1, ratio - 0.35); size(); } frames = slow = 0; } }
+  pads(); if (!stage.paused) { draw(dt); judge(gap); }
 }
 function draw(dt) {
   if (game.mode === 'title' || ((game.mode === 'map' || game.mode === 'set') && title)) title?.update(dt, hero);
   else if (game.mode === 'play') play(dt);
   else if (game.mode === 'card') play(dt);
-  stage.render();
+  const post = stage.post; post.calm = coach ? coach.calm : 0; post.veil += (($('name').classList.contains('on') && !title ? 1 : 0) - post.veil) * (1 - Math.exp(-dt * 6)); stage.render();
 }
 
 async function boot(data = {}) {
@@ -238,12 +263,13 @@ async function boot(data = {}) {
     const model = loadCaps(); done(85); hero = new Hero(model); stage.scene.add(hero.root);
   } catch (err) { console.error(err); $('load').querySelector('p').textContent = 'No se ha podido abrir el juego. Hace falta un navegador con 3D (WebGL).'; return; }
   for (const k of ['music', 'fx']) sound.setSound(k, save.opts[k]); sound.setKeys(save.opts.keys);
-  size(); addEventListener('resize', size); done(100);
-  if (Number.isInteger(data.n) && data.n >= 0 && data.n <= LAST) { game.mode = 'title'; start(data.n, data); } else toTitle();
+  const was = save.draw, first = matchMedia('(pointer: coarse)').matches ? 1 : 0; pace.fixed = !!was?.fixed && was.day === today;
+  setStep(was ? Math.max(first, was.step - (was.day === today ? 0 : 1)) : first); addEventListener('resize', size); done(100);      // another day it tries a step better
+  if (Number.isInteger(data.n) && data.n >= TOUR && data.n <= LAST) { game.mode = 'title'; start(data.n, data); } else toTitle();
   // one picture even if the page opens out of sight, where frames do not run: with Caps full size, since he only pops in once they do
   await wait(260); hero.size.set(1); draw(0.016);
   document.body.classList.remove('loading'); setTimeout(() => $('load')?.remove(), 700); requestAnimationFrame(t => { then = t; hero.size.set(0.05); frame(t); });
-  if (location.hash === '#debug') window.caps = { game, stage, hero, save, start, step, spawn, play, draw, begin, happen, get title() { return title; }, queue, held };
+  if (location.hash === '#debug') window.caps = { game, pace, setStep, stage, hero, save, start, step, spawn, play, draw, begin, happen, get title() { return title; }, queue, held, get coach() { return coach; } };
 }
 const hot = window.claude?.hot;
 hot?.snapshot?.(() => (game.mode === 'play' || game.mode === 'pause' ? { n: game.n, check: game.s.check, mask: game.s.mask, tries: game.tries, clock: game.clock } : {}));

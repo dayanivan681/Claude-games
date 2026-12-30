@@ -7,7 +7,7 @@ import { index, TICK, TUNE } from './physics.js';
 import { PLACES, BOOKS, standingBook, lyingBook, plant } from './scene.js';
 import { glowSprite, stencil } from './fx.js';
 
-const WOOD = ['#a4674a', '#cf9058', '#e0c4a2', '#b8703f'], KEY = '#4d6c91', UNDER = 3.0, BIG = 1.32, TALL = 1.2 * BIG;
+const WOOD = ['#a4674a', '#cf9058', '#b5806a', '#b8703f'], KEY = '#4d6c91', UNDER = 3.0, BIG = 1.32, TALL = 1.2 * BIG;
 
 export class Title {
   constructor(stage, world, noise) {
@@ -30,7 +30,7 @@ export class Title {
       cap.material.onBeforeCompile = gloss.onBeforeCompile; cap.material.color.set(KEY); mark.scale.setScalar(1.2); mark.renderOrder = 2; mark.position.y = 0.556; g.add(cap, mark); g.rotation.x = Math.PI / 2; g.position.set(x, UNDER + 1.02, -0.05); halo.position.set(x, UNDER + 1.02, 0.9); stage.level.add(g, halo);
       return { g, cap, halo, x, on: false, push: 0, v: 0, k: 0 };
     });
-    stage.finish(kit);
+    stage.finish(kit); stage.warm();
   }
   press(on) { if (on === this.hold) return; this.hold = on; if (on) this.charge = 0; else if (this.ground) { this.vy = Math.sqrt(2 * TUNE.gravity * (TUNE.hopLow + (TUNE.hopHigh - TUNE.hopLow) * this.charge)); this.ground = false; this.jumps++; this.power = this.charge; this.stage.flash = 1; this.hero.jumped(this.charge); this.noise('jump', this.charge); } }
   update(dt, hero) {
@@ -38,7 +38,7 @@ export class Title {
     while (this.acc > TICK) {
       this.acc -= TICK; if (this.hold) this.charge = Math.min(1, this.charge + TICK / TUNE.charge);
       this.stop -= TICK; if (this.stop < -5) this.stop = 1 + Math.random() * 1.6;
-      const want = this.hold || (this.stop > 0 && this.ground) ? 0 : 1.7 * this.dir; this.vx += Math.max(-12 * TICK, Math.min(12 * TICK, want - this.vx)); this.x += this.vx * TICK;
+      const want = this.stop > 0 && this.ground && !this.hold ? 0 : 1.7 * this.dir; this.vx += Math.max(-12 * TICK, Math.min(12 * TICK, want - this.vx)); this.x += this.vx * TICK;
       if (this.x > 3.1) this.dir = -1; if (this.x < -3.1) this.dir = 1;
       if (!this.ground) {
         this.vy -= TUNE.gravity * TICK; this.y += this.vy * TICK;
@@ -51,7 +51,7 @@ export class Title {
       k.k += ((k.on ? 1 : 0) - k.k) * Math.min(1, dt * 10); k.g.position.y = UNDER + 1.02 + k.push; k.g.position.z = -0.05 - Math.max(0, k.push) * 0.7 + 0; k.halo.material.opacity = k.k * 0.42;
       k.cap.material.color.set(KEY).lerp(C.set('#ee7a5f'), k.k); k.cap.material.emissive.set('#ee7a5f'); k.cap.material.emissiveIntensity = k.k * 0.22;
     });
-    hero.update(dt, { x: this.x, y: this.y, vx: Math.abs(this.vx), vy: this.vy, ground: this.ground, hold: this.hold, charge: this.charge, crouched: this.hold, yaw: this.dir * (this.stop > 0 || this.hold ? 0.42 : 0.95), dead: '' });
+    hero.update(dt, { x: this.x, y: this.y, vx: Math.abs(this.vx), vy: this.vy, ground: this.ground, hold: this.hold, charge: this.charge, crouched: this.hold, yaw: this.dir * (this.stop > 0 && !this.hold ? 0.42 : 0.95), dead: '' });
     const s = { ground: this.ground ? 0 : -1, dead: '', sink: [], paw: -1e9, y: this.y, lit: this.jumps % 2 }; stage.update(dt, s, this.x, this.y, 0);
     // the sign and the shelf (7 units) go in what the buttons leave free: `room` is how much of the height that is
     const sway = stage.still ? 0 : Math.sin(stage.time * 0.35), zoom = Math.max(stage.tall ? 0.79 : 0.88, 7 / (this.room - 0.09) / stage.high); stage.frameOn(0, (this.room - 0.55) * stage.high * zoom - 1.7, zoom, sway); hero.root.scale.setScalar(BIG);

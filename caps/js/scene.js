@@ -1,55 +1,44 @@
 // Everything you see around Caps: the places (a bookshelf at night, a desk at midnight, a keyboard at dawn, and the
 // workshop, which has its own file, shop.js), the things that move, the camera and the light. The rules live in physics.js; this file only draws them.
 import * as THREE from '../vendor/three.module.min.js';
-import { Mesher, Slices, KeyField, random, shade, matte, gloss, glow, letter, setAbyss, abyss, sunk } from './kit.js';
-import { Bits, Guide, Trail, Motes, glowSprite, glowDisc, beam, footShadow } from './fx.js';
+import { Mesher, Slices, KeyField, random, rgb, shade, made, matte, gloss, glow, beyond, letter, cutout } from './kit.js';
+import { surface, shared, skinned, setAbyss } from './surface.js';
+import { LOOKS, studio } from './look.js';
+import { Post } from './post.js';
+import { Bits, Puffs, Guide, Trail, Motes, glowSprite, glowDisc, beam, fairy, footShadow, clock } from './fx.js';
 import { shopBlock, shopRoof, shopPlace, spools, lamp, door, shine } from './shop.js';
 import { liftOffset, stampOffset, sinkOffset, isOff, TICK, TUNE, EV, floorAt } from './physics.js';
 
-const PAPER = '#f0e4cc', IVORY = '#f4ecd8', KEY = '#4d6c91', CORAL = '#ee7a5f', MINT = '#8ed1b9', DARK = '#2c3642';
+const PAPER = made('pages', '#f0e4cc'), LABEL = '#f0e4cd', IVORY = '#f4ecd8', KEY = '#4d6c91', CORAL = '#ee7a5f', MINT = '#8ed1b9', DARK = '#2c3642';
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v)), mix = (a, b, k) => a + (b - a) * k;
 const follow = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 
-export const LOOKS = [
-  { // La repisa: a burgundy room at night, warm lamp in front and moonlight behind
-    sky: ['#7a3049', '#4d1f35', '#2a1020'], fog: '#4a1d33', deep: '#1c0a15', near: 5, far: 44,
-    sun: '#ffe9d2', power: 3.3, from: [-7, 13, 10], above: '#ffe0d2', below: '#8a4a62', fill: 2.3, rim: '#a9c2ff', rimPower: 2, dust: '#ffd9b5', trail: '#a7ecd2',
-  },
-  { // El escritorio: the blue hour on the desk, under a lamp
-    sky: ['#4a6a9c', '#34507f', '#22365c'], fog: '#3a5686', deep: '#17243f', near: 5, far: 46,
-    sun: '#fff2dc', power: 3.3, from: [-5, 14, 9], above: '#dde8ff', below: '#6d7c9e', fill: 2.3, rim: '#ffc9a3', rimPower: 1.8, dust: '#fff1cf', trail: '#a7ecd2',
-  },
-  { // El teclado: the keys at dawn
-    sky: ['#f6a88f', '#fbc6a0', '#ffe0b8'], fog: '#fbc4a4', deep: '#f3a78f', near: 7, far: 58,
-    sun: '#fff3e0', power: 3.2, from: [-8, 12, 8], above: '#fff2e8', below: '#e8a894', fill: 2.5, rim: '#ffd0a0', rimPower: 1.6, dust: '#ffffff', trail: '#c4f5e2',
-  },
-  { // El taller: teal walls late at night; the light from behind is that of the keys that are on
-    sky: ['#1f6066', '#164950', '#0d2c35'], fog: '#1d5a64', deep: '#081a22', near: 1.5, far: 29,
-    sun: '#ffe9cb', power: 3.2, from: [-6, 13, 10], above: '#d8f3ec', below: '#4d7476', fill: 2, rim: '#ffc67a', rimPower: 2.4, dust: '#ffe6b4', trail: '#a7ecd2',
-  },
-];
 export const BOOKS = ['#b8513e', '#dba24b', '#e9d5ae', '#3b6075', '#94405a', '#c98560', '#6d5b84', '#8a9a5e', '#d06f5a', '#50465f'];
-const NOTES = ['#f5d77a', '#f3a48f', '#f0e4cc', '#e98a72', '#f7e6b4', '#c9b6d8'];
+const NOTES = ['#f5d77a', '#f3a48f', '#f0e4cd', '#e98a72', '#f7e6b4', '#c9b6d8'];
+made('cover', ...BOOKS); made('card', ...NOTES, '#c89a72', '#b9785c', '#8895b3', '#d9ae86'); made('metal', '#c8d2de');
 const ROWS = ['ZXCVBNM', 'ASDFGHJKLÑ', 'QWERTYUIOP', '1234567890'], SIGNS = ['¡!¿?', '+-=*', '#%/@', '¿?¡!'];
 
 /** A crystal of salt glitters a little by itself, so that it reads as danger in any light. */
-const crystal = sunk(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.18, emissive: '#9fc4ee', emissiveIntensity: 0.3 }));
+const crystal = surface(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.18, emissive: '#9fc4ee', emissiveIntensity: 0.3 }));
 
 const SPOT = new THREE.Vector3();
 export class Stage {
   constructor(canvas) {
-    const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: location.hash === '#debug' });
-    r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 1.06;
+    const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: location.hash === '#debug' });
+    r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; this.post = new Post(r);
     this.scene = new THREE.Scene(); this.scene.fog = new THREE.Fog('#000', 10, 60);
     this.camera = new THREE.PerspectiveCamera(34, 1, 1, 160);
     this.hemi = new THREE.HemisphereLight('#fff', '#888', 1); this.sun = new THREE.DirectionalLight('#fff', 2.5); this.rim = new THREE.DirectionalLight('#fff', 1);
-    this.sun.castShadow = true; this.sun.shadow.mapSize.set(1536, 1536); this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.03; this.sun.shadow.radius = 3;
+    this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -0.0005; this.sun.shadow.normalBias = 0.035; this.sun.shadow.radius = 13;
     this.scene.add(this.hemi, this.sun, this.sun.target, this.rim, this.rim.target);
-    this.bits = new Bits(); this.guide = new Guide(); this.trail = new Trail('#a7ecd2'); this.motes = new Motes(); this.foot = footShadow();
-    this.scene.add(this.bits.mesh, this.guide.mesh, this.trail.mesh, this.motes.mesh, this.foot);
+    this.bits = new Bits(); this.puffs = new Puffs(); this.guide = new Guide(); this.trail = new Trail('#a7ecd2'); this.motes = new Motes(); this.foot = footShadow();
+    this.scene.add(this.bits.mesh, this.puffs.mesh, this.guide.mesh, this.trail.mesh, this.motes.mesh, this.foot);
     this.world = null; this.level = new THREE.Group(); this.scene.add(this.level);
     this.focus = { x: 0, y: 0, ground: 0 }; this.thud = 0; this.rolled = 0; this.power = [1, 0]; this.flash = 0; this.shake = 0; this.zoom = 1; this.time = 0; this.size = [1, 1];
+    this.sag = 0; this.sagging = 0; this.rush = 0; this.pain = 0; this.glare = null; this.front = null; this.ray = new THREE.Vector3();
     this.skies = LOOKS.map(l => skyTexture(l.sky)); this.still = false;
+    // a phone may take the graphics away from a page that is not seen: what was drawn once has to be drawn again
+    canvas.addEventListener('webglcontextrestored', () => { for (const l of LOOKS) l.env = null; this.post.free(); if (this.look) this.dress(this.look); });
   }
 
   // ------------------------------------------------------------------ size and camera
@@ -67,17 +56,20 @@ export class Stage {
   fogRange() { if (this.look) { this.scene.fog.near = this.dist + this.look.near; this.scene.fog.far = this.dist + this.look.far; } }
 
   /** Puts the camera where it should be at once (true) or lets it glide there. */
-  aim(dt, x, y, ground, now = false) {
+  aim(dt, x, y, ground, now = false, fast = false) {
     const f = this.focus, lead = this.lead, rise = this.tall ? 2.1 : 1.35;
-    if (now) { f.x = x; f.y = f.ground = y; } else {
+    if (now) { f.x = x; f.y = f.ground = y; this.sag = this.sagging = this.rush = 0; } else {
+      // it gives a little when he lands, opens up when he is thrown forward, and breathes
+      for (let i = 0; i < 4; i++) { this.sagging += (-this.sag * 300 - this.sagging * 21) * dt / 4; this.sag += this.sagging * dt / 4; } this.rush = follow(this.rush, fast && !this.still ? 1 : 0, fast ? 7 : 2.2, dt);
       f.x = follow(f.x, x, 14, dt);
       if (ground) f.ground = y; else if (y < f.ground) f.ground = y; else if (y > f.ground + this.high * 0.4) f.ground = y - this.high * 0.4;
       f.y = follow(f.y, f.ground, y < f.y - 0.4 ? 7 : 3.6, dt);
     }
-    this.shake = Math.max(0, this.shake - dt * 3.2); const s = this.still ? 0 : this.shake * this.shake * 0.35, t = this.time * 38;
-    const d = this.dist * this.zoom, pitch = this.tall ? 0.33 : 0.3, tx = f.x + lead * this.zoom, ty = f.y + rise;
-    this.camera.position.set(tx - 0.045 * d + Math.sin(t) * s, ty + Math.sin(pitch) * d + Math.cos(t * 1.3) * s, Math.cos(pitch) * d); this.camera.lookAt(tx + Math.sin(t) * s, ty, 0);
-    this.lightAt(tx, ty); abyss.uAbyssY.value = f.y - (this.tall ? 4.2 : 3.2);
+    this.shake = Math.max(0, this.shake - dt * 3.2); const s = this.still ? 0 : this.shake * this.shake * 0.35, t = this.time * 38, sway = this.still ? 0 : 1;
+    const d = this.dist * this.zoom * (1 + 0.07 * this.rush), pitch = this.tall ? 0.33 : 0.3, tx = f.x + lead * this.zoom, ty = f.y + rise + this.sag * sway;
+    this.camera.position.set(tx - 0.045 * d + Math.sin(t) * s + Math.sin(this.time * 0.43) * 0.22 * sway, ty + Math.sin(pitch) * d + Math.cos(t * 1.3) * s + Math.sin(this.time * 0.31) * 0.16 * sway, Math.cos(pitch) * d); this.camera.lookAt(tx + Math.sin(t) * s, ty, 0); if (s) this.camera.rotateZ(Math.sin(t * 0.7) * s * 0.03);
+    if (this.front) this.front.position.y = f.y + (this.tall ? -6.1 : -2.3);
+    this.lightAt(tx, ty); shared.uDeep.value.set(f.y - this.look.sink[0], this.look.sink[1]); this.light(x, y + 0.6, dt, now);
   }
   /** Slides the whole picture, little by little, until the point (x, y) of the level is seen at `spot`: how far across the screen and how far down, from 0 to 1. */
   slide(dt, x, y, spot) {
@@ -87,7 +79,12 @@ export class Stage {
   /** A fixed view, for the title: centred on (x, y). */
   frameOn(x, y, zoom, sway = 0) {
     const d = this.dist * zoom, pitch = this.tall ? 0.26 : 0.2; this.focus.x = x; this.focus.y = this.focus.ground = y - 1.2;
-    this.camera.position.set(x + sway * d * 0.06, y + Math.sin(pitch) * d, Math.cos(pitch) * d); this.camera.lookAt(x, y, 0); this.lightAt(x, y); abyss.uAbyssY.value = y - 5.4;
+    this.camera.position.set(x + sway * d * 0.06, y + Math.sin(pitch) * d, Math.cos(pitch) * d); this.camera.lookAt(x, y, 0); this.lightAt(x, y); shared.uDeep.value.set(y - 1.2 - this.look.sink[0], this.look.sink[1]); this.light(x, y, 0, true);
+  }
+  /** The light gathers around (x, y), and so do our eyes: the picture gets darker away from there. */
+  light(x, y, dt, now) {
+    const p = shared.uPool.value, l = this.look, at = SPOT.set(x, y, 0).project(this.camera), e = this.post.eye, k = now ? 1 : 1 - Math.exp(-5 * dt); p.set(p.x + (x - p.x) * k, p.y + (y - p.y) * k, l.pool[0], l.pool[1]);
+    e.set(e.x + (clamp(at.x * 0.5 + 0.5, 0.2, 0.8) * 0.6 + 0.2 - e.x) * k, e.y + (clamp(at.y * 0.5 + 0.5, 0.3, 0.7) - e.y) * k);
   }
   lightAt(x, y) {
     const l = this.look, step = 0.5, sx = Math.round(x / step) * step, sy = Math.round(y / step) * step;   // whole steps: shadows do not shimmer
@@ -97,24 +94,25 @@ export class Stage {
     if (c.right !== w || c.top !== h) { c.left = -w; c.right = w; c.top = h; c.bottom = -h; c.near = 1; c.far = 60; c.updateProjectionMatrix(); }
   }
   dress(look) {
-    const l = this.look = look; this.scene.background = this.skies[LOOKS.indexOf(look)]; this.scene.fog.color.set(l.fog); setAbyss(l.deep);
-    this.sun.color.set(l.sun); this.sun.intensity = l.power; this.hemi.color.set(l.above); this.hemi.groundColor.set(l.below); this.hemi.intensity = l.fill; this.rim.color.set(l.rim); this.rim.intensity = l.rimPower;
-    this.motes.mesh.material.color.set(l.dust); this.trail.mesh.material.color.set(l.trail); this.fogRange();
+    const l = this.look = look, c = this.sun.color.set(l.sun), k = c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722, back = v => Math.pow(k / v, 0.6);
+    this.scene.background = this.skies[LOOKS.indexOf(look)]; this.scene.fog.color.set(l.fog); setAbyss(l.deep, true); this.scene.environment = l.env ||= studio(this.renderer, l); skinned.uEdge.value.set(l.edge); skinned.uTrue.value.set(back(c.r), back(c.g), back(c.b));
+    this.sun.intensity = l.power; this.hemi.color.set(l.above); this.hemi.groundColor.set(l.below); this.hemi.intensity = l.fill; this.rim.color.set(l.rim); this.rim.intensity = l.rimPower;
+    this.motes.mesh.material.color.set(l.dust); this.trail.hue.set(l.trail); this.fogRange();
   }
 
   // ------------------------------------------------------------------ building a level
   clear() {
     this.scene.remove(this.level);
     this.level.traverse(o => { if (o.geometry && !o.userData.shared) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); });
-    this.level = new THREE.Group(); this.scene.add(this.level); this.moving = []; this.keys = null; this.cat = null; this.bits.clear(); this.trail.clear(); this.guide.set(null, 1);
+    this.level = new THREE.Group(); this.scene.add(this.level); this.moving = []; this.keys = null; this.cat = null; this.glare = this.front = null; this.puffs.clear(); this.bits.clear(); this.trail.clear(); this.guide.set(null, 1);
   }
   begin(w) {
     this.clear(); this.world = w; this.dress(LOOKS[w.world]); this.lens();
-    return { rnd: random(w.n * 97 + 11), solid: new Slices(), shiny: new Slices(), salt: new Slices(), lamp: new Mesher(), keys: [], stage: this, w };
+    return { rnd: random(w.n * 97 + 11), solid: new Slices(), shiny: new Slices(), salt: new Slices(), lamp: new Mesher(), far: new Mesher(), keys: [], stage: this, w };
   }
-  finish({ solid, shiny, salt, lamp, keys }) {
+  finish({ solid, shiny, salt, lamp, far, keys }) {
     solid.addTo(this.level, matte); shiny.addTo(this.level, gloss); salt.addTo(this.level, crystal, { cast: true, receive: false });
-    if (!lamp.empty) this.level.add(lamp.mesh(glow, { cast: false, receive: false }));
+    if (!lamp.empty) this.level.add(lamp.mesh(glow, { cast: false, receive: false })); if (!far.empty) this.level.add(far.mesh(beyond, { cast: false, receive: false }));
     if (keys.length) { this.keys = new KeyField(keys); this.level.add(this.keys.group); }
   }
   load(w) {
@@ -131,8 +129,15 @@ export class Stage {
     this.lights = w.checks.map((c, i) => (i ? checkLight(kit, c) : null));
     this.goal = goalKey(kit, w.goal, w.home);
     if (w.chase) this.cat = new Cat(this); else if (rnd() < 0.75 || w.n === 0) sleepingCat(this, mix(first.x1, last.x0, 0.35 + rnd() * 0.3), w);
-    this.finish(kit); this.reset({ check: 0, mask: 0, sink: [] });
+    this.finish(kit); this.nearby(w, kit.rnd, first.x0 - 6, last.x1 + 8); this.reset({ check: 0, mask: 0, sink: [] }); this.warm();
   }
+  /** Things right in front of the lens, at the foot of the picture: they go by fast and out of focus, and give it depth. */
+  nearby(w, rnd, x0, x1) {
+    const group = this.front = new THREE.Group(), slices = new Slices(); for (let x = x0 + rnd() * 6; x < x1; x += 10 + rnd() * 13) CLOSE[w.world](slices.at(x), x, 5.6 + rnd() * 1.6, rnd);
+    slices.addTo(group, matte, { cast: false, receive: false }); this.level.add(group);
+  }
+  /** Gets every material ready while the curtain is down, so that nothing stutters the first time it is seen. */
+  warm() { const r = this.renderer; r.setRenderTarget(this.post.ready()); r.compile(this.scene, this.camera); r.setRenderTarget(null); }
   /** A new try from a checkpoint: what fell comes back. */
   reset(s) {
     this.trail.clear(); this.guide.set(null, 1); this.letters.forEach((l, i) => { l.gone = !!(s.mask & (1 << i)); l.group.visible = !l.gone; l.pop = 0; });
@@ -142,21 +147,25 @@ export class Stage {
   // ------------------------------------------------------------------ what happens while playing
   /** Reacts to what the rules say has just happened. */
   event(s, x, y) {
-    const e = s.ev, b = this.bits, ground = this.ground; if (e & EV.LAND) this.thud = s.impact;
+    const e = s.ev, b = this.bits, p = this.puffs, ground = this.ground, { mote, spark } = this.look; if (e & EV.LAND) { this.thud = s.impact; this.sagging -= Math.min(14, s.impact) * 0.42; }
     if (e & EV.SWAP) this.flash = 1;
-    if (e & EV.JUMP) b.burst({ x: x - 0.3, y, count: 7, colors: ground, size: 0.12, spread: 2.2, up: 1.8, life: 0.45, push: -1 });
-    if (e & EV.LAND && s.impact > 5) b.burst({ x, y, count: Math.min(14, 3 + s.impact), colors: ground, size: 0.13, spread: 3, up: 1.7, life: 0.45 });
-    if (e & EV.BOUNCE) { this.moving.find(m => m.id === s.hit)?.hit(); b.burst({ x, y, count: 12, colors: ['#f7b7ae', '#f4ecd8'], size: 0.14, spread: 3.4, up: 3.2, life: 0.6 }); }
-    if (e & EV.LETTER) this.letters.forEach((l, i) => { if (s.mask & (1 << i) && !l.gone) { l.gone = true; l.pop = 0.001; b.burst({ x: l.x, y: l.y, count: 16, colors: [MINT, IVORY, '#ffd98a'], size: 0.15, spread: 3.6, up: 4, life: 0.8 }); } });
-    if (e & EV.CHECK) { this.lights[s.check]?.set(true); const c = this.world.checks[s.check]; b.burst({ x: c.x, y: c.y + 0.6, z: -1.2, count: 10, colors: ['#b9ffe2', MINT], size: 0.12, spread: 1.8, up: 4, life: 0.8 }); }
-    if (e & EV.BOOST) b.burst({ x: x - 0.4, y, count: 16, colors: [CORAL, '#ffd98a', IVORY], size: 0.15, spread: 1.6, up: 2.2, push: -4, life: 0.6 });
-    if (e & EV.SINK) b.burst({ x, y: y - 0.1, count: 8, colors: [KEY, DARK], size: 0.1, spread: 2.4, up: 0.8, life: 0.5 });
+    if (e & EV.JUMP) { b.burst({ x: x - 0.3, y, count: 5, colors: ground, size: 0.1, spread: 2.2, up: 1.8, life: 0.45, push: -1 }); p.dust({ x: x - 0.2, y, count: 6, hex: mote, spread: 1.7, push: -1.2, up: 0.9 }); p.ring({ x, y, hex: spark, power: 0.7, to: 1.05, alpha: 0.4, life: 0.3 }); }
+    if (e & EV.LAND && s.impact > 5) { const hard = Math.min(1, s.impact / 15); b.burst({ x, y, count: 2 + Math.round(6 * hard), colors: ground, size: 0.1, spread: 3, up: 1.7, life: 0.45 }); p.dust({ x, y, count: 6 + Math.round(8 * hard), hex: mote, spread: 2.2 + 2.2 * hard, size: 0.36 + 0.24 * hard, alpha: 0.3 + 0.2 * hard }); p.ring({ x, y, hex: spark, power: 0.8, to: 1.1 + 0.9 * hard, alpha: 0.35 + 0.3 * hard }); }
+    if (e & EV.BOUNCE) { this.moving.find(m => m.id === s.hit)?.hit(); this.sagging -= 5; p.ring({ x, y, hex: '#ffd0c4', power: 1.4, to: 2.1, alpha: 0.7, life: 0.5 }); p.dust({ x, y, count: 8, hex: '#f0b4a8', spread: 3, up: 1.4 }); b.burst({ x, y, count: 12, colors: ['#f7b7ae', '#f4ecd8'], size: 0.14, spread: 3.4, up: 3.2, life: 0.6 }); }
+    if (e & EV.LETTER) this.letters.forEach((l, i) => { if (s.mask & (1 << i) && !l.gone) { l.gone = true; l.pop = 0.001; b.burst({ x: l.x, y: l.y, count: 16, colors: [MINT, IVORY, '#ffd98a'], size: 0.13, spread: 3.6, up: 4, life: 0.8 }); p.sparks({ x: l.x, y: l.y, count: 20, hex: ['#ffe0a0', '#c8ffe8', '#ffffff'], power: 3.4, speed: 7, up: 1.5, life: 0.7 }); p.add({ kind: 1, x: l.x, y: l.y, z: 0.4, from: 0.6, to: 3.4, alpha: 0.9, rise: 0.02, life: 0.34, hex: '#ffe6b4', power: 1.6 }); } });
+    if (e & EV.CHECK) { this.lights[s.check]?.set(true); const c = this.world.checks[s.check]; b.burst({ x: c.x, y: c.y + 0.6, z: -1.2, count: 6, colors: ['#b9ffe2', MINT], size: 0.1, spread: 1.8, up: 4, life: 0.8 }); p.sparks({ x: c.x, y: c.y + 1.5, z: -1, count: 14, hex: '#8dffd2', power: 2.6, speed: 2.6, up: 3, gravity: 2, life: 0.9 }); }
+    if (e & EV.BOOST) { b.burst({ x: x - 0.4, y, count: 10, colors: [CORAL, '#ffd98a', IVORY], size: 0.12, spread: 1.6, up: 2.2, push: -4, life: 0.6 }); p.sparks({ x: x - 0.3, y: y + 0.4, count: 18, hex: ['#ffb27a', '#ffe0a0'], power: 3, speed: 2.4, push: -5, up: 0.8, life: 0.6, gravity: 2 }); p.dust({ x, y, count: 9, hex: mote, spread: 1.4, push: -4, up: 0.9 }); }
+    if (e & EV.SINK) { b.burst({ x, y: y - 0.1, count: 6, colors: [KEY, DARK], size: 0.09, spread: 2.4, up: 0.8, life: 0.5 }); p.dust({ x, y: y - 0.5, count: 8, hex: mote, spread: 2.6, up: -0.4 }); }
     if (e & EV.FAIL) {
-      if (s.dead === 'salt') b.burst({ x, y: y + 0.4, count: 26, colors: [MINT, '#d6fff0', '#ffffff'], size: 0.17, spread: 3.6, up: 5, life: 0.9, wide: 0.4 });
-      if (s.dead === 'stamp' || s.dead === 'cat') b.burst({ x, y: y + 0.1, count: 16, colors: [MINT, ...ground], size: 0.15, spread: 5, up: 2, life: 0.6 });
+      this.pain = s.dead === 'fall' ? 0.45 : 1; if (s.dead !== 'fall') p.add({ kind: 1, x, y: y + 0.6, z: 0.6, from: 0.5, to: 3.6, alpha: 1, rise: 0.02, life: 0.22, hex: '#fff2e0', power: 1.8 });
+      if (s.dead === 'salt') { b.burst({ x, y: y + 0.4, count: 20, colors: [MINT, '#d6fff0', '#ffffff'], size: 0.15, spread: 3.6, up: 5, life: 0.9, wide: 0.4 }); p.dust({ x, y: y + 0.4, count: 12, hex: '#e8fff6', spread: 1.6, up: 2.6, size: 0.6, alpha: 0.55, life: 0.9 }); }
+      if (s.dead === 'stamp' || s.dead === 'cat') p.dust({ x, y, count: 14, hex: mote, spread: 5, size: 0.55, alpha: 0.5 }), b.burst({ x, y: y + 0.1, count: 16, colors: [MINT, ...ground], size: 0.15, spread: 5, up: 2, life: 0.6 });
       this.shake = Math.max(this.shake, s.dead === 'fall' ? 0.3 : 0.9);
     }
-    if (e & EV.WIN) { this.shake = 0.5; for (let i = 0; i < 4; i++) b.burst({ x: x + (i - 1.5) * 1.2, y: y + 0.3, count: 22, colors: [CORAL, MINT, KEY, IVORY, '#ffd98a'], size: 0.22, spread: 3.5, up: 11, gravity: 13, life: 1.7, wide: 0.4 }); }
+    if (e & EV.WIN) {
+      this.shake = 0.5; p.ring({ x, y, hex: '#ffd6b0', power: 2, to: 4.5, alpha: 0.9, life: 0.7 }); p.sparks({ x, y: y + 0.5, count: 30, hex: ['#ffd98a', '#ffb08f', '#b9ffe2'], power: 3.6, speed: 9, up: 3, size: 0.2, life: 1, gravity: 7 }); if (this.still) return;
+      for (let i = 0; i < 5; i++) b.burst({ x: x + (i - 2) * 1.1, y: y + 0.3, count: 34, colors: [CORAL, MINT, '#6d93c4', IVORY, '#ffd98a', '#f3a48f'], size: 0.27, spread: 5.5, up: 15, gravity: 15, life: 3.4, wide: 0.5, flat: true });
+    }
   }
   /** The keys around x go down one after another, like a wave; with `light` their letters stay lit. */
   ripple(x, light) {
@@ -167,7 +176,7 @@ export class Stage {
 
   /** Moves everything that moves. s is the state of the rules, x/y/tick the smoothed position and clock. */
   update(dt, s, x, y, tick) {
-    this.time += dt; const w = this.world, still = this.still ? 0 : 1;
+    this.time += dt; clock.uNow.value = this.time; const w = this.world, still = this.still ? 0 : 1;
     if (!w) return;
     if (w.world === 3) shine(this, s.lit || 0, dt);
     for (const m of this.moving) if (Math.abs(m.x - x) < this.wide + 6) m.update(tick, s, dt, x);
@@ -193,7 +202,7 @@ export class Stage {
     const top = this.under(s, x, y, tick), gap = y - top;
     this.foot.visible = top > -90 && !s.dead; if (this.foot.visible) { this.foot.position.set(x, top + 0.015, 0); const k = clamp(1 - gap / 7, 0.25, 1); this.foot.scale.set(1.75 * k, 1, 1.25 * k); this.foot.material.opacity = 0.55 * k; }
     this.trail.update(dt, x - 0.55, y, s.ground >= 0 && !s.dead && !w.solids[s.ground].lift && w.solids[s.ground].sink < 0 && w.solids[s.ground].kind !== 'lamp');
-    this.bits.update(dt); if (still) this.motes.update(dt, this.focus.x + this.wide * 0.2, this.focus.y + 3);
+    this.bits.update(dt); this.puffs.update(dt); this.pain = follow(this.pain, 0, 4.2, dt); if (still) this.motes.update(dt, this.focus.x + this.wide * 0.2, this.focus.y + 3);
   }
   under(s, x, y, tick) {
     let top = -99;
@@ -204,7 +213,10 @@ export class Stage {
     }
     return top;
   }
-  render() { this.renderer.render(this.scene, this.camera); }
+  render() {
+    const g = this.glare, post = this.post; post.sun = null; post.hurt = this.pain; post.front = !!this.front;
+    if (g) { const at = SPOT.setFromMatrixPosition(g.disc.matrixWorld).project(this.camera), out = Math.max(Math.abs(at.x), Math.abs(at.y)); if (out < 1.7) post.sun = this.ray.set(at.x * 0.5 + 0.5, at.y * 0.5 + 0.5, g.power * clamp((1.7 - out) / 0.7, 0, 1)); }
+    post.render(this.scene, this.camera, this.look, this.size[0] / this.wide / this.zoom); }
 }
 
 function skyTexture(stops) {
@@ -223,7 +235,7 @@ export function standingBook(m, x0, x1, y0, y1, z0, z1, hex, rnd, plain) {
   if (plain) return;
   const band = shade(hex, rnd() < 0.5 ? 1.35 : 0.68), h = y1 - y0, kind = rnd();
   if (kind < 0.45) for (const f of [0.86, 0.8, 0.2]) m.brick(x0 + 0.05, x1 - 0.05, y0 + h * f, y0 + h * f + 0.06, z1 - 0.05, z1 + 0.012, band);
-  else if (kind < 0.8 && w > 0.5) m.brick(x0 + w * 0.22, x1 - w * 0.22, y0 + h * 0.52, y0 + h * 0.8, z1 - 0.05, z1 + 0.014, shade(PAPER, 0.96));
+  else if (kind < 0.8 && w > 0.5) m.brick(x0 + w * 0.22, x1 - w * 0.22, y0 + h * 0.52, y0 + h * 0.8, z1 - 0.05, z1 + 0.014, shade(LABEL, 0.94));
   else m.brick(x0 + 0.05, x1 - 0.05, y0 + h * 0.62, y0 + h * 0.74, z1 - 0.05, z1 + 0.012, band);
 }
 /** A book lying down, spine towards us or pages towards us. */
@@ -248,7 +260,7 @@ function keySlab({ solid, keys, rnd }, b, { rows = [1.02, 0, -1.02, -2.04], free
 const legs = (m, b, z, hex, w = 0.5, drop = 16) => { for (const x of b.x1 - b.x0 > 3.5 ? [b.x0 + 0.7, b.x1 - 0.7] : [(b.x0 + b.x1) / 2]) m.brick(x - w / 2, x + w / 2, b.y1 - drop, b.y1 - 0.8, z - w / 2, z + w / 2, hex); };
 
 // ==================================================================== 1. La repisa
-const WOOD = '#a4674a';
+const WOOD = made('wood', '#a4674a', '#7b4a3c', '#6c3f35', '#8a5442', '#a06c42', '#c98d7c', '#8a5238');
 function shelfBlock({ solid, rnd }, b) {
   const len = b.x1 - b.x0, y = b.y1;
   if (len < 4.7) {                                         // a pile of lying books
@@ -287,7 +299,7 @@ function shelfRoof({ solid, rnd }, b) {
 const hang = (m, b, hex) => { for (const x of [b.x0 + 0.2, b.x1 - 0.2]) m.brick(x - 0.13, x + 0.13, b.y0 - 6, b.y1, -2.1, -1.8, shade(hex, 0.62)); };
 
 // ==================================================================== 2. El escritorio
-const HONEY = '#cf9058';
+const HONEY = made('wood', '#cf9058', '#b57a49', '#7d5a48', '#8a5a3c', '#ecc99a');
 function deskBlock({ solid, rnd }, b) {
   const len = b.x1 - b.x0, y = b.y1, m = solid.at(b.x0);
   if (len < 5.2) {                                         // a stack of notepads
@@ -314,7 +326,7 @@ function deskRoof({ solid, rnd }, b) {
   while (y < b.y1 - 0.4) {                                 // card boxes piled on a board
     const h = Math.min(1.9 + rnd() * 0.5, b.y1 - y), hex = rnd.pick(['#c89a72', '#b9785c', '#8895b3', '#d9ae86']), o = k ? rnd() * 0.18 : 0;
     m.box(b.x0 + o, b.x1 - o * 0.6, y, y + h - 0.02, -1.6, 0.32, hex, { bevel: 0.06 }).box(b.x0 + o - 0.04, b.x1 - o * 0.6 + 0.04, y + h - 0.5, y + h - 0.02, -1.64, 0.36, shade(hex, 1.1), { bevel: 0.05 });
-    const cx = (b.x0 + b.x1) / 2; m.brick(cx - len * 0.24, cx + len * 0.24, y + 0.3, y + h - 0.75, 0.31, 0.335, PAPER); m.brick(cx - len * 0.18, cx + len * 0.12, y + 0.55, y + 0.62, 0.33, 0.342, '#8a8178'); m.brick(cx - len * 0.18, cx + len * 0.18, y + 0.78, y + 0.85, 0.33, 0.342, '#8a8178');
+    const cx = (b.x0 + b.x1) / 2; m.brick(cx - len * 0.24, cx + len * 0.24, y + 0.3, y + h - 0.75, 0.31, 0.335, LABEL); m.brick(cx - len * 0.18, cx + len * 0.12, y + 0.55, y + 0.62, 0.33, 0.342, '#8a8178'); m.brick(cx - len * 0.18, cx + len * 0.18, y + 0.78, y + 0.85, 0.33, 0.342, '#8a8178');
     y += h; k++;
   }
 }
@@ -417,9 +429,9 @@ function saltHeap(m, z, rnd) {
 function arrowKey({ stage }, p) {
   const cx = p.x + p.len / 2, group = new THREE.Group(), cap = new Mesher().key(0, -0.3, 0, p.len + 0.3, 1.7, 0.42, CORAL, { taper: 0.1, cut: 0.12, low: 0.7 }).mesh(gloss), mark = letter('right', 0.95, IVORY); mark.position.y = 0.126; group.add(cap, mark); group.position.set(cx, p.y - 0.06, 0);
   const halo = glowSprite('#ff9a73', 3.4, 0.35); halo.position.set(cx, p.y + 0.4, 0.2);
-  const signs = [0, 1, 2].map(i => { const s = letter('right', 0.62, '#ff9a73'); s.material = new THREE.MeshBasicMaterial({ alphaMap: s.material.alphaMap, color: '#ffb596', transparent: true, depthWrite: false, fog: false }); s.rotation.x = Math.PI / 2; s.position.set(cx + 0.9 + i * 0.85, p.y + 1.5, -1); return s; });
+  const signs = [0, 1, 2].map(i => { const s = letter('right', 0.62, '#ff9a73'); s.material = cutout(s.material.alphaMap, '#ff9a6e'); s.rotation.x = Math.PI / 2; s.position.set(cx + 0.9 + i * 0.85, p.y + 1.5, -1); return s; });
   stage.level.add(group, halo, ...signs); let press = 0;
-  return { x: cx, update(tick, s, dt, x) { const on = s.ground >= 0 && Math.abs(x - cx) < p.len / 2 + 0.5 && Math.abs(s.y - p.y) < 0.3; press = follow(press, on ? 1 : 0, on ? 40 : 8, dt); group.position.y = p.y - 0.06 - press * 0.13; halo.material.opacity = 0.3 + 0.14 * Math.sin(tick * 0.06) + press * 0.4; signs.forEach((g, i) => { g.material.opacity = 0.25 + 0.75 * Math.max(0, Math.sin(tick * 0.055 - i * 0.9)); }); } };
+  return { x: cx, update(tick, s, dt, x) { const on = s.ground >= 0 && Math.abs(x - cx) < p.len / 2 + 0.5 && Math.abs(s.y - p.y) < 0.3; press = follow(press, on ? 1 : 0, on ? 40 : 8, dt); group.position.y = p.y - 0.06 - press * 0.13; halo.material.opacity = 0.3 + 0.14 * Math.sin(tick * 0.06) + press * 0.4; signs.forEach((g, i) => { const v = Math.max(0, Math.sin(tick * 0.055 - i * 0.9)); g.material.color.set('#ff9a6e').multiplyScalar(0.35 + 2.4 * v * v); g.scale.setScalar(0.62 * (0.92 + 0.16 * v)); }); } };
 }
 
 /** One of the lost keys, turned towards us. */
@@ -433,11 +445,11 @@ function floatingKey(stage, l, i) {
 function checkLight({ stage, solid }, c) {
   const x = c.x, y = c.y, m = solid.at(x); m.box(x - 0.42, x + 0.42, y - 0.02, y + 0.16, -1.62, -0.98, IVORY, { bevel: 0.05 }).box(x - 0.09, x + 0.09, y + 0.1, y + 1.25, -1.39, -1.21, IVORY, { bevel: 0.03 }).box(x - 0.36, x + 0.36, y + 1.2, y + 1.78, -1.5, -1.1, IVORY, { bevel: 0.09 });
   const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.22, 0.1), new THREE.MeshBasicMaterial({ color: '#3a4a48' })), halo = glowSprite('#7dffce', 3.2, 0); bulb.position.set(x, y + 1.49, -1.08); halo.position.set(x, y + 1.49, -0.9); stage.level.add(bulb, halo);
-  return { set(on) { bulb.material.color.set(on ? '#aaffe0' : '#55423f'); halo.material.opacity = on ? 0.75 : 0; } };
+  return { set(on) { bulb.material.color.set(on ? '#8dffd2' : '#55423f').multiplyScalar(on ? 3.2 : 1); halo.material.opacity = on ? 0.5 : 0; } };
 }
 
 // ==================================================================== the cat
-const FUR = '#3a3744', FUR2 = '#4a4655';
+const FUR = made('fur', '#3a3744'), FUR2 = made('fur', '#4a4655');
 function catHead(m, asleep) {
   m.box(-2.6, 2.6, -1.9, 1.9, -1.7, 1.7, FUR, { bevel: 0.5 });
   for (const s of [-1, 1]) { m.within({ x: s * 1.75, y: 1.6, z: -0.2, rz: -s * 0.16 }, () => m.loft([[[-0.85, 0, 0.55], [0.85, 0, 0.55], [0.85, 0, -0.55], [-0.85, 0, -0.55]], [[-0.12, 1.65, 0.14], [0.12, 1.65, 0.14], [0.12, 1.65, -0.14], [-0.12, 1.65, -0.14]]], FUR)); m.within({ x: s * 1.75, y: 1.75, z: 0.16, rz: -s * 0.16 }, () => m.loft([[[-0.5, 0, 0.45], [0.5, 0, 0.45], [0.5, 0, 0.2], [-0.5, 0, 0.2]], [[-0.06, 1.05, 0.16], [0.06, 1.05, 0.16], [0.06, 1.05, 0.1], [-0.06, 1.05, 0.1]]], '#d98d8d')); }
@@ -455,7 +467,7 @@ class Cat {
   constructor(stage) {
     this.stage = stage; this.step = 0; this.pawX = -20; this.pawY = 0; this.headX = -30; this.headY = 4; this.pat = 0;
     const h = new Mesher(); catHead(h, false); this.head = h.mesh(matte); this.eyes = new THREE.Group();
-    for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.95, 0.12), new THREE.MeshBasicMaterial({ color: '#ffe48a', fog: false })), p = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.86, 0.06), new THREE.MeshBasicMaterial({ color: '#1d1a24', fog: false })), g = glowSprite('#ffd76a', 3.4, 0.35); e.position.set(s * 1.25, 0.42, 1.72); p.position.set(s * 1.25 + 0.12, 0.42, 1.8); g.position.set(s * 1.25, 0.42, 2); this.eyes.add(e, p, g); }
+    for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.95, 0.12), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffd560').multiplyScalar(2.6), fog: false })), p = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.86, 0.06), new THREE.MeshBasicMaterial({ color: '#1d1a24', fog: false })), g = glowSprite('#ffd76a', 3.4, 0.35); e.position.set(s * 1.25, 0.42, 1.72); p.position.set(s * 1.25 + 0.12, 0.42, 1.8); g.position.set(s * 1.25, 0.42, 2); this.eyes.add(e, p, g); }
     this.head.add(this.eyes); this.head.scale.setScalar(1.12);
     const p = new Mesher(); p.box(-1.9, 0, 0, 1.35, -0.95, 0.95, IVORY, { bevel: 0.32 }).box(-2.5, -1.5, 0.15, 1.5, -0.85, 0.85, FUR, { bevel: 0.24 }); for (const z of [-0.62, 0, 0.62]) p.box(-0.5, 0.14, 0, 0.72, z - 0.27, z + 0.27, IVORY, { bevel: 0.15 }); this.paw = p.mesh(matte);
     this.arm = new Mesher().box(-0.62, 0.62, 0, 1, -0.62, 0.62, FUR, { bevel: 0.2 }).mesh(matte); this.arm.castShadow = false;
@@ -489,15 +501,19 @@ export const PLACES = [
       }
       for (const px of [x - 0.1]) solid.at(x).box(px - 0.2, px + 0.2, mid - 20, mid + 26, -10, -7.1, '#6c3f35', { bevel: 0.05 });
     }
+    const hooks = []; for (let x = x0 - 3; x < x1 + 8; x += 6.4 + rnd() * 2.2) hooks.push([x, floorAt(w, x + 3) + 6.6 + rnd() * 1.3]); fairy(x => solid.at(x), lamp, hooks, -6.9, ['#ffb04a', '#ff8f3a', '#ffc872']);
+    for (let x = x0 + 12; x < x1; x += 27 + rnd() * 8) if (!windows.some(v => Math.abs(v - x) < 12)) nightLamp(stage, solid.at(x), lamp, x, Math.round(floorAt(w, x + 5)) + 1.7, -6.7);
+    for (let x = x0 + 4; x < x1; x += 21 + rnd() * 9) if (!windows.some(v => Math.abs(v - x) < 12)) nightLamp(stage, solid.at(x), lamp, x, Math.round(floorAt(w, x + 5)) - 8.5, -6.7);
     for (const x of windows) if (w.title) moonWindow(stage, solid.at(x), lamp, x, 5.6, rnd, [stage.tall ? 2.6 : -4.3, stage.tall ? 5 : 1.6, 1.25], 7, 9); else moonWindow(stage, solid.at(x), lamp, x, floorAt(w, x) + 5.6, rnd);
   },
-  ({ solid, lamp, rnd, stage, w }, first, last) => {       // El escritorio: a forest of pencils, and the lamp
+  ({ solid, lamp, far, rnd, stage, w }, first, last) => {  // El escritorio: a forest of pencils, and the lamp
     const x0 = first.x0 - 16, x1 = last.x1 + 22;
     if (!w.title) deskBlock({ solid, rnd }, { x0: first.x0 - 13, x1: first.x0 - 1.4, y1: first.y1 + 2.2 }); deskBlock({ solid, rnd }, { x0: last.x1 + 1.6, x1: last.x1 + 13, y1: last.y1 + 1.4 });
     for (let x = x0; x < x1; x += 7 + rnd() * 6) { const y = floorAt(w, x); (rnd() < 0.62 ? pencilCup : rnd() < 0.6 ? tapeAndClips : mug)(solid.at(x), x, y - 1.6 - rnd() * 1.6, -6.4 - rnd() * 2.4, rnd); }
     for (let x = x0; x < x1; x += 2.1 + rnd() * 3.4) { const y = floorAt(w, x), z = -13 - rnd() * 5, h = 1.5 + rnd() * 10, r = 0.42 + rnd() * 0.3; solid.at(x).within({ x, y: y - 12, z, rz: (rnd() - 0.5) * 0.22 }, () => pencil(solid.at(x), 0, 0, 12 + h, 0, r, rnd.pick(['#d9a24b', '#c8584a', '#3f5f8f', '#8a9a5e', '#e8d5ae', '#b06a84']), rnd)); }
     for (let x = x0 + 14; x < x1; x += 44 + rnd() * 12) deskLamp(stage, solid.at(x), lamp, x, floorAt(w, x), rnd);
-    for (let x = x0 + 34; x < x1; x += 40 + rnd() * 14) pinboard(solid.at(x), x, floorAt(w, x) + 8, rnd);
+    for (let x = x0 + 40; x < x1; x += 52 + rnd() * 14) pinboard(solid.at(x), x, floorAt(w, x) + 8, rnd);
+    for (let x = x0 + 16; x < x1; x += 52 + rnd() * 10) screen(stage, solid.at(x), lamp, x, floorAt(w, x) + 6.4, rnd); city(far, x0, x1, w, rnd);
   },
   (kit, first, last) => {                                  // El teclado: a big window at dawn, block clouds, the sun
     const { solid, rnd, stage, w } = kit, x0 = first.x0 - 18, x1 = last.x1 + 24, day = (w.n - 8) / 3;
@@ -505,12 +521,41 @@ export const PLACES = [
     for (let x = x0; x < x1; x += 6 + rnd() * 7) { const y = floorAt(w, x) + 2 + rnd() * 13, z = -14 - rnd() * 14; cloud(solid.at(x), x, y, z, 0.8 + rnd() * 1.1, rnd); }
     for (let x = x0; x < x1; x += 5 + rnd() * 5) { const y = floorAt(w, x) - 5.4 - rnd() * 2; cloud(solid.at(x), x, y, -5 - rnd() * 12, 1.1 + rnd() * 1.2, rnd); }
     for (let x = x0 + 10; x < x1; x += 26) { const m = solid.at(x), y = floorAt(w, x); m.box(x - 0.45, x + 0.45, y - 24, y + 34, -34, -33.2, '#f7d9c0', { bevel: 0.1 }); }
-    const sun = new THREE.Group(), disc = new THREE.Mesh(new THREE.CircleGeometry(4.6, 48), new THREE.MeshBasicMaterial({ color: '#fffae6', fog: false, toneMapped: false })), halo = glowDisc('#ffe2a8', 34, 0.75); sun.add(disc, halo); halo.position.z = -0.5; stage.level.add(sun);
+    const sun = new THREE.Group(), disc = new THREE.Mesh(new THREE.CircleGeometry(4.6, 48), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffe9b0').multiplyScalar(3.4), fog: false })), halo = glowDisc('#ffc070', 40, w.title ? 0.42 : 0.7); sun.add(disc, halo); halo.position.z = -0.5; stage.level.add(sun); stage.glare = { disc, power: w.title ? 0.16 : 0.5 }; if (w.title) disc.scale.setScalar(0.72);
     stage.moving.push({ get x() { return stage.focus.x; }, update() { sun.position.set(stage.focus.x + stage.wide * (stage.tall ? 0.34 : 0.62), stage.focus.y + mix(1.5, 9, day) + (stage.tall ? 5 : 0), -44); } });
   },
   shopPlace,                                               // El taller
 ];
 
+/** What goes by in front of the lens in each place: (mesher, x, z, dice). Zero is a bit below the foot of the picture. */
+const CLOSE = [
+  (m, x, z, rnd) => { if (rnd() < 0.55) plant(m, x, -0.5, z, 1.7, rnd); else for (let i = 0, y = -0.4, n = 2 + Math.floor(rnd() * 3); i < n; i++) { const w = 1.7 + rnd() * 0.5, h = 0.5 + rnd() * 0.25; m.within({ x, y, z, ry: (rnd() - 0.5) * 0.5 }, () => lyingBook(m, -w, w, 0, h, -0.8, 0.8, shade(rnd.pick(BOOKS), 0.6), true)); y += h; } },
+  (m, x, z, rnd) => { for (let i = 0, n = 2 + Math.floor(rnd() * 3); i < n; i++) m.within({ x: x + i * 1.1, y: -4, z, rz: (rnd() - 0.5) * 0.5 }, () => pencil(m, 0, 0, 5.2 + rnd() * 1.6, 0, 0.42, shade(rnd.pick(['#d9a24b', '#c8584a', '#3f5f8f', '#8a9a5e', '#b06a84']), 0.7), rnd)); },
+  (m, x, z, rnd) => cloud(m, x, 0.1, z, 0.62 + rnd() * 0.4, rnd),
+  (m, x, z, rnd) => { const r = 1 + rnd() * 0.5, h = 1.5 + rnd() * 0.7, hex = rnd.pick(['#c8584a', '#d9a24b', '#3f7f8a', '#5b6fb0']); m.cyl(x, -0.6, h, z, r * 0.78, r * 0.78, shade(hex, 0.7), { sides: 16 }).cyl(x, h, h + 0.24, z, r, r, '#8f8066', { sides: 18 }); },
+];
+/** A small lamp left on, on one of the shelves behind. */
+function nightLamp(stage, m, lamp, x, y, z) {
+  m.cyl(x, y, y + 0.16, z, 0.62, 0.56, '#d9a24b', { sides: 14 }).cyl(x, y + 0.16, y + 1.2, z, 0.09, 0.09, '#d9a24b', { sides: 8 }); const s = lamp; s.sign(x - 0.74, x + 0.74, y + 1.12, y + 1.3, z + 0.76, '#ffd08a', 5);
+  for (let i = 0; i < 5; i++) { const f = i / 5, g = (i + 1) / 5, a = 0.95 - f * 0.4, b = 0.95 - g * 0.4; s.face([[x - a, y + 1.2 + f * 1.3, z + 0.7], [x + a, y + 1.2 + f * 1.3, z + 0.7], [x + b, y + 1.2 + g * 1.3, z + 0.7], [x - b, y + 1.2 + g * 1.3, z + 0.7]], [0, 0, 1], [2.6 - f * 1.5, 1.15 - f * 0.75, 0.36 - f * 0.26]); }
+  const glow = glowDisc('#ff9a45', 13, 0.5); glow.position.set(x, y + 1.6, z - 0.9); stage.level.add(glow);
+}
+/** Out of the window and far below, a city that has not gone to bed yet: out of focus, only its lights are left. */
+function city(far, x0, x1, w, rnd) {
+  const lights = ['#ffb14e', '#ffcf86', '#ff8a4a', '#ffc46b', '#ffbe62', '#ffe6bd', '#8fd0ff'];
+  for (const [z, top, foot, step, most] of [[-60, '#26406f', '#4a5f92', 6.5, 3], [-46, '#1a2b55', '#2c4274', 8.5, -3]]) for (let x = x0 - 40; x < x1 + 40; x += step * (0.72 + rnd() * 0.6)) {
+    const y = floorAt(w, x), bw = step * (0.34 + rnd() * 0.22), roof = y + most - rnd() * 11, c = rgb(top), d = rgb(foot), low = Math.max(d[0] / c[0], d[2] / c[2]);
+    far.face([[x - bw, y - 60, z], [x + bw, y - 60, z], [x + bw, roof, z], [x - bw, roof, z]], [0, 0, 1], c, low, y - 34, roof); if (rnd() < 0.3) far.sign(x - 0.13, x + 0.13, roof, roof + 2.6, z, top).sign(x - 0.3, x + 0.3, roof + 2.5, roof + 3.1, z + 0.1, '#ff5a4a', 5);
+    const cols = Math.max(2, Math.round(bw * 2 / 1.75)), warm = 0.08 + rnd() * 0.17; for (let r = 0; r < 26; r++) for (let q = 0; q < cols; q++) if (rnd() < warm) { const cx = x + ((q + 0.5) / cols - 0.5) * bw * 1.8, cy = roof - 1.3 - r * 1.55; far.sign(cx - 0.36, cx + 0.36, cy - 0.44, cy + 0.44, z + 0.1, rnd.pick(lights), 0.5 + rnd() ** 3 * 4); }
+  }
+}
+/** A computer that somebody left on: the only blue light in the room. */
+function screen(stage, m, lamp, x, y, rnd) {
+  const z = -15, w = 6.6, h = 4; m.box(x - w - 0.4, x + w + 0.4, y - h - 0.4, y + h + 0.4, z - 0.7, z, '#26303c', { bevel: 0.16 }).box(x - 0.9, x + 0.9, y - h - 4, y - h, z - 0.6, z - 0.2, '#3a4552', { bevel: 0.1 }).box(x - 3, x + 3, y - h - 4.2, y - h - 3.8, z - 1.6, z + 1.2, '#3a4552', { bevel: 0.12 });
+  lamp.sign(x - w, x + w, y - h, y + h, z + 0.02, '#12304a', 1.3).sign(x - w, x - w + 2.6, y - h, y + h, z + 0.03, '#1b4260', 1.3);
+  for (let r = 0, by = y + h - 0.8; by > y - h + 0.5; r++, by -= 0.62) { let at = x - w + 3.2 + (r % 5) * 0.4; while (at < x + w - 1.6 && rnd() < 0.8) { const len = 0.5 + rnd() * 1.7; lamp.sign(at, Math.min(at + len, x + w - 0.4), by - 0.13, by + 0.13, z + 0.05, rnd.pick(['#7fe0c8', '#f4a58c', '#9cc4ff', '#ffd98a', '#e8f0ff']), 2); at += len + 0.3; } if (rnd() < 0.7) lamp.sign(x - w + 0.4, x - w + 0.9 + rnd() * 1.4, by - 0.1, by + 0.1, z + 0.05, '#7ba7cc', 1.4); }
+  const glow = glowDisc('#4a9ad8', 26, 0.34); glow.position.set(x, y, z - 1); stage.level.add(glow);
+}
 function ornament(m, x, y, z, rnd) {
   const k = rnd(); if (k < 0.4) plant(m, x, y, z, 1, rnd);
   else if (k < 0.7) { m.box(x - 0.8, x + 0.8, y, y + 2.1, z - 0.1, z + 0.12, '#d9a24b', { bevel: 0.05 }).brick(x - 0.6, x + 0.6, y + 0.2, y + 1.9, z + 0.11, z + 0.14, '#efe3cb').brick(x - 0.35, x + 0.1, y + 0.45, y + 0.85, z + 0.14, z + 0.16, '#b8513e').brick(x - 0.05, x + 0.35, y + 0.45, y + 1.25, z + 0.14, z + 0.16, '#3b6075'); }
@@ -522,9 +567,9 @@ export function plant(m, x, y, z, s, rnd) {
 }
 export function moonWindow(stage, m, lamp, x, y, rnd, [mx, my, size] = [2.6, 3.4, 1.75], w = 7.4, h = 9.4) {
   const z = -9.6, wood = '#8a5442';
-  lamp.sign(x - w, x + w, y - h, y + h, z - 0.4, '#33407a'); for (let i = 0; i < 26; i++) { const sx = x + (rnd() - 0.5) * w * 1.85, sy = y + (rnd() - 0.4) * h * 1.6, s = 0.05 + rnd() * 0.07; lamp.sign(sx - s, sx + s, sy - s, sy + s, z - 0.36, '#cdd8ff'); }
+  lamp.sign(x - w, x + w, y - h, y + h, z - 0.4, '#33407a'); for (let i = 0; i < 26; i++) { const sx = x + (rnd() - 0.5) * w * 1.85, sy = y + (rnd() - 0.4) * h * 1.6, s = 0.05 + rnd() * 0.07; lamp.sign(sx - s, sx + s, sy - s, sy + s, z - 0.36, '#cdd8ff', 2 + rnd() * 5); }
   for (let i = 0; i < 5; i++) lamp.sign(x - w, x + w, y - h + i * 1.1, y - h + (i + 1) * 1.1, z - 0.38, ['#5a4a86', '#504684', '#484382', '#404180', '#39407c'][i]);
-  const moon = new THREE.Mesh(new THREE.CircleGeometry(size, 40), new THREE.MeshBasicMaterial({ color: '#fff1cf', fog: false, toneMapped: false })), halo = glowDisc('#c3d2ff', size * 6.2, 0.55); moon.position.set(x + mx, y + my, z - 0.32); halo.position.set(x + mx, y + my, z - 0.35); stage.level.add(moon, halo);
+  const moon = new THREE.Mesh(new THREE.CircleGeometry(size, 40), new THREE.MeshBasicMaterial({ color: new THREE.Color('#fff1d2').multiplyScalar(2.2), fog: false })), halo = glowDisc('#a9bfff', size * 6.2, 0.3); moon.position.set(x + mx, y + my, z - 0.32); halo.position.set(x + mx, y + my, z - 0.35); stage.level.add(moon, halo);
   for (const s of [-1, 1]) m.box(x + s * w - 0.4, x + s * w + 0.4, y - h, y + h, z - 0.4, z + 0.5, wood, { bevel: 0.1 }); for (const s of [-1, 1]) m.box(x - w - 0.4, x + w + 0.4, y + s * h - 0.4, y + s * h + 0.4, z - 0.4, z + (s < 0 ? 1.4 : 0.5), wood, { bevel: 0.1 });
   m.box(x - 0.16, x + 0.16, y - h, y + h, z - 0.3, z + 0.1, wood, { bevel: 0.05 }).box(x - w, x + w, y - 0.16, y + 0.16, z - 0.3, z + 0.1, wood, { bevel: 0.05 });
   for (const s of [-1, 1]) for (let i = 0; i < 5; i++) { const cx = x + s * (w + 0.9 - i * 0.62), len = i === 4 ? 0.7 : 1; m.box(cx - 0.36, cx + 0.36, y - h * 1.05 * len, y + h + 1, z + 0.5 + (i % 2) * 0.24, z + 1 + (i % 2) * 0.24, i % 2 ? '#a5455a' : '#93394f', { bevel: 0.14, low: 0.7 }); }

@@ -59,9 +59,10 @@ export function drawAtlas(size = 1024) {
 }
 
 // ---- words in the same lettering, for titles
+const CLOSER = { LT: 3.4, LV: 2.9, LY: 3, TA: 2.6, AT: 2.6, AV: 2.6, VA: 2.6, AY: 2.4, YA: 2.4, FA: 2, PA: 1.6 };      // pairs that would look far apart
 function setWord(word, gap = 4.1) {
-  let x = 0; const out = [];
-  for (const ch of word) { const g = PLAIN[ch] || ch, [a, b] = REACH[g] || [0, 10]; out.push({ d: GLYPHS[g] || GLYPHS.dot, x: x - a, up: ch in PLAIN }); x += b - a + gap; }
+  let x = 0, last = ''; const out = [];
+  for (const ch of word) { const g = PLAIN[ch] || ch, [a, b] = REACH[g] || [0, 10]; x -= CLOSER[last + g] || 0; last = g; out.push({ d: GLYPHS[g] || GLYPHS.dot, x: x - a, up: ch in PLAIN }); x += b - a + gap; }
   return { list: out, w: Math.max(0, x - gap) };
 }
 /** Words as inline SVGs that wrap like text and take the size and colour of the text around them. */
