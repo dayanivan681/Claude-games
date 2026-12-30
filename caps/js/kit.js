@@ -2,6 +2,7 @@
 // big meshes with a colour per vertex, so that a phone only has to draw a handful of things.
 import * as THREE from '../vendor/three.module.min.js';
 import { ATLAS, drawAtlas } from './glyphs.js';
+import { surface } from './surface.js';
 
 export function random(seed) {                            // mulberry32: the same level always looks the same
   let a = seed >>> 0;
@@ -9,10 +10,15 @@ export function random(seed) {                            // mulberry32: the sam
   r.range = (lo, hi) => lo + (hi - lo) * r(); r.pick = list => list[Math.floor(r() * list.length)]; r.chance = p => r() < p;
   return r;
 }
-const cache = new Map();
-export function rgb(hex) { if (!cache.has(hex)) { const c = new THREE.Color(hex); cache.set(hex, [c.r, c.g, c.b]); } return cache.get(hex); }
-/** The same colour, a little lighter or darker: k = 1 leaves it alone. */
-export const shade = (hex, k) => { const c = new THREE.Color(hex), h = {}; c.getHSL(h); c.setHSL(h.h, h.s, Math.min(1, Math.max(0, h.l * k))); return `#${c.getHexString()}`; };
+const cache = new Map(), stuff = new Map();
+/** What a colour is made of. It travels with the colour to every vertex, and the shader gives it its grain (see `surface`). */
+export const STUFF = { plastic: 0, wood: 1, pages: 2, metal: 3, cover: 4, fur: 5, card: 6 };
+export const made = (kind, ...list) => { for (const hex of list) stuff.set(hex.toLowerCase(), STUFF[kind]); return list[0]; };
+export function rgb(hex) { if (!cache.has(hex)) { const c = new THREE.Color(hex), v = [c.r, c.g, c.b]; v.kind = stuff.get(hex.toLowerCase()) || 0; cache.set(hex, v); } return cache.get(hex); }
+/** The same colour (and stuff), a little lighter or darker: k = 1 leaves it alone. */
+export const shade = (hex, k) => { const c = new THREE.Color(hex), h = {}; c.getHSL(h); c.setHSL(h.h, h.s, Math.min(1, Math.max(0, h.l * k))); const out = `#${c.getHexString()}`, kind = stuff.get(hex.toLowerCase()); if (kind && !stuff.has(out)) stuff.set(out, kind); return out; };
+/** Edges catch the light and wear: a touch lighter than the faces. */
+const worn = new Map(), edgeOf = c => { if (!worn.has(c)) { const v = c.map(q => Math.min(1, q * 1.16 + 0.006)); v.kind = c.kind; worn.set(c, v); } return worn.get(c); };
 
 // ---- faces of a box with its 12 edges and 8 corners cut at 45 degrees, wound outwards
 const TEMPLATE = (() => {
@@ -22,7 +28,7 @@ const TEMPLATE = (() => {
   const faces = [], add = (ids, n) => {
     const [a, b, c] = ids.map(i => pos(points[i])), u = b.map((v, i) => v - a[i]), w = c.map((v, i) => v - a[i]);
     const cr = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], len = Math.hypot(...n);
-    faces.push({ ids: cr[0] * n[0] + cr[1] * n[1] + cr[2] * n[2] < 0 ? ids.reverse() : ids, n: n.map(v => v / len) });
+    faces.push({ ids: cr[0] * n[0] + cr[1] * n[1] + cr[2] * n[2] < 0 ? ids.reverse() : ids, edge: Math.abs(n[0]) + Math.abs(n[1]) + Math.abs(n[2]) > 1 });
   };
   const id = (x, y, z, k) => at[`${x}${y}${z}${k}`], ring = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
   for (const s of S) {
@@ -38,25 +44,26 @@ const TEMPLATE = (() => {
 })();
 
 export class Mesher {
-  constructor() { this.p = []; this.n = []; this.c = []; this.i = []; this.m = null; }
+  constructor() { this.p = []; this.n = []; this.c = []; this.k = []; this.i = []; this.m = null; }
   /** Everything drawn inside `fn` is turned (x, then y, then z), scaled and moved as one piece. */
   within({ x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, s = 1 }, fn) {
     const before = this.m, m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(s, s, s));
     this.m = before ? before.clone().multiply(m) : m; fn(this); this.m = before; return this;
   }
   get empty() { return !this.p.length; }
-  /** A flat polygon. `low` darkens the colour towards `y0` (a cheap contact shadow). */
-  face(pts, n, col, low = 1, y0 = 0, y1 = 1) {
-    const base = this.p.length / 3, e = this.m && this.m.elements;
-    if (e) {
-      const l = Math.hypot(e[0], e[1], e[2]);
-      n = [(e[0] * n[0] + e[4] * n[1] + e[8] * n[2]) / l, (e[1] * n[0] + e[5] * n[1] + e[9] * n[2]) / l, (e[2] * n[0] + e[6] * n[1] + e[10] * n[2]) / l];
-    }
-    for (const q of pts) {
-      const k = low === 1 ? 1 : low + (1 - low) * Math.max(0, Math.min(1, (q[1] - y0) / (y1 - y0 || 1)));
-      if (e) this.p.push(e[0] * q[0] + e[4] * q[1] + e[8] * q[2] + e[12], e[1] * q[0] + e[5] * q[1] + e[9] * q[2] + e[13], e[2] * q[0] + e[6] * q[1] + e[10] * q[2] + e[14]);
-      else this.p.push(q[0], q[1], q[2]);
-      this.n.push(n[0], n[1], n[2]); this.c.push(col[0] * k, col[1] * k, col[2] * k);
+  /**
+   * A flat polygon. `low` darkens the colour towards `y0` (a cheap contact shadow); `along` is the way the grain runs
+   * (0 = x, 0.25 = y, 0.5 = z). `n` is one normal, or one per point: that is how a cut edge comes out round.
+   */
+  face(pts, n, col, low = 1, y0 = 0, y1 = 1, along = 0) {
+    const base = this.p.length / 3, e = this.m && this.m.elements, l = e ? Math.hypot(e[0], e[1], e[2]) : 1, each = typeof n[0] !== 'number', kind = (col.kind || 0) + along;
+    for (let i = 0; i < pts.length; i++) {
+      const q = pts[i], v = each ? n[i] : n, k = low === 1 ? 1 : low + (1 - low) * Math.max(0, Math.min(1, (q[1] - y0) / (y1 - y0 || 1)));
+      if (e) {
+        this.p.push(e[0] * q[0] + e[4] * q[1] + e[8] * q[2] + e[12], e[1] * q[0] + e[5] * q[1] + e[9] * q[2] + e[13], e[2] * q[0] + e[6] * q[1] + e[10] * q[2] + e[14]);
+        this.n.push((e[0] * v[0] + e[4] * v[1] + e[8] * v[2]) / l, (e[1] * v[0] + e[5] * v[1] + e[9] * v[2]) / l, (e[2] * v[0] + e[6] * v[1] + e[10] * v[2]) / l);
+      } else { this.p.push(q[0], q[1], q[2]); this.n.push(v[0], v[1], v[2]); }
+      this.c.push(col[0] * k, col[1] * k, col[2] * k); this.k.push(kind);
     }
     for (let i = 2; i < pts.length; i++) this.i.push(base, base + i - 1, base + i);
   }
@@ -66,44 +73,56 @@ export class Mesher {
     const cy = Math.cos(ry), sy = Math.sin(ry), cz = Math.cos(rz), sz = Math.sin(rz);
     const turn = (x, y, z) => { const a = x * cz - y * sz, d = x * sz + y * cz; return [a * cy + z * sy, d, -a * sy + z * cy]; };
     const pts = TEMPLATE.points.map(([x, y, z, k]) => { const v = turn(x * (h[0] - (k === 'x' ? 0 : b)), y * (h[1] - (k === 'y' ? 0 : b)), z * (h[2] - (k === 'z' ? 0 : b))); return [v[0] + c[0], v[1] + c[1], v[2] + c[2]]; });
-    for (const f of TEMPLATE.faces) this.face(f.ids.map(i => pts[i]), ry || rz ? turn(...f.n) : f.n, col, low, y0, y1);
+    // every point takes the normal of the big face it belongs to: the faces stay flat and the light rolls over the edges
+    const own = TEMPLATE.points.map(([x, y, z, k]) => turn(k === 'x' ? x : 0, k === 'y' ? y : 0, k === 'z' ? z : 0)), edge = edgeOf(col), along = h[0] >= h[1] && h[0] >= h[2] ? 0 : h[1] >= h[2] ? 0.25 : 0.5;
+    for (const f of TEMPLATE.faces) this.face(f.ids.map(i => pts[i]), f.ids.map(i => own[i]), f.edge ? edge : col, low, y0, y1, along);
     return this;
   }
   /** Plain box, for what is small or far. */
   brick(x0, x1, y0, y1, z0, z1, hex, low = 1) {
-    const c = rgb(hex), f = (a, b, d, e, n) => this.face([a, b, d, e], n, c, low, y0, y1);
+    const c = rgb(hex), lx = x1 - x0, ly = y1 - y0, lz = z1 - z0, along = lx >= ly && lx >= lz ? 0 : ly >= lz ? 0.25 : 0.5, f = (a, b, d, e, n) => this.face([a, b, d, e], n, c, low, y0, y1, along);
     f([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], [0, 0, 1]); f([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], [0, 1, 0]);
     f([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [1, 0, 0]); f([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], [-1, 0, 0]);
     f([x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], [0, 0, -1]); f([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], [0, -1, 0]);
     return this;
   }
-  /** Rings of points from bottom to top (or along any path), joined by flat faces and closed at the ends. */
-  loft(rings, hex, { low = 1, capTop = true, capBottom = false } = {}) {
+  /** Rings of points from bottom to top (or along any path), joined by flat faces (or `round` ones) and closed at the ends. */
+  loft(rings, hex, { low = 1, capTop = true, capBottom = false, round = false, along = 0.25 } = {}) {
     const c = rgb(hex), y0 = rings[0][0][1], y1 = rings[rings.length - 1][0][1];
     const normal = (a, b, d) => { const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], w = [d[0] - a[0], d[1] - a[1], d[2] - a[2]], n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], l = Math.hypot(...n) || 1; return n.map(v => v / l); };
     for (let r = 1; r < rings.length; r++) {
-      const A = rings[r - 1], B = rings[r], n = A.length;
-      for (let i = 0; i < n; i++) { const j = (i + 1) % n, q = [A[i], A[j], B[j], B[i]]; this.face(q, normal(q[0], q[1], Math.hypot(B[j][0] - A[j][0], B[j][1] - A[j][1], B[j][2] - A[j][2]) > 1e-6 ? q[2] : q[3]), c, low, y0, y1); }
+      const A = rings[r - 1], B = rings[r], n = A.length, N = A.map((a, i) => { const j = (i + 1) % n; return normal(a, A[j], Math.hypot(B[j][0] - A[j][0], B[j][1] - A[j][1], B[j][2] - A[j][2]) > 1e-6 ? B[j] : B[i]); });
+      const V = round && N.map((v, i) => { const u = N[(i + n - 1) % n], s = [v[0] + u[0], v[1] + u[1], v[2] + u[2]], l = Math.hypot(...s) || 1; return s.map(q => q / l); });
+      for (let i = 0; i < n; i++) { const j = (i + 1) % n; this.face([A[i], A[j], B[j], B[i]], round ? [V[i], V[j], V[j], V[i]] : N[i], c, low, y0, y1, along); }
     }
     if (capTop) { const t = rings[rings.length - 1]; this.face(t, normal(t[0], t[1], t[2]), c); }
     if (capBottom) { const t = [...rings[0]].reverse(); this.face(t, normal(t[0], t[1], t[2]), c, low, y0, y1); }
     return this;
   }
-  /** A keycap standing on y0: wider at the foot, soft edges on top. */
+  /** A keycap standing on y0: wider at the foot, round edges, and a top that sinks a little, as if for a finger. */
   key(cx, y0, cz, w, d, h, hex, { taper = 0.12, cut = 0.09, low = 0.7 } = {}) {
     const ring = (y, a, b, r) => [[-a + r, b], [a - r, b], [a, b - r], [a, -b + r], [a - r, -b], [-a + r, -b], [-a, -b + r], [-a, b - r]].map(([x, z]) => [cx + x, y, cz + z]);
-    const t = Math.min(taper, w * 0.2, d * 0.2), e = Math.min(0.07, h * 0.3);
-    return this.loft([ring(y0, w / 2, d / 2, cut), ring(y0 + h - e, w / 2 - t, d / 2 - t, cut), ring(y0 + h, w / 2 - t - e * 0.8, d / 2 - t - e * 0.8, cut * 0.8)], hex, { low });
+    const t = Math.min(taper, w * 0.2, d * 0.2), e = Math.min(0.07, h * 0.3), c = rgb(hex), edge = edgeOf(c), l = Math.hypot(t, h - e), up = t / l, out = (h - e) / l, y1 = y0 + h;
+    const R = [ring(y0, w / 2, d / 2, cut), ring(y1 - e, w / 2 - t, d / 2 - t, cut), ring(y1, w / 2 - t - e * 0.8, d / 2 - t - e * 0.8, cut * 0.8)], side = [[0, up, out], [0, up, out], [out, up, 0], [out, up, 0], [0, up, -out], [0, up, -out], [-out, up, 0], [-out, up, 0]], top = [0, 1, 0];
+    const dish = R[2].map(p => { const v = [-(p[0] - cx) / w * 0.72, 1, -(p[2] - cz) / d * 0.3], q = Math.hypot(...v); return v.map(k => k / q); }), mid = [cx, y1, cz];
+    for (let i = 0; i < 8; i++) {
+      const j = (i + 1) % 8; this.face([R[0][i], R[0][j], R[1][j], R[1][i]], [side[i], side[j], side[j], side[i]], i % 2 ? edge : c, low, y0, y1);
+      this.face([R[1][i], R[1][j], R[2][j], R[2][i]], [side[i], side[j], top, top], edge); this.face([R[2][i], R[2][j], mid], [dish[i], dish[j], top], c);
+    }
+    return this;
   }
-  /** Upright cylinder or cone. */
+  /** Upright cylinder or cone. With ten sides or more it looks round, and its rim is soft. */
   cyl(cx, y0, y1, cz, r0, r1, hex, { sides = 12, low = 1, capBottom = false } = {}) {
-    const ring = (y, r) => Array.from({ length: sides }, (_, i) => { const a = (-i / sides) * Math.PI * 2; return [cx + Math.cos(a) * r, y, cz + Math.sin(a) * r]; });
-    return this.loft([ring(y0, r0), ring(y1, r1)], hex, { low, capBottom });
+    const ring = (y, r) => Array.from({ length: sides }, (_, i) => { const a = (-i / sides) * Math.PI * 2; return [cx + Math.cos(a) * r, y, cz + Math.sin(a) * r]; }), round = sides >= 10, b = round && r1 > 0.3 && y1 - y0 > 0.12 ? Math.min(0.055, (y1 - y0) * 0.25, r1 * 0.2) : 0;
+    if (!b) return this.loft([ring(y0, r0), ring(y1, r1)], hex, { low, capBottom, round });
+    const top = ring(y1, r1 - b), body = ring(y1 - b, r1), c = edgeOf(rgb(hex)); this.loft([ring(y0, r0), body], hex, { low, capBottom, round, capTop: false }); const out = body.map(p => [(p[0] - cx) / r1, 0, (p[2] - cz) / r1]);
+    for (let i = 0; i < sides; i++) { const j = (i + 1) % sides; this.face([body[i], body[j], top[j], top[i]], [out[i], out[j], [0, 1, 0], [0, 1, 0]], c); }
+    this.face(top, [0, 1, 0], rgb(hex)); return this;
   }
   /** Lying cylinder along x, from x0 to x1: pencils and rods. */
   rod(x0, x1, cy, cz, r0, r1, hex, { sides = 6, turn = 0 } = {}) {
     const ring = (x, r) => Array.from({ length: sides }, (_, i) => { const a = (i / sides) * Math.PI * 2 + turn; return [x, cy + Math.cos(a) * r, cz + Math.sin(a) * r]; });
-    return this.loft([ring(x0, r0), ring(x1, r1)], hex, { capBottom: true });
+    return this.loft([ring(x0, r0), ring(x1, r1)], hex, { capBottom: true, round: sides >= 8, along: 0 });
   }
   /** A coil spring from y0 to y1. */
   coil(cx, y0, y1, cz, radius, wire, turns, hex, { steps = 12, sides = 5 } = {}) {
@@ -112,13 +131,13 @@ export class Mesher {
       const a = (i / steps) * Math.PI * 2, y = y0 + ((y1 - y0) * i) / n, ca = Math.cos(a), sa = Math.sin(a);
       rings.push(Array.from({ length: sides }, (_, k) => { const b = (k / sides) * Math.PI * 2, r = radius + Math.cos(b) * wire; return [cx + ca * r, y + Math.sin(b) * wire, cz - sa * r]; }));
     }
-    return this.loft(rings, hex, { capTop: false });
+    return this.loft(rings, hex, { capTop: false, round: true });
   }
-  /** A flat plate facing the viewer (+z). */
-  sign(x0, x1, y0, y1, z, hex) { this.face([[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]], [0, 0, 1], rgb(hex)); return this; }
+  /** A flat plate facing the viewer (+z). With `power` over 1 it is a light, and it spills. */
+  sign(x0, x1, y0, y1, z, hex, power = 1) { this.face([[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]], [0, 0, 1], power === 1 ? rgb(hex) : rgb(hex).map(v => v * power)); return this; }
   geometry() {
     const g = new THREE.BufferGeometry(), count = this.p.length / 3;
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); g.setAttribute('stuff', new THREE.Float32BufferAttribute(this.k, 1));
     g.setIndex(count > 65535 ? new THREE.Uint32BufferAttribute(this.i, 1) : new THREE.Uint16BufferAttribute(this.i, 1));
     return g;
   }
@@ -133,33 +152,24 @@ export class Slices {
 }
 
 // ---- materials shared by the whole game
-// Deep below the path everything melts into one dark colour: `abyss` says from which height, and which colour.
-export const abyss = { uAbyss: { value: new THREE.Vector3() }, uAbyssY: { value: -4 }, uAbyssDepth: { value: 5 } };
-export const setAbyss = hex => { const c = new THREE.Color(hex), out = {}; c.getRGB(out, THREE.SRGBColorSpace); abyss.uAbyss.value.set(out.r, out.g, out.b); };
-export function sunk(material) {
-  const before = material.onBeforeCompile;
-  material.onBeforeCompile = (sh, r) => {
-    before?.call(material, sh, r); Object.assign(sh.uniforms, abyss);
-    sh.vertexShader = `varying float vDeep;\n${sh.vertexShader}`.replace('#include <fog_vertex>', '#include <fog_vertex>\n vec4 deep = vec4(transformed, 1.0);\n #ifdef USE_INSTANCING\n deep = instanceMatrix * deep;\n #endif\n vDeep = (modelMatrix * deep).y;');
-    sh.fragmentShader = `varying float vDeep;\nuniform vec3 uAbyss;\nuniform float uAbyssY;\nuniform float uAbyssDepth;\n${sh.fragmentShader}`
-      .replace('#include <fog_fragment>', '#include <fog_fragment>\n gl_FragColor.rgb = mix(gl_FragColor.rgb, uAbyss, smoothstep(0.0, 1.0, (uAbyssY - vDeep) / uAbyssDepth));');
-  };
-  return material;
-}
-export const matte = sunk(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82 }));
-export const gloss = sunk(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.46 }));
-export const glow = sunk(new THREE.MeshBasicMaterial({ vertexColors: true }));
+export const matte = surface(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }));
+export const gloss = surface(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4 }));
+export const glow = surface(new THREE.MeshBasicMaterial({ vertexColors: true }));
+/** What is so far away that neither the fog nor the dark below reach it. */
+export const beyond = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
 
 // ---- letters on keys
 let atlas = null;
 const inks = new Map(), plates = new Map();
 export function ink(hex) {
   if (!atlas) { atlas = new THREE.CanvasTexture(drawAtlas()); atlas.anisotropy = 4; }
-  if (!inks.has(hex)) inks.set(hex, sunk(new THREE.MeshStandardMaterial({ color: hex, alphaMap: atlas, transparent: true, depthWrite: false, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2 })));
+  if (!inks.has(hex)) inks.set(hex, surface(new THREE.MeshStandardMaterial({ color: hex, alphaMap: atlas, transparent: true, depthWrite: false, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2 })));
   return inks.get(hex);
 }
 /** The same letters, but always bright: for signs. */
 export function litInk(hex) { ink(hex); return new THREE.MeshBasicMaterial({ color: hex, alphaMap: atlas, transparent: true, depthWrite: false, toneMapped: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2 }); }
+/** A drawing that floats by itself: its edges are cut (and smoothed by the samples of the picture), so that it also counts for the lens. */
+export const cutout = (map, hex) => new THREE.MeshBasicMaterial({ alphaMap: map, color: hex, alphaTest: 0.5, alphaToCoverage: true, fog: false, side: THREE.DoubleSide });
 /** A letter lying flat (facing up), one unit tall. */
 export function letterPlate(g) {
   if (!plates.has(g)) {
@@ -183,7 +193,7 @@ export class KeyField {
     ink('#ffffff');
     const material = new THREE.MeshStandardMaterial({ alphaMap: atlas, transparent: true, depthWrite: false, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2 });
     material.onBeforeCompile = sh => { sh.vertexShader = `attribute vec2 cell;\n${sh.vertexShader}`.replace('#include <uv_vertex>', '#include <uv_vertex>\n vAlphaMapUv = (vAlphaMapUv + cell) / 8.0;'); };
-    this.marks = new THREE.InstancedMesh(plate, sunk(material), list.length); this.marks.receiveShadow = true; this.marks.renderOrder = 2;
+    this.marks = new THREE.InstancedMesh(plate, surface(material), list.length); this.marks.receiveShadow = true; this.marks.renderOrder = 2;
     const c = new THREE.Color();
     list.forEach((k, i) => { this.place(i); this.caps.setColorAt(i, c.set(k.hex)); this.marks.setColorAt(i, c.set(k.inkHex)); });
     this.caps.frustumCulled = this.marks.frustumCulled = false;

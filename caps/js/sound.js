@@ -1,7 +1,7 @@
 // All the sound, made on the spot with Web Audio: no files. Keys sound like those of a mechanical keyboard (keys.js),
 // springs boing, and in the small loops of music the percussion is somebody typing.
 import { keyWave, RATE, SWITCHES } from './keys.js';
-let ctx = null, out, fxBus, musicBus, noiseBuffer, missed = null;
+let ctx = null, out, fxBus, musicBus, dip, noiseBuffer, missed = null;
 const wants = { music: true, fx: true };
 
 /** Browsers only allow sound after a touch or a key: call this from one. */
@@ -16,7 +16,7 @@ export function unlock() {
     const half = ctx.createGain(), round = ctx.createWaveShaper(); half.gain.value = 0.5; round.curve = Float32Array.from({ length: 1025 }, (_, i) => { const v = i / 256 - 2, a = Math.abs(v); return a < 0.72 ? v : Math.sign(v) * (0.72 + 0.25 * Math.tanh((a - 0.72) / 0.25)); });
     squeeze.connect(half); half.connect(round); round.connect(ctx.destination);
     fxBus = ctx.createGain(); fxBus.gain.value = wants.fx ? 1 : 0; fxBus.connect(out);
-    musicBus = ctx.createGain(); musicBus.gain.value = wants.music ? 0.5 : 0; musicBus.connect(out);
+    musicBus = ctx.createGain(); musicBus.gain.value = wants.music ? 0.5 : 0; dip = ctx.createGain(); musicBus.connect(dip); dip.connect(out);
     noiseBuffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate); const d = noiseBuffer.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   }
   // the very first touch comes before there can be any sound: what it asked for is played as soon as there is
@@ -52,6 +52,8 @@ function key(what, { vol = 0.5, at = 0, voice = Math.floor(Math.random() * 99), 
   if (side && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = Math.max(-0.7, Math.min(0.7, side * 0.7)); g.connect(p); p.connect(bus); } else g.connect(bus);
   b.start(t);
 }
+/** The music steps back for a moment, so that the click of his key is heard over it whatever is playing. */
+function makeWay(to = 0.5, len = 0.06) { const t = ctx.currentTime, g = dip.gain; g.cancelScheduledValues(t); g.setTargetAtTime(to, t, 0.002); g.setTargetAtTime(1, t + len, 0.05); }
 /** Down and up again. */
 const stroke = (o = {}, gap = 0.085) => { key('down', o); key('up', { ...o, vol: (o.vol ?? 0.5) * 0.75, at: (o.at || 0) + gap }); };
 
@@ -60,12 +62,12 @@ const hz = n => { const k = n.length === 3 ? (n[1] === '#' ? 1 : -1) : 0; return
 
 const FX = {
   // the game's one button is the key on his back: always the same one
-  press: (soft = 1) => key('down', { vol: 0.62 * soft, voice: 2 }),
-  up: (soft = 1) => key('up', { vol: 0.52 * soft, voice: 2 }),
+  press: () => { makeWay(); key('down', { vol: 0.82, voice: 2 }); },
+  up: () => { makeWay(0.6); key('up', { vol: 0.74, voice: 2 }); },
   jump: (power = 0) => { tone({ f: 190 + 60 * power, to: 520 + 420 * power, len: 0.15 + 0.07 * power, type: 'triangle', vol: 0.15 }); tone({ f: 380 + 120 * power, to: 1040 + 840 * power, at: 0.012, len: 0.12 + 0.05 * power, vol: 0.05 }); },
   // keys he walks on, and keys somebody else is typing: each one has its own voice
-  tread: ({ voice, side, hard = 0, up }) => key(up ? 'up' : 'down', { vol: up ? 0.12 : 0.2 + Math.min(0.24, hard * 0.02), voice, side }),
-  type: ({ near, voice, side, up }) => key(up ? 'up' : 'down', { vol: (up ? 0.3 : 0.46) * near, voice, side, pitch: 0.9 }),
+  tread: ({ voice, side, hard = 0, up }) => key(up ? 'up' : 'down', { vol: up ? 0.16 : 0.27 + Math.min(0.28, hard * 0.024), voice, side }),
+  type: ({ near, voice, side, up }) => key(up ? 'up' : 'down', { vol: (up ? 0.36 : 0.52) * near, voice, side, pitch: 0.9 }),
   /** The keys of light change over: a small relay, and a note for each kind. */
   swap: moon => { key('down', { vol: 0.13, voice: moon ? 4 : 9, pitch: 1.55 }); tone({ f: moon ? 587 : 880, at: 0.012, len: 0.2, type: 'triangle', vol: 0.055 }); tone({ f: moon ? 1174 : 1760, at: 0.012, len: 0.1, vol: 0.02 }); },
   land: (hard = 5) => { const v = Math.min(0.26, 0.05 + hard * 0.012); tone({ f: 170, to: 65, len: 0.1, vol: v * 1.2 }); hiss({ len: 0.05, vol: v * 0.5, f: 500, q: 0.8 }); },
@@ -73,6 +75,9 @@ const FX = {
   bump: () => { tone({ f: 120, to: 70, len: 0.09, vol: 0.22 }); hiss({ len: 0.04, vol: 0.1, f: 900 }); },
   letter: (i = 0) => { const s = [['E5', 'G5', 'C6'], ['G5', 'B5', 'E6'], ['C6', 'E6', 'G6']][Math.min(2, i)]; s.forEach((n, k) => { tone({ f: hz(n), at: k * 0.065, len: 0.42, type: 'triangle', vol: 0.15 }); tone({ f: hz(n) * 2, at: k * 0.065, len: 0.25, vol: 0.05 }); }); key('up', { vol: 0.3, pitch: 1.2 }); },
   check: () => { stroke({ vol: 0.42 }, 0.07); tone({ f: hz('G5'), at: 0.04, len: 0.16, vol: 0.13 }); tone({ f: hz('D6'), at: 0.14, len: 0.3, vol: 0.13 }); },
+  /** The tutorial: something new to read, and something well done. */
+  hint: () => { tone({ f: 740, len: 0.09, type: 'triangle', vol: 0.05 }); tone({ f: 988, at: 0.06, len: 0.14, type: 'triangle', vol: 0.05 }); },
+  good: (i = 1) => { stroke({ vol: 0.4, voice: i + 2 }, 0.07); ['G5', 'C6', 'E6'].forEach((n, k) => tone({ f: hz(n), at: 0.03 + k * 0.07, len: 0.36, type: 'triangle', vol: 0.12 })); },
   boost: () => { hiss({ len: 0.5, vol: 0.2, f: 500, to: 3800, q: 0.8 }); tone({ f: 220, to: 880, len: 0.32, type: 'sawtooth', vol: 0.09, cut: 1800 }); key('long', { vol: 0.5, pitch: 1.15 }); },
   sink: () => { key('down', { vol: 0.5, pitch: 0.82 }); tone({ f: 300, to: 190, at: 0.06, len: 0.2, type: 'square', vol: 0.035, cut: 900 }); },
   stamp: near => { tone({ f: 105, to: 42, len: 0.2, vol: 0.5 * near }); hiss({ len: 0.09, vol: 0.25 * near, f: 420, q: 0.7 }); },
@@ -82,14 +87,14 @@ const FX = {
   win: () => { tone({ f: 130, to: 60, len: 0.18, vol: 0.2 }); key('long', { vol: 0.85 }); key('longup', { vol: 0.5, at: 0.3 }); ['C5', 'E5', 'G5', 'C6', 'E6'].forEach((n, i) => { tone({ f: hz(n), at: 0.1 + i * 0.085, len: 0.5, type: 'triangle', vol: 0.15 }); tone({ f: hz(n) / 2, at: 0.1 + i * 0.085, len: 0.3, vol: 0.08 }); }); ['C5', 'G5', 'C6'].forEach(n => tone({ f: hz(n), at: 0.62, len: 1.1, type: 'triangle', vol: 0.09 })); },
   home: () => { ['C4', 'G4', 'C5', 'E5', 'G5', 'B5', 'C6', 'E6', 'G6'].forEach((n, i) => { tone({ f: hz(n), at: i * 0.12, len: 1.4, type: 'triangle', vol: 0.12 }); stroke({ vol: 0.36, voice: i, at: i * 0.12 }, 0.07); }); },
   // buttons are keys too: down with the finger, up when it lets go. Without a finger (a keyboard, the first touch of all), both at once
-  down: (voice = 5) => { pressed = ctx.currentTime; key('down', { vol: 0.55, voice }); },
-  tap: () => { if (ctx.currentTime - pressed < 8) key('up', { vol: 0.46, voice: 5 }); else stroke({ vol: 0.55, voice: 5 }); pressed = -9; },
+  down: (voice = 5) => { pressed = ctx.currentTime; key('down', { vol: 0.74, voice }); },
+  tap: () => { if (ctx.currentTime - pressed < 8) key('up', { vol: 0.64, voice: 5 }); else stroke({ vol: 0.74, voice: 5 }); pressed = -9; },
   back: () => FX.tap(),
   /** A few keys and the space bar, to hear the switch that has just been chosen. */
-  sample: () => { pressed = -9; [[0, 3], [0.12, 7], [0.21, 1], [0.34, 8]].forEach(([at, voice]) => stroke({ vol: 0.56, voice, at }, 0.065)); key('long', { vol: 0.62, at: 0.5 }); key('longup', { vol: 0.42, at: 0.6 }); },
+  sample: () => { pressed = -9; [[0, 3], [0.12, 7], [0.21, 1], [0.34, 8]].forEach(([at, voice]) => stroke({ vol: 0.74, voice, at }, 0.065)); key('long', { vol: 0.8, at: 0.5 }); key('longup', { vol: 0.56, at: 0.6 }); },
   // keys that also give a note: the four of the title, and the rescued ones on the map
   note: (i = 0) => { stroke({ vol: 0.6, voice: i + 6 }, 0.11); FX.piano(6 + i * 2); },
-  pluck: ({ i, up }) => { if (up) key('up', { vol: 0.46, voice: i }); else { key('down', { vol: 0.56, voice: i }); FX.piano(i); } },
+  pluck: ({ i, up }) => { if (up) key('up', { vol: 0.56, voice: i }); else { key('down', { vol: 0.68, voice: i }); FX.piano(i); } },
   /** d counts steps of a scale of five notes, from low to high. */
   piano: (d = 0) => { const f = 131 * 2 ** (Math.floor(d / 5) + [0, 2, 4, 7, 9][d % 5] / 12); tone({ f, len: 0.6, type: 'triangle', vol: 0.19 }); tone({ f: f * 2, len: 0.28, vol: 0.05 }); },
 };

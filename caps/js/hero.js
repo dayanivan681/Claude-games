@@ -2,8 +2,11 @@
 // key on his back, which goes down like a real key while the button is held).
 import * as THREE from '../vendor/three.module.min.js';
 import { TUNE } from './physics.js';
+import { skin } from './surface.js';
 import MODEL from './caps-model.js';
 
+/** How each of his colours feels: roughness, how far light goes into it, and how much light its edge catches from behind. */
+const FEEL = { '#8ed1b9': [0.46, 0.34, 0.9], '#2c3642': [0.1, 0, 0.25], '#f4ecd8': [0.24, 0.16, 0.6], '#4d6c91': [0.32, 0, 0.8] };
 const SCALE = 1000 / 70;                                   // one unit of the game is 70 mm of the printed Caps
 const MM = 0.001;                                          // the model is in metres
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -43,6 +46,7 @@ export class Hero {
     this.press = new THREE.Vector3(0, 1, 0).applyQuaternion(this.shell.quaternion);   // the key slides along its own axis
     this.materials = new Set();
     model.traverse(o => { if (!o.isMesh) return; o.castShadow = true; o.receiveShadow = true; o.material.envMapIntensity = 1; this.materials.add(o.material); });
+    for (const m of this.materials) { const [rough, soft, edge] = FEEL[m.name] || [0.5, 0, 0.6]; m.roughness = rough; skin(m, { soft, edge }); }
     this.key = [...this.materials].find(m => m.name === '#4d6c91');
     this.duck = new Spring(420, 30); this.down = new Spring(900, 26); this.tall = new Spring(520, 17, 1); this.bob = new Spring(260, 11); this.pitch = new Spring(190, 20); this.yaw = new Spring(90, 17, 1.12); this.nod = new Spring(170, 12); this.size = new Spring(330, 19, 1);
     this.step = 0; this.blink = 2; this.look = { x: 0.3, y: 0, tx: 0.3, ty: 0, wait: 1 }; this.time = 0; this.glow = 0;

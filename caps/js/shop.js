@@ -1,11 +1,12 @@
 // El taller: the place where keyboards are made, at night. The benches, what hangs on the wall, and the keys of
 // light that come on and go off with every jump. scene.js puts it together with the rest.
 import * as THREE from '../vendor/three.module.min.js';
-import { Mesher, shade, rgb, sunk, letterPlate, litInk } from './kit.js';
+import { Mesher, shade, rgb, made, letterPlate, litInk, cutout } from './kit.js';
+import { surface } from './surface.js';
 import { spotTexture, glowSprite, beam } from './fx.js';
 import { floorAt } from './physics.js';
 
-const BENCH = '#b8703f', BOARD = '#2b4a86', GOLD = '#e9b95a', STEEL = '#c3ced8', DARK = '#26323f', IVORY = '#f4ecd8', PAPER = '#f0e4cc', CORAL = '#ee7a5f', TEAL = '#2f8f8a', MUSTARD = '#e3a53c';
+const BENCH = made('wood', '#b8703f', '#8a5238', '#7d4a30', '#d9a26a', '#5e4038', '#ead7b2', '#f3e4c4'), BOARD = '#2b4a86', GOLD = made('metal', '#e9b95a'), STEEL = made('metal', '#c3ced8'), DARK = '#26323f', IVORY = '#f4ecd8', PAPER = made('card', '#f0e4cd'), CORAL = '#ee7a5f', TEAL = '#2f8f8a', MUSTARD = '#e3a53c';
 const PARTS = [CORAL, MUSTARD, '#5f9ecb', '#f4ecd8', '#d9b98a', '#c87a9a'];
 const follow = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 
@@ -18,11 +19,11 @@ const lights = () => (kinds ||= HUES.map((hex, i) => ({
   hue: new THREE.Color(hex),
   cap: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, emissive: hex, emissiveIntensity: 0.5, transparent: true }),
   pane: new THREE.MeshBasicMaterial({ color: hex, transparent: true, depthWrite: false, fog: false }),
-  core: new THREE.MeshBasicMaterial({ color: i ? '#e6dfff' : '#fff0c4', transparent: true, fog: false, toneMapped: false }),
-  frame: new THREE.MeshBasicMaterial({ color: hex, transparent: true, fog: false }),
-  sign: litInk(DEEP[i]), ghost: litInk(hex),
+  core: new THREE.MeshBasicMaterial({ color: new THREE.Color(i ? '#cfc2ff' : '#ffe2a0').multiplyScalar(3), transparent: true, fog: false }),
+  frame: new THREE.MeshBasicMaterial({ color: hex, fog: false }),
+  sign: litInk(DEEP[i]), ghost: cutout(litInk(hex).alphaMap, hex),
   halo: new THREE.SpriteMaterial({ alphaMap: spotTexture(), color: hex, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }),
-  bulb: sunk(new THREE.MeshBasicMaterial({ color: hex })),
+  bulb: surface(new THREE.MeshBasicMaterial({ color: hex })),
   spark: new THREE.PointsMaterial({ alphaMap: spotTexture(), color: hex, size: 2.3, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }),
 })));
 
@@ -31,8 +32,8 @@ export function shine(stage, lit, dt) {
   const p = stage.power; stage.flash *= Math.exp(-6 * dt); const f = stage.still ? 0 : stage.flash;
   lights().forEach((k, i) => {
     p[i] = follow(p[i], i === lit ? 1 : 0, 26, dt); const v = p[i];
-    k.cap.opacity = v; k.cap.emissiveIntensity = 0.46 + f * 0.7; k.pane.opacity = v * (0.5 + f * 0.25); k.core.opacity = v; k.frame.opacity = 0.6 + 0.4 * v; k.sign.opacity = v; k.ghost.opacity = 0.9 * (1 - v); k.halo.opacity = v * (0.42 + f * 0.4);
-    k.bulb.color.copy(k.hue).multiplyScalar(0.2 + 0.8 * v); k.spark.opacity = v * (0.5 + f * 0.3);
+    k.cap.opacity = v; k.cap.emissiveIntensity = 0.46 + f * 0.7; k.pane.opacity = v * (0.5 + f * 0.25); k.core.opacity = v; k.frame.color.copy(k.hue).multiplyScalar(1.15 + 0.5 * v + f); k.sign.opacity = v; k.ghost.color.copy(k.hue).multiplyScalar(0.15 + 1.1 * (1 - v)); k.halo.opacity = v * (0.42 + f * 0.4);
+    k.bulb.color.copy(k.hue).multiplyScalar(0.16 + 2.8 * v + f); k.spark.opacity = v * (0.5 + f * 0.3);
   });
   stage.rim.color.lerpColors(RIMS[0], RIMS[1], p[1]);
 }
@@ -149,7 +150,7 @@ function pegboard() {
   if (board) return board;
   const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#7f9a9c'; g.beginPath(); g.arc(32, 32, 6.5, 0, 7); g.fill();
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  return (board = sunk(new THREE.MeshStandardMaterial({ map: t, color: '#2a7a80', roughness: 0.95 })));
+  return (board = surface(new THREE.MeshStandardMaterial({ map: t, color: '#2a7a80', roughness: 0.95 })));
 }
 const WALL = -15, TOOLS = [
   (m, r) => { const hex = r.pick([CORAL, MUSTARD, '#5f9ecb']); m.cyl(0, -2.4, 0, 0, 0.62, 0.5, hex, { sides: 8, low: 0.8 }).cyl(0, -2.62, -2.38, 0, 0.44, 0.62, IVORY, { sides: 8 }).cyl(0, -5.9, -2.6, 0, 0.16, 0.16, STEEL, { sides: 8 }).box(-0.26, 0.26, -6.5, -5.8, -0.07, 0.07, STEEL, { bevel: 0.04 }); },       // a screwdriver
@@ -190,8 +191,15 @@ function pendant(stage, m, x, y, z, hex) {
   m.brick(x - 0.05, x + 0.05, y + 1.8, y + 26, z - 0.05, z + 0.05, DARK).cyl(x, y, y + 1.5, z, 2.3, 0.62, hex, { sides: 20, low: 0.82, capBottom: true }).cyl(x, y + 1.5, y + 2, z, 0.62, 0.4, shade(hex, 0.8), { sides: 14 });
   const bulb = glowSprite('#ffe1a0', 7.5, 0.85), cone = beam('#ffd694', 13, 16, 0.24); bulb.position.set(x, y - 0.2, z + 0.7); cone.position.set(x, y - 7.4, z + 0.5); stage.level.add(bulb, cone);
 }
+/** Machines under the wall that are never switched off: rows of tiny lights in the dark. */
+function racks(far, x0, x1, w, rnd) {
+  for (let x = x0; x < x1; x += 5.4 + rnd() * 5) {
+    const y = floorAt(w, x), z = WALL + 1.2, wide = 1.5 + rnd() * 1.2, rows = 5 + Math.floor(rnd() * 6), top = y - 8 - rnd() * 5, hue = rnd.pick(['#54ffb4', '#ffb347', '#a18bff', '#5fd0ff']);
+    for (let r = 0; r < rows; r++) for (let i = 0, n = 2 + Math.floor(rnd() * 5); i < n; i++) if (rnd() < 0.72) { const cx = x - wide + (i + 0.5) * wide * 2 / n, cy = top - r * 1.15; far.sign(cx - 0.12, cx + 0.12, cy - 0.12, cy + 0.12, z, rnd() < 0.82 ? hue : '#ff6a55', 0.7 + rnd() ** 2 * 5); }
+  }
+}
 export function shopPlace(kit, first, last) {
-  const { solid, rnd, stage, w } = kit, x0 = first.x0 - 18, x1 = last.x1 + 24, wide = x1 - x0 + 50, low = Math.min(...w.floor), high = Math.max(...w.floor), tall = high - low + 74, hole = 1.25;
+  const { solid, far, rnd, stage, w } = kit, x0 = first.x0 - 18, x1 = last.x1 + 24, wide = x1 - x0 + 50, low = Math.min(...w.floor), high = Math.max(...w.floor), tall = high - low + 74, hole = 1.25;
   if (!w.title) shopBlock(kit, { x0: first.x0 - 13, x1: first.x0 - 1.4, y1: first.y1 + 2.2 }); shopBlock(kit, { x0: last.x1 + 1.6, x1: last.x1 + 13, y1: last.y1 + 1.5 });
   const wall = new THREE.Mesh(new THREE.PlaneGeometry(wide, tall), pegboard()), uv = wall.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * wide / hole, uv.getY(i) * tall / hole); wall.position.set((x0 + x1) / 2, low + tall / 2 - 30, WALL - 0.3); stage.level.add(wall);
   for (let x = x0 + 5; x < x1; x += 21) { const y = floorAt(w, x); solid.at(x).box(x - 0.4, x + 0.4, y - 26, y + 40, WALL - 0.4, WALL + 0.35, '#8a5238', { bevel: 0.08 }); }
@@ -201,7 +209,7 @@ export function shopPlace(kit, first, last) {
     const m = solid.at(x), y = floorAt(w, x) + up + rnd() * 1.4, len = 6.5 + rnd() * 2.5, z = WALL + 1.5; m.box(x, x + len, y - 0.34, y, WALL, WALL + 3, '#b8703f', { bevel: 0.06 }); for (const bx of [x + 0.7, x + len - 0.7]) m.box(bx - 0.14, bx + 0.14, y - 1.5, y - 0.3, WALL, WALL + 0.4, '#7d4a30', { bevel: 0.05 });
     for (let at = x + 1.1; at < x + len - 0.8;) { const k = rnd(); if (k < 0.5) { const s = 0.8 + rnd() * 0.4; jar(m, at, y, z, s, rnd); at += 2.1 * s; } else if (k < 0.72) { spool(m, at + 0.3, y, z, 1, 1.3 + rnd() * 0.5, rnd.pick([CORAL, MUSTARD, '#4f86b8'])); at += 2.6; } else if (k < 0.88) { const h = 1.3 + rnd() * 1.2; m.box(at - 0.7, at + 1, y, y + h, z - 0.9, z + 0.9, rnd.pick(['#c89a72', '#4f86b8', '#d9705a']), { bevel: 0.07 }).brick(at - 0.3, at + 0.6, y + h * 0.35, y + h * 0.7, z + 0.89, z + 0.92, PAPER); at += 2.2; } else at += 1.4; }
   }
-  const hooks = []; for (let x = x0 - 4; x < x1 + 10; x += 10.5) hooks.push([x, floorAt(w, x) + 8.9 + (hooks.length % 2) * 0.7]); garland(stage, solid, hooks);
+  const hooks = []; for (let x = x0 - 4; x < x1 + 10; x += 10.5) hooks.push([x, floorAt(w, x) + 8.9 + (hooks.length % 2) * 0.7]); garland(stage, solid, hooks); racks(far, x0, x1, w, rnd);
   // nearer: things on stands, and lamps hanging from the ceiling
   for (let x = x0 + 2; x < x1; x += 8 + rnd() * 6) {
     const m = solid.at(x), y = floorAt(w, x) - 1.5 - rnd() * 1.4, z = -6.6 - rnd() * 2.2, k = rnd(); m.box(x - 2.4, x + 2.4, y - 0.4, y, z - 1.7, z + 1.7, '#b57a49', { bevel: 0.08 }).brick(x - 0.6, x + 0.6, y - 20, y - 0.4, z - 0.6, z + 0.6, '#5e4038');

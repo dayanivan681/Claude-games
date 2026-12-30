@@ -1,8 +1,8 @@
 // The rules of the game in two dimensions, with no DOM and no three.js: the game and
 // tools/check-levels.mjs run exactly this code, at a fixed 120 steps per second.
 //
-// One button. Press = down: Caps ducks, brakes and winds up the spring in his shell (in the air he drops
-// sooner). Release = up: he jumps, higher the longer the key was held.
+// One button. Press = down: Caps ducks and winds up the spring in his shell without losing speed (in the air he
+// drops sooner). Release = up: he jumps, higher the longer the key was held. He only ever stops against a wall.
 //
 // In the workshop there are keys of light, of two kinds: 0, the sun, and 1, the moon. Only one kind is on, and every
 // jump of his (not a bounce) switches to the other. What is off neither holds him up nor stops him. A key of light only holds up his feet: he goes
@@ -11,10 +11,10 @@
 export const TICK = 1 / 120;
 
 export const TUNE = {
-  run: 4.5, slow: 0.72, slowest: 0.3, tunnel: 0.86,      // ground speed, and its factors while holding (start, fully wound) and under a roof
+  run: 4.5,                                              // ground speed, the same with the key up or down
   groundAccel: 24, airAccel: 40, airSpeed: 4.6,
   gravity: 34, dive: 2.3, fallMax: 24,
-  hopLow: 1.2, hopHigh: 3.6, charge: 0.62,               // jump heights for a tap and a full hold, and the seconds to get there
+  hopLow: 1.2, hopHigh: 3.6, charge: 0.45,               // jump heights for a tap and a full hold, and the seconds to get there
   width: 1.2, height: 1.15, crouch: 0.76, rear: 0.42,    // his box; `rear` is how far behind his middle still holds him up
   lip: 0.16, ledge: 0.95, climb: 3.2,                    // steps he ignores, steps he crawls up by himself, crawling speed
   coyote: 0.1, buffer: 0.13,
@@ -116,7 +116,7 @@ export function step(w, s, hold) {
   // ---- forward, always forward
   const grounded = s.ground >= 0, h = s.crouched ? T.crouch : T.height;
   const want = grounded
-    ? (s.boost > 0 ? T.boostRun : T.run * (s.roofed ? T.tunnel : hold ? T.slow + (T.slowest - T.slow) * s.charge : 1))
+    ? (s.boost > 0 ? T.boostRun : T.run)
     : (s.boost > 0 ? T.boostAir : T.airSpeed);
   const pull = (grounded ? T.groundAccel : T.airAccel) * TICK;
   s.vx += Math.max(-pull, Math.min(pull, want - s.vx));

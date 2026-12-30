@@ -56,6 +56,25 @@ h2, p { margin: 0; }
 #tip { position: absolute; left: 50%; bottom: calc(var(--safe-b) + 3vh); transform: translate(-50%, 14px); width: max-content; max-width: min(88vw, 560px); text-align: center; text-wrap: balance; font-size: clamp(18px, 2.4vw, 23px); font-weight: 700; line-height: 1.28; padding: 12px 22px 13px; border-radius: 16px; background: rgb(33 11 24 / .78); opacity: 0; transition: opacity .25s, transform .25s; }
 #tip.on { opacity: 1; transform: translate(-50%, 0); }
 
+/* ---- the tutorial: a key that shows the move and goes down with the real one, in a dial that fills up with the charge */
+@property --demo { syntax: "<number>"; inherits: true; initial-value: 0; }
+#skip { position: absolute; right: var(--safe-r); top: calc(var(--safe-t) + 54px); }
+#coach { --c: 0; --ring: var(--mint); position: absolute; left: 50%; bottom: calc(var(--safe-b) + 4.5vh); transform: translate(-50%, 18px) scale(.94); display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 16px; width: max-content; max-width: min(92vw, 440px); padding: 12px 26px 12px 13px; border-radius: 30px; background: rgb(33 11 24 / .82); box-shadow: inset 0 0 0 2px rgb(255 255 255 / .1), 0 14px 30px rgb(20 6 14 / .35); opacity: 0; transition: opacity .2s, transform .28s cubic-bezier(.2, 1.5, .4, 1); }
+#coach.on { opacity: 1; transform: translate(-50%, 0); }
+#coach p { display: grid; gap: 3px; } #coach strong { font-size: clamp(23px, 6.4vw, 30px); font-weight: 800; line-height: 1.08; } #coach span { font-size: 16px; line-height: 1.25; color: #ecd9c6; text-wrap: balance; } #coach span:empty { display: none; }
+.dial { width: 86px; height: 86px; display: grid; place-items: center; position: relative; }
+.dial::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(var(--ring) calc(max(var(--c), var(--demo)) * 1turn), rgb(255 255 255 / .17) 0); -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 10px), #000 calc(100% - 9px)); mask: radial-gradient(closest-side, transparent calc(100% - 10px), #000 calc(100% - 9px)); }
+.dial i { width: 48px; height: 46px; border-radius: 14px; display: grid; place-items: center; font-size: 22px; color: var(--ivory); background: linear-gradient(180deg, rgb(255 255 255 / .22), rgb(255 255 255 / 0) 50%), var(--slate); --lift: 5px; box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / .16), 0 var(--lift) 0 #2f4566; transform: translateY(calc(var(--lift) * -.8)); transition: transform .06s, box-shadow .06s; }
+[data-act=tap] .dial i { animation: tap 1s infinite; } [data-act=fill] .dial i, [data-act=stay] .dial i { animation: stay 1.7s infinite; } [data-act=fill] .dial { animation: fill 1.7s infinite; }
+[data-act=stay] .dial { --demo: 1; } #coach[data-act=up] { --ring: #ffd76a; } [data-act=up] strong { color: #ffe08a; } [data-act=up] .dial::before { animation: call .5s infinite alternate; } [data-act=good] { --demo: 1; }
+#coach.live .dial { animation: none; --demo: 0; } #coach.live .dial i { animation: none; --lift: 0px; transform: translateY(3px); } #coach.live[data-act=stay] .dial { --demo: 1; }
+@keyframes tap { 0%, 46%, 74%, 100% { --lift: 5px; transform: translateY(-4px); box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / .16), 0 5px 0 #2f4566; } 54%, 64% { transform: translateY(3px); box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / .16), 0 0 0 #2f4566; } }
+@keyframes stay { 0%, 10%, 100% { transform: translateY(-4px); box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / .16), 0 5px 0 #2f4566; } 18%, 88% { transform: translateY(3px); box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / .16), 0 0 0 #2f4566; } }
+@keyframes fill { 0%, 16% { --demo: 0; } 76%, 90% { --demo: 1; } 100% { --demo: 0; } }
+@keyframes call { to { transform: scale(1.14); } }
+.moves { list-style: none; margin: 0; padding: 0; width: 100%; display: grid; gap: 12px; text-align: left; } .moves li { display: flex; align-items: center; gap: 14px; line-height: 1.25; } .moves .slot { flex: none; background: #ddccb2; color: #b19d80; box-shadow: inset 0 3px 5px rgb(60 30 20 / .22); } .moves .slot.got { background: var(--slate); color: var(--ivory); box-shadow: 0 4px 0 #2f4566; }
+@media (max-width: 359px) { .tour #bar { visibility: hidden; } }
+
 /* ---- title */
 #title { pointer-events: none; display: grid; align-content: end; justify-items: center; gap: 22px; padding-bottom: calc(var(--safe-b) + 3vh); text-align: center; }
 #title nav { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 16px 14px; }
@@ -72,6 +91,7 @@ h2, p { margin: 0; }
 #worlds { width: 100%; max-width: 940px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 34px; }
 #worlds h3 { margin: 0 0 12px; font-size: 16px; font-weight: 700; color: #ecd9c6; }
 #worlds div { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.first { grid-column: 1 / -1; justify-self: start; display: grid; grid-template-columns: auto auto; align-items: center; column-gap: 14px; text-align: left; line-height: 1.2; padding: 10px 20px 11px 12px; --top: #6b3350; --side: #431c31; } .first .fkey { grid-row: span 2; background: var(--ivory); color: var(--ink); padding: 8px 10px 9px; border-radius: 9px; box-shadow: 0 3px 0 #b9a88c; line-height: 1; font-size: 18px; } .first small { font-size: 15px; font-weight: 600; color: #ecd9c6; } .first.next { outline: 3px solid #ffe08a; outline-offset: 3px; }
 .level { padding: 9px 2px 8px; min-height: 66px; display: grid; gap: 7px; justify-items: center; align-content: center; font-size: 19px; --top: var(--slate); }
 .level.w1 { --top: #b9784a; --side: #7d4c2c; } .level.w0 { --top: #a5455a; --side: #6d2a3b; } .level.w2 { --top: var(--slate); } .level.w3 { --top: #23807f; --side: #124b4d; }
 .level span { display: flex; gap: 4px; } .level i { width: 9px; height: 9px; border-radius: 3px; background: rgb(20 6 14 / .42); } .level i.got { background: var(--ivory); }
@@ -113,14 +133,16 @@ h2, p { margin: 0; }
 #cardkeys { display: flex; flex-wrap: wrap; gap: 14px 12px; justify-content: center; width: 100%; } #cardkeys .key { flex: 1 1 auto; } #cardkeys .big { flex: 1 0 100%; font-size: 22px; min-height: 58px; }
 @media (max-height: 460px) { .plate { width: min(100%, 720px); padding: 16px 20px 20px; gap: 12px; } #cardkeys .big { flex: 1 1 auto; font-size: 18px; min-height: 48px; } #cardbody { gap: 10px; }
   .win .plate { width: min(54%, 410px); } .win #cardbody { display: flex; flex-wrap: wrap; justify-content: space-evenly; align-items: center; gap: 10px 18px; } #cardbody .got3 { gap: 8px; } #cardbody .got3 .slot { width: 44px; height: 44px; font-size: 20px; border-radius: 11px; } .win .facts { gap: 18px; } .win .facts dd { font-size: 22px; } .win #cardkeys { gap: 12px; } .win #cardkeys .big { flex: 1 0 100%; }
+  #coach { bottom: var(--safe-b); gap: 13px; padding: 7px 22px 7px 9px; border-radius: 24px; max-width: min(70vw, 440px); } #coach strong { font-size: 22px; } #coach span { font-size: 15px; } .dial { width: 64px; height: 64px; } .dial::before { -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 8px), #000 calc(100% - 7px)); mask: radial-gradient(closest-side, transparent calc(100% - 8px), #000 calc(100% - 7px)); } .dial i { width: 36px; height: 34px; border-radius: 11px; font-size: 17px; } .moves { grid-template-columns: 1fr 1fr; gap: 9px 16px; font-size: 15px; } .win .plate:has(.moves) { width: min(64%, 520px); }
   .toggles { grid-template-columns: 1fr 1fr; column-gap: 34px; } #title { display: flex; flex-wrap: wrap; align-content: flex-end; align-items: center; justify-content: center; gap: 10px 18px; padding-bottom: var(--safe-b); } #titlehint { max-width: 216px; font-size: 16px; } #title nav { flex-wrap: nowrap; gap: 12px; } #title .big { min-height: 52px; font-size: 20px; padding: 9px 30px 10px; flex: none; } #name { margin-top: 10px; } .panel { align-content: start; gap: 14px; } #worlds { grid-template-columns: repeat(2, minmax(0, 1fr)); } #worlds h3 { margin-bottom: 8px; } .level { min-height: 50px; } .pick { grid-column: 1 / -1; } }
 
 /* the smallest phones, lying down: the card after a level is wider and lower, so that all of it can be seen */
-@media (max-height: 380px) and (min-aspect-ratio: 1/1) { .win .plate { width: min(62%, 410px); padding: 11px 16px 17px; gap: 9px; } .win .plate h2 { font-size: 24px; } .win #cardbody { gap: 8px 16px; font-size: 15px; line-height: 1.3; } .win #cardkeys { gap: 11px 10px; } .win #cardkeys .key { min-height: 44px; } }
+@media (max-height: 380px) and (min-aspect-ratio: 1/1) { .win .plate { width: min(62%, 410px); padding: 11px 16px 17px; gap: 9px; } .win .plate h2 { font-size: 24px; } .win #cardbody { gap: 8px 16px; font-size: 15px; line-height: 1.3; } .win #cardkeys { gap: 11px 10px; } .win #cardkeys .key { min-height: 44px; }
+  .win .plate:has(.moves) { width: min(70%, 440px); } .win .plate:has(.moves) #cardkeys { flex-wrap: nowrap; } .win .plate:has(.moves) #cardkeys .key { flex: 1 1 auto; padding-inline: 10px; } }
 
 /* ---- loading */
 #load { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 22px; text-align: center; padding: 24px; transition: opacity .4s; }
 body:not(.loading) #load { opacity: 0; pointer-events: none; }
 #load .cap { width: 86px; height: 86px; border-radius: 20px; background: #2f4566; position: relative; overflow: hidden; box-shadow: 0 9px 0 #1c2c45; } #load .cap i { position: absolute; inset: auto 0 0 0; height: var(--done, 6%); background: var(--mint); transition: height .3s; }
 #buzz { position: fixed; left: -99px; top: 0; opacity: 0; pointer-events: none; }
-@media (prefers-reduced-motion: reduce) { .plate, .slot.new { animation: none; } .key, #tip, #name { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .plate, .slot.new, #coach .dial, #coach .dial i, #coach .dial::before { animation: none; } #coach[data-act=fill]:not(.live) .dial { --demo: 1; } .key, #tip, #name, #coach { transition: none; } }
