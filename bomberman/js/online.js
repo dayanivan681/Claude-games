@@ -21,7 +21,7 @@ let pid = store.get('pid', ''); if (!pid) store.set('pid', pid = rand(16));   //
 const session = rand(6);
 
 let net = null, boss = false, room = null, seat = -1, match = 0, version = 0;   // room: what everybody in it sees; the host's copy is the good one
-let clock = 0, secs = 0, offline = false, status = '', busy = false, code = '', sentAt = 0, seatsHtml = '';
+let clock = 0, secs = 0, stirred = 0, offline = false, status = '', busy = false, code = '', sentAt = 0, seatsHtml = '';
 const O = {
   on: false,       // an online battle is being played
   hold: false,     // the round is dealt and waits for every phone to have it ready
@@ -65,7 +65,7 @@ const packItems = () => { const out = []; G.items.forEach((it, j) => { if (it) o
 const byId = id => G.players.find(p => p.id === id) || null;
 
 // ================= the host =================
-const guests = new Map();   // by their mark in the room → { mark, id, seat, k (its page), reel, ack, skip, ready, epoch, last, saw, rtt }
+const guests = new Map();   // by how js/net.js calls them → { mark, id, seat, k (its page), reel, ack, skip, ready, epoch, last, saw, rtt }
 const out = new Set();      // who was shown the door
 let evs = [], evId = 0, bombId = 0, deal = null, dealtAt = 0, shots = 0, endAt = 0;
 const guestAt = s => s && s.on && [...guests.values()].find(g => g.id === s.id) || null, playerOf = g => G.players.find(p => p.g === g);
@@ -91,7 +91,7 @@ function hello(p, m) {
   }
   g.seat = k; g.rtt = p.rtt;
   const q = O.on && byId(k); if (q && !q.human && q.g !== g) { q.g = g; q.name = name; hand(q); }   // the CPU was keeping the seat
-  if (fresh || back) { toast(`${name} ${back ? 'volvió' : 'entró'}`); Sound.play.reveal(); haptic('light'); }
+  if (fresh || back) { stirred = now(); toast(`${name} ${back ? 'volvió' : 'entró'}`); Sound.play.reveal(); haptic('light'); }
   say();
 }
 function parted(p, left) {   // left: on purpose
@@ -346,7 +346,7 @@ function note(text) { if (noted === text) return; noted = text; const el = $('ne
 
 // ---- the room ----
 function connect(key) {
-  offline = true; secs = 0; heard = now(); seatsHtml = '';
+  offline = true; secs = 0; heard = stirred = now(); seatsHtml = '';
   net = Net.join({ url: RELAY, room: code, id: pid, key, host: boss, on: {
     open: () => { offline = false; if (boss) say(); draw(); }, peer: () => { if (!boss) greet(); }, line: up => { offline = !up; if (up) secs = 0; draw(); },
     left: p => { if (boss) parted(p); }, no: why => refused(why),
@@ -356,6 +356,8 @@ function connect(key) {
 }
 function pulse() {
   if (!net) return; secs++;
+  if (O.on && G.phase !== 'results') stirred = now();   // a room left open and forgotten would use up the free server's hours
+  else if (now() - stirred > 18e5) { leave(boss ? 'Tu sala llevaba media hora sin batallas y se cerró. Ábrela cuando quieras: el enlace es el mismo.' : 'Pasó media hora sin batalla. Vuelve a entrar cuando quieras.', true); return; }
   if (boss) {
     for (const g of guests.values()) { const p = net.peers.get(g.mark); if (p) g.rtt = p.rtt; }
     if (!O.on) room.seats.forEach((s, k) => { if (s && !s.on && now() - s.since > 60e3) room.seats[k] = null; });
@@ -428,7 +430,7 @@ function draw() {
   for (const [seg, v] of room ? [['rmRounds', room.rounds], ['rmWorld', room.world], ['rmCpu', room.cpu]] : []) for (const b of $(seg).children) b.classList.toggle('on', b.dataset.v === String(v));
   if (room && !boss) $('rmRules').textContent = `Gana quien llegue a ${room.rounds} ${room.rounds > 1 ? 'rondas' : 'ronda'}\nMundo ${WORLDS[room.world] || ''} · ${room.cpu ? 'Con' : 'Sin'} CPU`;
   $('rmGo').classList.toggle('busy', busy); $('rmGo').disabled = offline && boss;
-  $('rmMsg').textContent = status || (offline ? secs > 12 ? 'Sin conexión con la sala. Revisa tu internet: sigo intentando…' : 'Conectando con la sala…' : !room ? `La sala ${code} no está abierta todavía. En cuanto la abran, entras.`
+  $('rmMsg').textContent = status || (offline ? secs > 12 ? 'Sin conexión con la sala. Revisa tu internet: sigo intentando…' : 'Conectando con la sala…' : !room ? secs < 8 ? `Buscando la sala ${code}…` : `La sala ${code} no está abierta todavía. En cuanto la abran, entras.`
     : boss ? people() > 1 ? '' : 'Entran con el enlace o con el código. El enlace es siempre el mismo.' : now() - heard > 6000 ? `Esperando a ${room.host}…` : room.playing ? 'La batalla ya empezó: entras enseguida.' : `Esperando a que ${room.host} empiece…`);
 }
 O.after = done => boss   // the buttons under the results

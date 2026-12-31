@@ -8,6 +8,8 @@ El punto de encuentro de las batallas en línea. Los teléfonos entran a una sal
 | `local.mjs` | El mismo servidor en tu computadora. |
 | `vercel.json` | Cómo corre en Vercel: cada conexión dura 5 minutos como mucho; antes de eso el juego vuelve a llamar solo, sin cortar la batalla. |
 
+Vercel puede tener varias copias del servidor encendidas a la vez, y no se conocen entre ellas: dos teléfonos de la misma sala pueden caer en copias distintas. Lo resuelve el juego, no el servidor: el anfitrión mantiene una llamada en cada copia que encuentra, y un invitado que cae donde no hay nadie espera ahí y prueba en otra. Por eso cada copia dice quién es (`en`) y cada llamada dice en cuáles ya está (`ya`).
+
 ## Probar en local
 
 ```sh
@@ -19,6 +21,6 @@ Abre `http://localhost:8080/?relay=ws://localhost:8787` en dos ventanas (el par�
 
 ## Publicar
 
-Es el proyecto `bomblast-salas` de Vercel, con esta carpeta como contenido: `cd bomberman/server && npx vercel --prod`. Su dirección va en `RELAY`, al principio de `../js/online.js`. Al abrirla en el navegador contesta cuántas salas y cuánta gente hay en ese momento.
+Es el proyecto `bomblast-salas` de Vercel, con esta carpeta como contenido: `cd bomberman/server && npx vercel --prod`. No está conectado al repositorio: si cambias `api/ws.js`, hay que publicarlo a mano, y antes que el juego si el formato de los mensajes cambia. Su dirección va en `RELAY`, al principio de `../js/online.js`. Al abrirla en el navegador contesta cuántas salas y cuánta gente hay en ese momento.
 
-El plan gratis alcanza para unas 180 horas al mes con alguien conectado; si se pasa, Vercel pausa el proyecto hasta el mes siguiente y solo dejan de funcionar las batallas en línea.
+El plan gratis alcanza para unas 180 horas al mes con alguien conectado (una sala sin batallas se cierra sola a la media hora); si se pasa, Vercel pausa el proyecto hasta el mes siguiente y solo dejan de funcionar las batallas en línea.
