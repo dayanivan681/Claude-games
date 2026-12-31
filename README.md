@@ -163,3 +163,11 @@ La lógica del juego y la presentación están separadas:
 **Mundos:** Bosque (niveles 1–5), Desierto (6–10), Nieve (11–15) y Volcán (16–20); cada quinto nivel es un jefe y después del 20 el recorrido vuelve a empezar, más difícil. En Batalla se puede elegir el mundo (o al azar).
 
 **Agregar un mundo nuevo:** copia una entrada de `WORLDS`, cambia colores, luz y reglas, y añade `{ from: <nivel>, world: '<id>' }` a `CAMPAIGN`. En 3D, `scene3d.theme` elige el kit de `board3d.js` (`forest`, `desert`, `snow`, `volcano`: texturas del piso, pilares y bloques, escenario, obstáculos, lámparas y partículas); un tema nuevo se agrega en `themeKit()`. Un mundo con modelos propios es un módulo que exporta `load(taller)` (ver `desert3d.js`): se añade a `MODULES` en `board3d.js`, ajusta su luz en `scene3d.sculpted` y su aire en `scene3d` (`air`, `clouds`, `flakes`, `dust`, `smoke`, `grade`), y sus archivos van en la lista `ASSETS` de `sw.js`. Se descarga antes de que haga falta; si no llega, queda el mundo procedural.
+
+## Papel (`papel/`)
+
+No es un juego, así que no sale en la lista: es la versión web de Papel, un lector para iPhone con aspecto de papel. Trae tres capítulos de *Don Quijote* y no pide ninguna cuenta.
+
+Instalar: abre `https://<usuario>.github.io/Claude-games/papel/` en Safari → Compartir → **Agregar a inicio**. Se abre a pantalla completa y sin conexión. Los ajustes, los subrayados y las notas se guardan solo en ese teléfono.
+
+La carpeta es una copia: se edita en el proyecto Papel, en `web/`, y se trae aquí entera.
