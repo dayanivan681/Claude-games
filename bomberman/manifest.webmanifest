@@ -1,7 +1,7 @@
 {
   "name": "Bomblast",
   "short_name": "Bomblast",
-  "description": "Bombas, laberintos y explosiones en cadena. Aventura y batalla contra la CPU.",
+  "description": "Bombas, laberintos y explosiones en cadena. Aventura, y batallas contra la CPU o en línea con tus amigos.",
   "lang": "es",
   "start_url": "./",
   "scope": "./",

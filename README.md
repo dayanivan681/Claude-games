@@ -112,7 +112,8 @@ Juego de vuelo pixel art en un solo archivo HTML (PWA offline). Mantén presiona
 Juego estilo Bomberman para iPhone, hecho como PWA (se instala en la pantalla de inicio y funciona sin conexión).
 
 - **Aventura:** niveles infinitos, 8 tipos de enemigos, portal de salida, power-ups, combos y vidas extra. El nivel 1 enseña a jugar paso a paso (sección «tutorial» de `index.html`); se repite desde Ajustes → «Ver el tutorial».
-- **Batalla:** tú contra 3 bots (fácil / normal / difícil), muerte súbita y rondas a elegir.
+- **Batalla:** tú contra 3 bots (fácil / normal / difícil), muerte súbita (la arena se cierra hasta que solo queda uno) y rondas a elegir.
+- **Batalla con amigos, en línea:** de 2 a 4 personas, cada una en su teléfono y desde donde estén; los lugares libres los puede llenar la CPU. En «Con amigos» creas tu sala e invitas con un enlace, un código de 4 letras o un QR; no hace falta cuenta ni instalar nada. Si alguien se queda sin señal o cambia de app, la CPU juega por esa persona hasta que vuelve.
 - Personajes, enemigos y escenarios esculpidos en 3D, música y efectos sintetizados, vibración háptica, joystick táctil.
 - **60 cuadros por segundo:** el tablero se pinta una sola vez a la resolución de la pantalla y lo que se mueve va en otra capa cuya nitidez se adapta sola a cada teléfono (`watchPerf`). Ajustes → «Mostrar FPS» enseña cuadros por segundo y nitidez en vivo.
 - **Imagen de cine:** bruma con profundidad, nubes con volumen que dan sombra, rayos de sol, fuego, humo, chispas, polvo y nieve calculados en la tarjeta gráfica, desenfoque de movimiento y una corrección de color para cada mundo.
@@ -153,6 +154,10 @@ La lógica del juego y la presentación están separadas:
 | `bomberman/js/rig3d.js` | **Presentación 3D.** Lo que comparten los dos anteriores: carga del elenco, material (brillo propio, metal, barniz, hielo) y esqueletos. |
 | `bomberman/models/` | Modelos y texturas del bosque (≈1.4 MB), del desierto (≈1.5 MB), de la nieve (≈1.8 MB), del volcán (≈2.3 MB), de los personajes (≈0.6 MB comprimidos) y de los enemigos (≈1.5 MB comprimidos). Los generan `forest_kit.py`, `desert_kit.py`, `snow_kit.py`, `volcano_kit.py`, `bomber_kit.py` y `enemy_kit.py`, en `bomberman/tools/`, con Blender en modo headless (`clay.py` es el taller de escultura de los cuatro últimos); las instrucciones están al inicio de cada script. `flat.webp` son fotos de esos mismos personajes para los equipos sin WebGL: las saca del juego `tools/pictures.mjs`, igual que los retratos y los íconos. |
 | `bomberman/js/fx3d.js` | **Presentación 3D.** Capa ligera y transparente con bombas, explosiones y power-ups en 3D, vistos con la cámara del tablero: sombras reales del sol para personajes, bombas y cartas, marcas de suelo (hielo, arena movediza, géiseres de lava, avisos de los jefes, quemaduras que se desvanecen), onda expansiva y destellos al recoger ítems o caer un jugador. Una bomba pateada o lanzada deja estela y polvo, y los escombros se estiran con la velocidad. Sin ella se dibujan en 2D. |
+| `bomberman/js/online.js` | **En línea.** La sala y la batalla compartida: el teléfono del anfitrión lleva la partida con las reglas de `index.html`; los demás le mandan lo que hace su jugador y repiten lo que les cuenta. Cada quien ve a su personaje responder al instante y su propio teléfono decide si una explosión lo alcanzó. |
+| `bomberman/js/net.js` | **En línea.** Cómo se encuentran los teléfonos: entran a la sala por un servidor pequeño y abren una línea directa entre ellos (WebRTC); donde la red no la permite, el servidor pasa los mensajes. |
+| `bomberman/js/qr.js` | **En línea.** Dibuja el código QR de la invitación. |
+| `bomberman/server/` | **En línea.** Ese servidor (Vercel). Sus instrucciones están en `bomberman/server/README.md`. |
 | `bomberman/index.html` | Reglas del juego, personajes, HUD, audio y controles. |
 
 **Mundos:** Bosque (niveles 1–5), Desierto (6–10), Nieve (11–15) y Volcán (16–20); cada quinto nivel es un jefe y después del 20 el recorrido vuelve a empezar, más difícil. En Batalla se puede elegir el mundo (o al azar).

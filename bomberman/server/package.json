@@ -1,0 +1,9 @@
+{
+  "name": "bomblast-salas",
+  "private": true,
+  "type": "module",
+  "description": "The meeting point for Bomblast's online battles (see README.md)",
+  "scripts": { "start": "node local.mjs" },
+  "engines": { "node": "22.x" },
+  "dependencies": { "ws": "8.23.4" }
+}
