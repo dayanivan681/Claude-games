@@ -23,4 +23,4 @@ Abre `http://localhost:8080/?relay=ws://localhost:8787` en dos ventanas (el par�
 
 Es el proyecto `bomblast-salas` de Vercel, con esta carpeta como contenido: `cd bomberman/server && npx vercel --prod`. No está conectado al repositorio: si cambias `api/ws.js`, hay que publicarlo a mano, y antes que el juego si el formato de los mensajes cambia. Su dirección va en `RELAY`, al principio de `../js/online.js`. Al abrirla en el navegador contesta cuántas salas y cuánta gente hay en ese momento.
 
-El plan gratis alcanza para unas 180 horas al mes con alguien conectado (una sala sin batallas se cierra sola a la media hora); si se pasa, Vercel pausa el proyecto hasta el mes siguiente y solo dejan de funcionar las batallas en línea.
+El plan gratis alcanza para unas 180 horas al mes de una copia encendida, o sea entre 60 y 180 horas de juego según cuántas copias toquen (una sala sin batallas se cierra sola a la media hora); si se pasa, Vercel pausa el proyecto hasta el mes siguiente y solo dejan de funcionar las batallas en línea.

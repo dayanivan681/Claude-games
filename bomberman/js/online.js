@@ -132,7 +132,7 @@ function perform(p, [, k, a, b, c]) {
   } else if (k === 't') game.detonate(p);
   else if (k === 'k') { const q = G.bombs.find(q => q.nid === a), d = DIRS[b & 3]; if (q && p.kick && !q.mv && !q.fly && near(q.x, q.y)) game.tryKick(q, d[0], d[1]); }
   else if (k === 'i') { const it = G.items[a]; if (it && G.grid[a] === EMPTY && near(a % COLS, a / COLS | 0)) { G.items[a] = null; game.applyItem(p, it); O.took(p, it, a); } }
-  else if (k === 'd') game.killPlayer(p, byId(a));
+  else if (k === 'd') game.killPlayer(p, byId(a), b >= 0 && b < N ? b : -1);
 }
 // What the guests' phones must replay goes in every message for a while, so a lost one doesn't matter.
 function happened(...e) { if (O.host) evs.push({ t: now(), e: [++evId, ...e] }); }
@@ -318,7 +318,7 @@ O.kick = (b, dx, dy) => { const t = now(); if (b.nid && !(t - b.kickT < 400)) { 
 O.grab = (p, type, j) => { claimed.set(j, now()); did('i', j); game.applyItem(p, type); };
 
 // ================= both =================
-O.died = (p, by) => { if (O.host) happened('d', p.id, by ? by.id : -1); else if (O.guest && p.human) did('d', by ? by.id : -1); };
+O.died = (p, by, wall) => { if (O.host) happened('d', p.id, by ? by.id : -1); else if (O.guest && p.human) did('d', by ? by.id : -1, wall); };
 // Whose phone decides if a blast caught this player: their own, by what it showed them. The host steps in when they can't have seen it.
 O.judge = p => !O.on || (boss ? !p.far || now() - p.g.saw > 1500 : p.human && !p.auto);
 O.person = p => !!(room && room.seats[p.id]);
@@ -395,8 +395,8 @@ function rest() {   // the battle is over: back to the room
 function leave(why, stay) {   // why: what to tell this player; nothing if they chose to go. stay: keep the invitation in the address
   if (!net) return;
   net.all('{"t":"chao"}', true); net.close(); net = null; clearInterval(clock); O.on = O.hold = O.frozen = O.still = false; note(''); tags();
-  room = null; boss = false; seat = -1; match = 0; guests.clear(); loading = status = ''; if (!stay) setUrl('');
-  if (why) { game.toTitle(); lobby(code); $('frMsg').textContent = why; }
+  const own = boss; room = null; boss = false; seat = -1; match = 0; guests.clear(); loading = status = ''; if (!stay) setUrl('');
+  if (why) { game.toTitle(); lobby(own ? '' : code); $('frMsg').textContent = why; }
 }
 function lobby(c) {
   $('frName').value = store.get('nick', ''); $('frCode').value = c || ''; $('sFriends').classList.toggle('invited', !!c); $('sFriends').classList.toggle('shut', !WEB);

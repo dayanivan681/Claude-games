@@ -1429,12 +1429,19 @@ function checkEnd() {
       G.fast = G.mode === 'battle' && !G.hero.alive && alive.length > 1 && !NET.friends();
     } else if (G.phase === 'roundEnd' && G.phaseT > 1.6) {
       G.fast = false;
-      const w = alive.length === 1 ? alive[0] : null;
+      const w = alive.length ? alive.length === 1 ? alive[0] : null : lastCrushed();
       if (w) { w.wins++; w.winner = true; }
       if (G.mode === 'demo') { G.phase = 'demoWait'; G.phaseT = 0; }
       else { G.phase = 'results'; showResults(w); }
     } else if (G.phase === 'demoWait' && G.phaseT > 2.2) startRound();
   }
+}
+// All dead, and the closing walls got the last of them: whoever held out longest wins. (Online, word of the first one's end may come
+// when the next wall has already landed; on one phone the walls stop as soon as only one is left.)
+function lastCrushed() {
+  let who = -1, at = -1;
+  for (let i = G.kills.length - 1; i >= 0 && G.kills[i][2] >= 0; i--) { const [id, , k] = G.kills[i]; if (k >= at) { who = k === at ? -1 : id; at = k; } }
+  return G.players.find(p => p.id === who) || null;
 }
 const aliveEnemies = () => { let n = 0; for (const e of G.enemies) if (e.alive) n++; return n; };
 
@@ -1730,9 +1737,9 @@ function drawBossBar() {
   ctx.font = `900 11px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillStyle = '#fff';
   ctx.fillText(b.def.name, x + w / 2, y - 1);
 }
-function killPlayer(p, by) {
+function killPlayer(p, by, wall = -1) {   // wall: which of the closing walls it was
   if (!p.alive) return;
-  G.kills.push([p.id, by ? by.id : -1]); NET.died(p, by);
+  G.kills.push([p.id, by ? by.id : -1, wall]); NET.died(p, by, wall);
   p.alive = false; p.deadT = 0; p.path = null;
   G.shake = Math.max(G.shake, 0.6);
   fxStars(p.x, p.y, p.pal.suit, 14);
@@ -2027,7 +2034,7 @@ function spawnSwarm() {
 
 // ---- sudden death (battle) ----
 function updateSudden(dt) {
-  if (G.sudden && G.phase !== 'demoWait' && !NET.guest) {
+  if (G.sudden && G.phase === 'play' && !NET.guest) {
     G.suddenT -= dt;
     while (G.suddenT <= 0 && G.suddenIdx < G.spiral.length) {
       const j = G.spiral[G.suddenIdx++];
@@ -2041,12 +2048,13 @@ function updateSudden(dt) {
   }
 }
 function land(j) {
-  const x = j % COLS, y = (j / COLS) | 0;
+  const x = j % COLS, y = (j / COLS) | 0, under = G.players.filter(p => p.alive && Math.round(p.x) === x && Math.round(p.y) === y);
+  if (under.length && G.phase !== 'play') { fxDebris(x, y); fxStars(x, y, '#fff', 12); Sound.play.thud(); return; }   // the last one standing has won: it breaks over their head
   G.grid[j] = HARD; G.items[j] = null; G.landed.push(j);
   const b = G.bombGrid[j];
   if (b) { b.dead = true; G.bombs.splice(G.bombs.indexOf(b), 1); G.bombGrid[j] = null; b.owner.active = Math.max(0, b.owner.active - 1); }
   for (let i = G.burning.length - 1; i >= 0; i--) if (G.burning[i].x === x && G.burning[i].y === y) G.burning.splice(i, 1);
-  for (const p of G.players) if (p.alive && Math.round(p.x) === x && Math.round(p.y) === y && NET.judge(p)) killPlayer(p);
+  for (const p of under) if (NET.judge(p)) killPlayer(p, null, G.spiral.indexOf(j));
   paintHardToBg(x, y);
   G.shake = Math.max(G.shake, 0.18);
   for (let i = 0; i < 4; i++) addP({ kind: 'smoke', x: x + rnd(-0.5, 0.5), y: y + 0.4, vx: rnd(-1, 1), vy: rnd(-0.3, 0.1), life: 0.5, size: 0.18, color: '#bdb6aa' });
